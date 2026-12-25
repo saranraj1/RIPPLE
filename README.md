@@ -2,6 +2,8 @@
 
 **Your day changes. Your fitness plan adapts.**
 
+[![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
+
 **Live App:** https://ripple-hj5b.onrender.com · **9 Sarvam AI APIs** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **57/57 Tests Passing** · **Docker Verified**
 
 RIPPLE is an adaptive, context-aware personal fitness intelligence system built for the **Sarvam AI Year-End Hackathon (Track 02: Hit the Gym)**. It coordinates nutrition, exercise, and recovery through one evolving `ContextSnapshot` and speaks natural Tamil-English (Tanglish).
@@ -155,4 +157,5 @@ docker run -p 8000:8000 -e RIPPLE_ENV=production -e RIPPLE_ENABLE_DEMO=true -e R
 
 ## Documentation Index
 
-[PRD.md](PRD.md) · [TRD.md](TRD.md) · [SPECS.md](SPECS.md) · [DESIGN.md](DESIGN.md) · [WORKFLOW.md](WORKFLOW.md) · [RIPPLE_5DAY_MASTER_PLAN.md](RIPPLE_5DAY_MASTER_PLAN.md) · [RIPPLE_PRODUCT_BASELINE.md](RIPPLE_PRODUCT_BASELINE.md) · [RIPPLE_ARCHITECTURE.md](RIPPLE_ARCHITECTURE.md) · [RIPPLE_SCOPE_AND_RISKS.md](RIPPLE_SCOPE_AND_RISKS.md) · [SARVAM_SPIKE_REPORT.md](SARVAM_SPIKE_REPORT.md)
+- **Authoritative Status:** [.agent/memory/CURRENT_STATUS.md](.agent/memory/CURRENT_STATUS.md) · **Design System:** [DESIGN.md](DESIGN.md)
+- **Historical Planning & Spike Archive:** [docs/archive/](docs/archive/README.md) ([PRD](docs/archive/PRD.md) · [TRD](docs/archive/TRD.md) · [SPECS](docs/archive/SPECS.md) · [WORKFLOW](docs/archive/WORKFLOW.md) · [5-Day Plan](docs/archive/RIPPLE_5DAY_MASTER_PLAN.md) · [Baseline](docs/archive/RIPPLE_PRODUCT_BASELINE.md) · [Architecture](docs/archive/RIPPLE_ARCHITECTURE.md) · [Risks](docs/archive/RIPPLE_SCOPE_AND_RISKS.md) · [Sarvam Spike](docs/archive/SARVAM_SPIKE_REPORT.md))
