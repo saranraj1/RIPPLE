@@ -1,6 +1,7 @@
 import type {
   ConfirmResponse,
   DemoSessionResponse,
+  ExerciseCatalogItem,
   FoodSearchItem,
   InterpretResponse,
   NutritionAssessmentResponse,
@@ -209,6 +210,22 @@ export async function submitFeedback(payload: {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
     body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
+export async function fetchExercises(): Promise<{ total: number; items: ExerciseCatalogItem[] }> {
+  const res = await fetch("/api/exercises");
+  return handleJson(res);
+}
+
+export async function savePreferredExercises(
+  preferred_exercises: string[]
+): Promise<{ preferred_exercises: string[]; plan_bundle: PlanBundle }> {
+  const res = await fetch("/api/me/exercises", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify({ preferred_exercises }),
   });
   return handleJson(res);
 }

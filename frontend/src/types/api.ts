@@ -59,6 +59,10 @@ export interface DemoSessionResponse {
     diet_type: string;
     allergens: string[];
     experience_level: string;
+    standing_constraints?: {
+      preferred_exercises?: string[];
+      [key: string]: unknown;
+    };
     consent_sarvam_at: string | null;
   };
   snapshot_hash: string;
@@ -169,6 +173,17 @@ export interface ConfirmResponse {
   plan_bundle?: PlanBundle;
 }
 
+export interface ExerciseCatalogItem {
+  id: string;
+  name: string;
+  movement_pattern: string;
+  equipment: string[];
+  home_suitable: boolean;
+  is_compound: boolean;
+  risk_tags: string[];
+  cues: string;
+}
+
 export interface ExerciseSubstitute {
   id: string;
   name: string;
@@ -191,6 +206,8 @@ export interface WorkoutItem {
   est_min: number;
   cues: string;
   substitutes?: ExerciseSubstitute[];
+  is_override?: boolean;
+  override_reason?: string | null;
 }
 
 export interface DinnerItem {

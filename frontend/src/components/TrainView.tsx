@@ -1,23 +1,79 @@
-import React, { useEffect, useState } from "react";
-import { ArrowLeftRight, Check, Dumbbell, ThumbsDown, ThumbsUp, Timer } from "lucide-react";
-import { logWorkoutSet, submitFeedback } from "../services/api";
-import type { ExerciseSubstitute, PlanBundle, WorkoutItem } from "../types/api";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Dumbbell,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  ThumbsDown,
+  ThumbsUp,
+  Timer,
+} from "lucide-react";
+import { fetchExercises, logWorkoutSet, savePreferredExercises, submitFeedback } from "../services/api";
+import type { ExerciseCatalogItem, ExerciseSubstitute, PlanBundle, WorkoutItem } from "../types/api";
 
 interface Props {
   planBundle: PlanBundle | null;
+  preferredExercises: string[];
+  onPreferredSaved: (ids: string[], nextPlan: PlanBundle) => void;
   onNotify: (msg: string) => void;
 }
 
-export const TrainView: React.FC<Props> = ({ planBundle, onNotify }) => {
+type EquipFilter = "all" | "bodyweight" | "home" | "gym";
+
+export const TrainView: React.FC<Props> = ({
+  planBundle,
+  preferredExercises,
+  onPreferredSaved,
+  onNotify,
+}) => {
   const [doneSets, setDoneSets] = useState<Record<string, boolean>>({});
   const [restSec, setRestSec] = useState<number>(0);
   const [swaps, setSwaps] = useState<Record<string, number>>({});
+
+  // Exercise library preference picker state
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [catalog, setCatalog] = useState<ExerciseCatalogItem[]>([]);
+  const [draftPref, setDraftPref] = useState<string[]>(preferredExercises);
+  const [search, setSearch] = useState("");
+  const [equipFilter, setEquipFilter] = useState<EquipFilter>("all");
+  const [savingPref, setSavingPref] = useState(false);
+
+  useEffect(() => {
+    setDraftPref(preferredExercises);
+  }, [preferredExercises]);
+
+  useEffect(() => {
+    if (!pickerOpen || catalog.length > 0) return;
+    fetchExercises()
+      .then((res) => setCatalog(res.items))
+      .catch((e) => onNotify(e instanceof Error ? e.message : "Could not load exercise library."));
+  }, [pickerOpen, catalog.length, onNotify]);
 
   useEffect(() => {
     if (restSec <= 0) return;
     const t = window.setInterval(() => setRestSec((s) => Math.max(0, s - 1)), 1000);
     return () => window.clearInterval(t);
   }, [restSec]);
+
+  const filteredCatalog = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return catalog.filter((ex) => {
+      if (equipFilter === "bodyweight" && !ex.equipment.includes("bodyweight")) return false;
+      if (equipFilter === "home" && !ex.home_suitable) return false;
+      if (equipFilter === "gym" && !ex.equipment.includes("gym_full")) return false;
+      if (!q) return true;
+      return (
+        ex.name.toLowerCase().includes(q) ||
+        ex.movement_pattern.toLowerCase().includes(q) ||
+        ex.equipment.some((eq) => eq.toLowerCase().includes(q))
+      );
+    });
+  }, [catalog, search, equipFilter]);
 
   if (!planBundle) {
     return (
@@ -54,6 +110,42 @@ export const TrainView: React.FC<Props> = ({ planBundle, onNotify }) => {
       // Non-blocking feedback logging
     }
     onNotify(`Swapped ${ex.name} → ${nextEx.name} (preference logged · resets on replan).`);
+  };
+
+  const handleTogglePref = (id: string) => {
+    setDraftPref((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleSavePrefs = async (nextIds: string[]) => {
+    setSavingPref(true);
+    try {
+      const res = await savePreferredExercises(nextIds);
+      onPreferredSaved(res.preferred_exercises, res.plan_bundle);
+      setPickerOpen(false);
+      onNotify(
+        res.preferred_exercises.length === 0
+          ? "Exercise filter cleared — all 46 exercises enabled."
+          : `Saved ${res.preferred_exercises.length} preferred exercise(s). Plan recalculated (R11 explains any override).`
+      );
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : "Could not save preferences.");
+    } finally {
+      setSavingPref(false);
+    }
+  };
+
+  const handleAddOverrideToPreferred = async (id: string, name: string) => {
+    const nextIds = Array.from(new Set([...preferredExercises, id]));
+    setSavingPref(true);
+    try {
+      const res = await savePreferredExercises(nextIds);
+      onPreferredSaved(res.preferred_exercises, res.plan_bundle);
+      onNotify(`Added ${name} to your preferred exercises.`);
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : "Could not update preferences.");
+    } finally {
+      setSavingPref(false);
+    }
   };
 
   const handleToggleSet = async (exId: string, setNum: number, repsStr: string) => {
@@ -101,78 +193,210 @@ export const TrainView: React.FC<Props> = ({ planBundle, onNotify }) => {
           <p className="mt-1 text-xs text-ink-muted tabular-nums">
             Estimated {Math.round(workout.estimated_min)} min
             {workout.superset_applied ? " · Superset compression active (R1)" : ""}
+            {preferredExercises.length > 0 ? ` · ${preferredExercises.length} preferred active` : ""}
           </p>
         </div>
-        <div className="flex items-center gap-2 rounded-full border border-white/10 bg-surface px-4 py-2 text-xs tabular-nums">
-          <Timer className={`h-4 w-4 ${restSec > 0 ? "text-volt" : "text-ink-muted"}`} />
-          <span className={restSec > 0 ? "font-semibold text-volt" : "text-ink-muted"}>
-            {restSec > 0 ? `Rest: ${restSec}s` : "Rest timer ready"}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPickerOpen((o) => !o)}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-volt/35 bg-volt/10 px-3.5 py-1.5 text-xs font-semibold text-volt transition hover:bg-volt/20"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>
+              {preferredExercises.length > 0
+                ? `Preferred (${preferredExercises.length})`
+                : "Customize Library"}
+            </span>
+            {pickerOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          <div className="flex items-center gap-2 rounded-full border border-white/10 bg-surface px-4 py-2 text-xs tabular-nums">
+            <Timer className={`h-4 w-4 ${restSec > 0 ? "text-volt" : "text-ink-muted"}`} />
+            <span className={restSec > 0 ? "font-semibold text-volt" : "text-ink-muted"}>
+              {restSec > 0 ? `Rest: ${restSec}s` : "Rest timer ready"}
+            </span>
+          </div>
         </div>
       </div>
+
+      {/* Collapsible Exercise Preference Picker (46-exercise library) */}
+      {pickerOpen && (
+        <div className="ripple-card space-y-3 rounded-2xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Preferred Exercise Library</h2>
+              <p className="text-xs text-ink-muted">
+                Unselected exercises stay out unless needed for safety (R8), equipment (R3), or pattern gaps — and RIPPLE always notifies you (R11).
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={savingPref}
+                onClick={() => handleSavePrefs([])}
+                className="min-h-[36px] rounded-xl border border-white/15 bg-surface-inner px-3 text-xs font-medium text-ink-muted hover:text-ink disabled:opacity-40"
+              >
+                Clear filter
+              </button>
+              <button
+                type="button"
+                disabled={savingPref}
+                onClick={() => handleSavePrefs(draftPref)}
+                className="min-h-[36px] rounded-xl bg-volt px-3.5 text-xs font-semibold text-[#0A0F0D] hover:bg-volt-hover disabled:opacity-40"
+              >
+                {savingPref ? "Saving…" : `Save (${draftPref.length})`}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex min-h-[40px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-surface-inner px-3">
+              <Search className="h-4 w-4 shrink-0 text-ink-muted" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search 46 exercises (e.g. push, row, bridge, landmine)..."
+                className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(["all", "bodyweight", "home", "gym"] as EquipFilter[]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setEquipFilter(f)}
+                  className={`min-h-[34px] rounded-full px-3 text-xs font-medium capitalize transition ${
+                    equipFilter === f
+                      ? "bg-volt text-[#0A0F0D]"
+                      : "border border-white/10 bg-surface-inner text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+            {filteredCatalog.map((ex) => {
+              const checked = draftPref.includes(ex.id);
+              return (
+                <button
+                  key={ex.id}
+                  type="button"
+                  onClick={() => handleTogglePref(ex.id)}
+                  className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                    checked
+                      ? "border-volt/50 bg-volt/10 text-ink"
+                      : "border-white/10 bg-surface-inner text-ink-muted hover:border-white/25"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className={`truncate font-semibold ${checked ? "text-volt" : "text-ink"}`}>
+                      {ex.name}
+                    </p>
+                    <p className="mt-0.5 truncate capitalize text-[11px] text-ink-muted">
+                      {ex.movement_pattern.replace("_", " ")} · {ex.equipment.join(", ")}
+                    </p>
+                  </div>
+                  <span
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                      checked ? "border-volt bg-volt text-[#0A0F0D]" : "border-white/25"
+                    }`}
+                  >
+                    {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-3">
         {workout.items.map((ex) => {
           const { active, isSwapped } = getActiveExercise(ex);
           const hasSubs = (ex.substitutes?.length ?? 0) > 0;
           return (
-          <div key={ex.id} className="ripple-card rounded-2xl p-4 sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Dumbbell className="h-4 w-4 text-volt" />
-                  <h2 className="text-base font-semibold text-ink">{active.name}</h2>
-                  {isSwapped && (
-                    <span className="rounded-full bg-amber/15 px-2 py-0.5 text-[10px] font-medium text-amber">
-                      Swapped (from {ex.name})
-                    </span>
+            <div key={ex.id} className="ripple-card rounded-2xl p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Dumbbell className="h-4 w-4 shrink-0 text-volt" />
+                    <h2 className="text-base font-semibold text-ink">{active.name}</h2>
+                    {isSwapped && (
+                      <span className="rounded-full bg-amber/15 px-2 py-0.5 text-[10px] font-medium text-amber">
+                        Swapped (from {ex.name})
+                      </span>
+                    )}
+                    {!isSwapped && ex.is_override && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber/40 bg-amber/15 px-2 py-0.5 text-[10px] font-semibold text-amber">
+                        <AlertTriangle className="h-3 w-3" />
+                        R11 · Suggested override
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs capitalize text-ink-muted">
+                    Primary: {active.primary_muscles.join(", ")} · Target RIR {ex.rir}
+                  </p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{active.cues}</p>
+
+                  {!isSwapped && ex.is_override && ex.override_reason && (
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-xs text-amber">
+                      <span>{ex.override_reason}</span>
+                      <button
+                        type="button"
+                        disabled={savingPref}
+                        onClick={() => handleAddOverrideToPreferred(ex.id, ex.name)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-amber/20 px-2.5 py-1 text-[11px] font-semibold text-amber hover:bg-amber/30 disabled:opacity-40"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Add to preferred
+                      </button>
+                    </div>
                   )}
                 </div>
-                <p className="mt-0.5 text-xs capitalize text-ink-muted">
-                  Primary: {active.primary_muscles.join(", ")} · Target RIR {ex.rir}
-                </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{active.cues}</p>
+                <div className="flex items-center gap-2">
+                  {hasSubs && (
+                    <button
+                      type="button"
+                      onClick={() => handleSwap(ex)}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 bg-surface-inner px-2.5 py-1 text-xs font-medium text-ink hover:border-volt/50 hover:text-volt"
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      Swap
+                    </button>
+                  )}
+                  <span className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
+                    {ex.sets} × {ex.reps}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                {hasSubs && (
-                  <button
-                    type="button"
-                    onClick={() => handleSwap(ex)}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 bg-surface-inner px-2.5 py-1 text-xs font-medium text-ink hover:border-volt/50 hover:text-volt"
-                  >
-                    <ArrowLeftRight className="h-3.5 w-3.5" />
-                    Swap
-                  </button>
-                )}
-                <span className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
-                  {ex.sets} × {ex.reps}
-                </span>
-              </div>
-            </div>
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              {Array.from({ length: ex.sets }).map((_, i) => {
-                const sNum = i + 1;
-                const key = `${active.id}:${sNum}`;
-                const done = !!doneSets[key];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => handleToggleSet(active.id, sNum, ex.reps)}
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                      done
-                        ? "bg-volt text-[#0A0F0D]"
-                        : "border border-white/15 bg-surface-inner text-ink hover:border-volt/50"
-                    }`}
-                  >
-                    {done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                    Set {sNum}
-                  </button>
-                );
-              })}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {Array.from({ length: ex.sets }).map((_, i) => {
+                  const sNum = i + 1;
+                  const key = `${active.id}:${sNum}`;
+                  const done = !!doneSets[key];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleToggleSet(active.id, sNum, ex.reps)}
+                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                        done
+                          ? "bg-volt text-[#0A0F0D]"
+                          : "border border-white/15 bg-surface-inner text-ink hover:border-volt/50"
+                      }`}
+                    >
+                      {done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                      Set {sNum}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
           );
         })}
       </div>

@@ -113,7 +113,22 @@ def plan_day(
         sore_regions=sore_regions,
         pain_items=snapshot.readiness.pain,
         recent_muscles=set(snapshot.recent_muscles),
+        preferred_exercises=set(snapshot.preferred_exercises),
     )
+
+    override_items = workout.get("override_items") or []
+    if override_items:
+        names = ", ".join(o["name"] for o in override_items[:3])
+        trace.add(
+            TraceEntry(
+                rule_id="R11",
+                domain="exercise",
+                trigger=f"Preferred filter override for {len(override_items)} exercise(s): {names}",
+                effect=override_items[0]["reason"],
+                provenance="user_stated",
+                assumption="Unselected exercises only appear on safety/equipment/pattern gaps and always notify the user.",
+            )
+        )
 
     if snapshot.constraints.time_min < 60:
         trace.add(

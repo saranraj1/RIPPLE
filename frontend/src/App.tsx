@@ -87,6 +87,7 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [planBundle, setPlanBundle] = useState<PlanBundle | null>(null);
+  const [preferredExercises, setPreferredExercises] = useState<string[]>([]);
   const [replanning, setReplanning] = useState(false);
   const [showRawEvents, setShowRawEvents] = useState(false);
   const [ttsBusy, setTtsBusy] = useState(false);
@@ -101,6 +102,7 @@ export default function App() {
     setConsentAt(s.profile.consent_sarvam_at);
     setSnapshotHash(s.snapshot_hash);
     setEvents(s.events);
+    setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
     const pb = await fetchPlanToday();
     setPlanBundle(pb);
   };
@@ -486,7 +488,14 @@ export default function App() {
                               className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5"
                             >
                               <div className="min-w-0 pr-2">
-                                <p className="truncate text-sm font-medium text-ink">{ex.name}</p>
+                                <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">
+                                  <span className="truncate">{ex.name}</span>
+                                  {ex.is_override && (
+                                    <span className="shrink-0 rounded bg-amber/20 px-1.5 py-0.5 text-[9px] font-bold text-amber">
+                                      R11
+                                    </span>
+                                  )}
+                                </p>
                                 <p className="truncate text-xs capitalize text-ink-muted">
                                   {ex.primary_muscles.join(" · ")}
                                 </p>
@@ -727,6 +736,12 @@ export default function App() {
               <TrainView
                 key={planBundle?.plan_id || "none"}
                 planBundle={planBundle}
+                preferredExercises={preferredExercises}
+                onPreferredSaved={(ids, nextPlan) => {
+                  setPreferredExercises(ids);
+                  setPlanBundle(nextPlan);
+                  setSnapshotHash(nextPlan.snapshot_hash);
+                }}
                 onNotify={(msg) => setStatusMsg(msg)}
               />
             )}

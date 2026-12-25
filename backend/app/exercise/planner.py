@@ -57,6 +57,7 @@ def build_workout_session(
     sore_regions: set[str],
     pain_items: list[dict[str, Any]],
     recent_muscles: set[str] | None = None,
+    preferred_exercises: set[str] | None = None,
 ) -> dict[str, Any]:
     """Deterministic compound-first workout builder with safety exclusion, R2/R3 adaptation, and R1 compression."""
     all_ex = list(db.scalars(select(Exercise)).all())
@@ -112,24 +113,54 @@ def build_workout_session(
     # Deprioritize recently trained muscles (e.g. "நேத்து chest workout") without hard-blocking if nothing else fits
     rec_muscles = {m.lower() for m in (recent_muscles or set())}
     deprioritized = sore_regions | rec_muscles
+    pref_set = {p for p in (preferred_exercises or set()) if p}
+    pref_active = len(pref_set) > 0
 
-    # Deterministic selection by movement pattern (compound-first)
+    # Deterministic selection by movement pattern (compound-first, honoring user preferences first)
     target_patterns = ["horizontal_push", "horizontal_pull", "squat", "hinge", "vertical_push", "core"]
     base_sets = 3 if readiness_level == "green" else 2
     if experience_level == "beginner":
         base_sets = min(base_sets, BEGINNER_MAX_SETS)
 
     selected: list[dict[str, Any]] = []
+    override_items: list[dict[str, str]] = []
     for pat in target_patterns:
         cands = [ex for ex in eligible if ex.movement_pattern == pat]
         if not cands:
             continue
-        cands.sort(
+
+        is_override = False
+        override_reason: str | None = None
+        pool = cands
+        if pref_active:
+            pref_cands = [ex for ex in cands if ex.id in pref_set]
+            if pref_cands:
+                pool = pref_cands
+            else:
+                # Deterministic R11 override — explain EXACTLY why an unselected exercise appeared
+                is_override = True
+                pref_in_pat = [ex for ex in all_ex if ex.movement_pattern == pat and ex.id in pref_set]
+                if any(not is_exercise_safe(ex, excluded_tags) for ex in pref_in_pat):
+                    override_reason = (
+                        "Your preferred exercise in this pattern was excluded by your pain flag (R8)."
+                    )
+                elif pref_in_pat:
+                    override_reason = (
+                        "No preferred exercise fits your current equipment/gym setting (R3)."
+                    )
+                else:
+                    override_reason = (
+                        "No preferred exercise selected for this pattern — added for balanced training."
+                    )
+
+        pool.sort(
             key=lambda e: (-_experimental_score(e, readiness_level, goal, deprioritized), e.id)
         )
-        pick = cands[0]
+        pick = pool[0]
         sets = base_sets if pick.is_compound else max(2, base_sets - 1)
         est = estimate_exercise_minutes(pick, sets)
+        if is_override and override_reason:
+            override_items.append({"id": pick.id, "name": pick.name, "reason": override_reason})
         selected.append(
             {
                 "id": pick.id,
@@ -143,6 +174,8 @@ def build_workout_session(
                 "est_min": round(est, 1),
                 "cues": pick.cues,
                 "direct_sets": float(sets),
+                "is_override": is_override,
+                "override_reason": override_reason,
                 "_ex": pick,
             }
         )
@@ -204,6 +237,9 @@ def build_workout_session(
             volume[m] = round(volume.get(m, 0.0) + item["sets"] * 0.5, 1)
 
     focus = "Upper / Full-Body Recovery" if readiness_level == "amber" else "Full-Body Compound"
+    # Keep only overrides that survived R1 time compression
+    selected_ids = {i["id"] for i in selected}
+    final_overrides = [o for o in override_items if o["id"] in selected_ids]
     return {
         "focus": focus,
         "items": selected,
@@ -213,5 +249,7 @@ def build_workout_session(
         "excluded_by_pain": excluded_by_pain,
         "pain_regions": pain_regions,
         "removed_for_recovery": removed_for_recovery,
+        "preferred_active": pref_active,
+        "override_items": final_overrides,
         "heuristic_note": "S(e) is an experimental engineering heuristic, not validated physiology.",
     }

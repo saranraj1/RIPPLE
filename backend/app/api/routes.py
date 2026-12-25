@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.context.events import append_event, list_user_events
 from app.context.snapshot import build_snapshot
 from app.core.config import settings
-from app.db.models import DayStatus, Event, Food, Interpretation, Plan, Profile, RecommendationFeedback, User
+from app.db.models import DayStatus, Event, Exercise, Food, Interpretation, Plan, Profile, RecommendationFeedback, User
 from app.db.seed import DEMO_USER_ID, ensure_demo_user, utc_now_iso
 from app.db.session import get_db
 from app.interpret.extraction import extract_proposal
@@ -93,6 +93,10 @@ class FeedbackRequest(BaseModel):
     target_id: str
     action: str
     reason: str | None = None
+
+
+class ExercisePreferencesRequest(BaseModel):
+    preferred_exercises: list[str] = Field(default_factory=list)
 
 
 class TTSRequest(BaseModel):
@@ -670,6 +674,42 @@ def log_workout_set(
     )
     db.commit()
     return {"event_id": ev.id}
+
+
+@router.get("/exercises")
+def list_exercises(db: Session = Depends(get_db)) -> dict[str, Any]:
+    rows = db.scalars(select(Exercise).order_by(Exercise.movement_pattern.asc(), Exercise.name.asc())).all()
+    items = [
+        {
+            "id": ex.id,
+            "name": ex.name,
+            "movement_pattern": ex.movement_pattern,
+            "equipment": json.loads(ex.equipment_json or "[]"),
+            "home_suitable": ex.home_suitable,
+            "is_compound": ex.is_compound,
+            "risk_tags": json.loads(ex.risk_tags_json or "[]"),
+            "cues": ex.cues,
+        }
+        for ex in rows
+    ]
+    return {"total": len(items), "items": items}
+
+
+@router.put("/me/exercises")
+def update_preferred_exercises(
+    body: ExercisePreferencesRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, profile = _require_user(db, x_user_id)
+    valid_ids = {row.id for row in db.scalars(select(Exercise)).all()}
+    cleaned = sorted({eid.strip() for eid in body.preferred_exercises if eid.strip() in valid_ids})
+    standing = json.loads(profile.standing_constraints_json or "{}")
+    standing["preferred_exercises"] = cleaned
+    profile.standing_constraints_json = json.dumps(standing)
+    db.commit()
+    plan_bundle = _persist_new_plan(db, user.id)
+    return {"preferred_exercises": cleaned, "plan_bundle": plan_bundle}
 
 
 @router.post("/feedback")

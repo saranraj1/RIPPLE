@@ -38,6 +38,7 @@ class ContextSnapshot(BaseModel):
     readiness: ReadinessSnapshot
     event_count: int
     recent_muscles: list[str] = Field(default_factory=list)
+    preferred_exercises: list[str] = Field(default_factory=list)
     provenance: dict[str, str]
     snapshot_hash: str
 
@@ -165,6 +166,9 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
         "readiness": readiness.model_dump(),
         "event_count": len(events),
         "recent_muscles": recent_muscles,
+        "preferred_exercises": sorted(
+            {str(x) for x in standing.get("preferred_exercises", []) if isinstance(x, str) and x.strip()}
+        ),
         "provenance": provenance,
         "snapshot_hash": "",
     }
