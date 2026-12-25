@@ -35,6 +35,7 @@ import { OnboardingModal } from "./components/OnboardingModal";
 import { ProgressView } from "./components/ProgressView";
 import { RippleWaves } from "./components/RippleWaves";
 import { TrainView } from "./components/TrainView";
+import { WelcomeScreen } from "./components/WelcomeScreen";
 import {
   acceptConsent,
   confirmInterpretation,
@@ -128,9 +129,52 @@ export default function App() {
     { code: "en-IN", label: "English (India)", native: "English" },
   ]);
   const [preferredLanguage, setPreferredLanguage] = useState("ta-IN");
+  const [welcomeOpen, setWelcomeOpen] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("ripple_welcome_seen") !== "1";
+    } catch {
+      return false;
+    }
+  });
   const [onboardingOpen, setOnboardingOpen] = useState(
-    () => typeof window !== "undefined" && localStorage.getItem("ripple_onboarded") !== "1"
+    () =>
+      typeof window !== "undefined" &&
+      localStorage.getItem("ripple_welcome_seen") === "1" &&
+      localStorage.getItem("ripple_onboarded") !== "1"
   );
+  const [highlightRippleStrip, setHighlightRippleStrip] = useState(false);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  const dismissWelcome = (mode: "demo" | "onboarding") => {
+    try {
+      localStorage.setItem("ripple_welcome_seen", "1");
+      if (mode === "demo") {
+        localStorage.setItem("ripple_onboarded", "1");
+      }
+    } catch {
+      // Ignore storage errors in private/restricted browsers
+    }
+    setWelcomeOpen(false);
+    if (mode === "onboarding") {
+      setOnboardingOpen(true);
+      return;
+    }
+    setOnboardingOpen(false);
+    setTab("living");
+    setHighlightRippleStrip(true);
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightRippleStrip(false);
+      highlightTimerRef.current = null;
+    }, 3600);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
   const [sessionState, setSessionState] = useState<"loading" | "ready" | "error">("loading");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsReqIdRef = useRef(0);
@@ -531,7 +575,17 @@ export default function App() {
             })}
           </nav>
 
-          <div className="mt-auto rounded-xl border border-hairline bg-surface-inner p-3 text-xs">
+          <div className="mt-auto space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setWelcomeOpen(true)}
+              className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border border-transparent px-3.5 py-2 text-xs font-medium text-ink-muted transition hover:border-hairline hover:bg-white/5 hover:text-champagne"
+            >
+              <Info className="h-3.5 w-3.5 shrink-0" />
+              <span>Welcome / About</span>
+            </button>
+
+            <div className="rounded-xl border border-hairline bg-surface-inner p-3 text-xs">
             <p className="text-ink-muted">Sarvam Gateway</p>
             <p className="mt-1 flex items-center gap-1.5 font-medium text-ink">
               {sarvamMode === "live" ? (
@@ -544,6 +598,7 @@ export default function App() {
             <p className="mt-1.5 truncate font-mono text-[10px] text-ink-muted tabular-nums">
               {snapshotHash ? `hash ${snapshotHash.slice(0, 10)}…` : "initializing…"}
             </p>
+            </div>
           </div>
         </aside>
 
@@ -592,6 +647,15 @@ export default function App() {
                   ? "Manual mode"
                   : "Live session"}
               </span>
+              <button
+                type="button"
+                onClick={() => setWelcomeOpen(true)}
+                aria-label="Welcome & About RIPPLE"
+                title="Welcome / About"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface-inner text-ink-muted hover:text-champagne lg:hidden"
+              >
+                <Info className="h-4 w-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => setTab("settings")}
@@ -726,7 +790,13 @@ export default function App() {
 
                   {/* Interactive 1-Tap Ripple Trigger Strip */}
                   {planBundle && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                    <div
+                      className={`mt-3 flex flex-wrap items-center gap-2 rounded-2xl text-xs transition-all duration-500 ${
+                        highlightRippleStrip
+                          ? "ripple-pulse-wave border border-ember/55 bg-[#1B160D]/70 p-2.5 ring-1 ring-ember/40"
+                          : "border border-transparent"
+                      }`}
+                    >
                       <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
                         Test a ripple:
                       </span>
@@ -1400,6 +1470,13 @@ export default function App() {
           setStatusMsg("Manual-only mode active. External Sarvam AI calls are blocked.");
         }}
       />
+
+      {welcomeOpen && (
+        <WelcomeScreen
+          onEnterDemo={() => dismissWelcome("demo")}
+          onStartOnboarding={() => dismissWelcome("onboarding")}
+        />
+      )}
 
       <OnboardingModal
         open={onboardingOpen}
