@@ -13,28 +13,43 @@ import type {
   NutritionDayResponse,
 } from "../types/api";
 
+const NUTRIENT_LABELS: Record<string, string> = {
+  protein_g: "Protein",
+  calcium_mg: "Calcium",
+  iron_mg: "Iron",
+  carbs_g: "Carbohydrates",
+  fat_g: "Fat",
+  fibre_g: "Fibre",
+  zinc_mg: "Zinc",
+  magnesium_mg: "Magnesium",
+  potassium_mg: "Potassium",
+  vit_c_mg: "Vitamin C",
+  vit_a_mcg: "Vitamin A",
+  folate_mcg: "Folate",
+};
+
 const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) => {
-  const r = 24;
+  const r = 21;
   const circ = 2 * Math.PI * r;
   const clamped = Math.max(0, Math.min(100, pct));
   const offset = circ * (1 - clamped / 100);
   return (
-    <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
-      <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60">
-        <circle cx="30" cy="30" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="5" />
+    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+      <svg className="h-12 w-12 -rotate-90" viewBox="0 0 52 52">
+        <circle cx="26" cy="26" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4.5" />
         <circle
-          cx="30"
-          cy="30"
+          cx="26"
+          cy="26"
           r={r}
           fill="none"
           stroke={color}
-          strokeWidth="5"
+          strokeWidth="4.5"
           strokeLinecap="round"
           strokeDasharray={circ}
           strokeDashoffset={offset}
         />
       </svg>
-      <span className="absolute text-xs font-semibold text-ink tabular-nums">{Math.round(clamped)}%</span>
+      <span className="absolute text-[11px] font-semibold text-ink tabular-nums">{Math.round(clamped)}%</span>
     </div>
   );
 };
@@ -159,7 +174,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
       )}
 
       {/* 5-column nutrient honesty grid (live data!) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {featured.map(({ code, icon: Icon }) => {
           const entry = day?.nutrients[code];
           const pat = assess?.patterns[code];
@@ -172,16 +187,18 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
           return (
             <div
               key={code}
-              className={`flex flex-col justify-between rounded-2xl p-4 ${
+              className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-4 ${
                 isWarn ? "ripple-card-amber" : "ripple-card-volt"
               }`}
             >
               <div>
                 <Icon className={`mb-2 h-5 w-5 ${isWarn ? "text-amber" : "text-volt"}`} />
                 <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium text-ink">{entry?.label || code}</p>
-                    <p className="mt-0.5 text-xl font-bold text-ink tabular-nums">{displayVal}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-ink">
+                      {entry?.label || NUTRIENT_LABELS[code] || code}
+                    </p>
+                    <p className="mt-0.5 truncate text-lg font-bold text-ink tabular-nums">{displayVal}</p>
                   </div>
                   <RadialRing pct={cov} color={isWarn ? "#F5B041" : "#C6F94A"} />
                 </div>
@@ -251,10 +268,12 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
               ? "Insufficient logging"
               : `${Math.round(cov)}% covered`;
           return (
-            <div key={code} className="rounded-xl border border-white/10 bg-surface-inner p-3.5">
+            <div key={code} className="min-w-0 rounded-xl border border-white/10 bg-surface-inner p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-ink-muted">{entry?.label || code}</span>
-                <span className={`text-[10px] font-semibold tabular-nums ${isWarn ? "text-amber" : "text-volt"}`}>
+                <span className="truncate whitespace-nowrap text-xs font-medium text-ink-muted">
+                  {entry?.label || NUTRIENT_LABELS[code] || code}
+                </span>
+                <span className={`shrink-0 text-[10px] font-semibold tabular-nums ${isWarn ? "text-amber" : "text-volt"}`}>
                   {Math.round(cov)}%
                 </span>
               </div>
@@ -283,7 +302,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
               <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 More Micronutrients
               </h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                 {microCodes.map(renderCompactCard)}
               </div>
             </div>

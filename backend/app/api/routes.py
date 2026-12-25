@@ -103,11 +103,16 @@ class TTSRequest(BaseModel):
 
 
 def _persist_new_plan(db: Session, user_id: str, *, missed_workout: bool = False) -> dict[str, Any]:
-    prev_row = db.scalars(
-        select(Plan).where(Plan.user_id == user_id).order_by(Plan.created_at.desc()).limit(1)
-    ).first()
-    previous_plan = json.loads(prev_row.plan_json) if prev_row is not None else None
     snapshot = build_snapshot(db, user_id)
+    recent_plans = db.scalars(
+        select(Plan).where(Plan.user_id == user_id).order_by(Plan.created_at.desc()).limit(5)
+    ).all()
+    # Prefer the most recent plan with a DIFFERENT snapshot_hash so rapid duplicate calls
+    # never erase a real before->after diff (e.g. 28 min -> 12 min).
+    prev_row = next((p for p in recent_plans if p.snapshot_hash != snapshot.snapshot_hash), None)
+    if prev_row is None and recent_plans:
+        prev_row = recent_plans[0]
+    previous_plan = json.loads(prev_row.plan_json) if prev_row is not None else None
     result = plan_day(db, snapshot, previous_plan=previous_plan, missed_workout=missed_workout)
     plan_row = Plan(
         id=f"pln_{uuid.uuid4().hex[:16]}",

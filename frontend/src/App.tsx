@@ -502,12 +502,14 @@ export default function App() {
                       {(planBundle.plan.workout.excluded_by_pain.length > 0 ||
                         planBundle.plan.workout.removed_for_recovery.length > 0) && (
                         <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-danger/35 bg-danger/10 px-3.5 py-2.5 text-xs">
-                          <span className="inline-flex min-w-0 items-center gap-2 truncate font-medium text-danger">
+                          <div className="flex min-w-0 flex-1 items-center gap-2 font-medium text-danger">
                             <MinusCircle className="h-4 w-4 shrink-0" />
-                            Removed:{" "}
-                            {planBundle.plan.workout.excluded_by_pain[0] ||
-                              planBundle.plan.workout.removed_for_recovery[0]}
-                          </span>
+                            <span className="truncate">
+                              Removed:{" "}
+                              {planBundle.plan.workout.excluded_by_pain[0] ||
+                                planBundle.plan.workout.removed_for_recovery[0]}
+                            </span>
+                          </div>
                           <span className="shrink-0 rounded bg-danger/20 px-1.5 py-0.5 text-[10px] font-bold text-danger">
                             {planBundle.plan.workout.excluded_by_pain.length > 0 ? "R8" : "R2"}
                           </span>
@@ -586,35 +588,49 @@ export default function App() {
                         </div>
 
                         <div className="mb-3 space-y-2">
-                          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
-                            <span className="inline-flex items-center gap-2 font-medium text-ink">
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
+                            <span className="inline-flex shrink-0 items-center gap-2 font-medium text-ink">
                               <Dumbbell className="h-3.5 w-3.5 text-volt" />
                               Workout
                             </span>
-                            <span className="tabular-nums">
-                              <span className="text-ink-muted">
-                                {Math.round(planBundle.diff.workout_duration_min.from)} min
-                              </span>{" "}
-                              <span className="mx-1 text-volt">→</span>{" "}
-                              <strong className="text-ink">
+                            {Math.round(planBundle.diff.workout_duration_min.from) !==
+                            Math.round(planBundle.diff.workout_duration_min.to) ? (
+                              <span className="whitespace-nowrap tabular-nums">
+                                <span className="text-ink-muted">
+                                  {Math.round(planBundle.diff.workout_duration_min.from)} min
+                                </span>{" "}
+                                <span className="mx-1 text-volt">→</span>{" "}
+                                <strong className="text-ink">
+                                  {Math.round(planBundle.diff.workout_duration_min.to)} min
+                                </strong>
+                              </span>
+                            ) : (
+                              <span className="whitespace-nowrap text-ink-muted tabular-nums">
                                 {Math.round(planBundle.diff.workout_duration_min.to)} min
-                              </strong>
-                            </span>
+                              </span>
+                            )}
                           </div>
-                          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
-                            <span className="inline-flex items-center gap-2 font-medium text-ink">
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
+                            <span className="inline-flex shrink-0 items-center gap-2 font-medium text-ink">
                               <Utensils className="h-3.5 w-3.5 text-volt" />
                               Dinner
                             </span>
-                            <span className="tabular-nums">
-                              <span className="text-ink-muted">
-                                ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
-                              </span>{" "}
-                              <span className="mx-1 text-volt">→</span>{" "}
-                              <strong className="text-ink">
+                            {Math.round(planBundle.diff.dinner_price_inr.from) !==
+                            Math.round(planBundle.diff.dinner_price_inr.to) ? (
+                              <span className="whitespace-nowrap tabular-nums">
+                                <span className="text-ink-muted">
+                                  ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
+                                </span>{" "}
+                                <span className="mx-1 text-volt">→</span>{" "}
+                                <strong className="text-ink">
+                                  ₹{Math.round(planBundle.diff.dinner_price_inr.to)}
+                                </strong>
+                              </span>
+                            ) : (
+                              <span className="whitespace-nowrap text-ink-muted tabular-nums">
                                 ₹{Math.round(planBundle.diff.dinner_price_inr.to)}
-                              </strong>
-                            </span>
+                              </span>
+                            )}
                           </div>
                         </div>
 
