@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: ripple-app
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: RIPPLE_ENV
+        value: demo
+      - key: RIPPLE_SESSION_SECRET
+        generateValue: true
+      - key: RIPPLE_MAX_AUDIO_BYTES
+        value: "10485760"
