@@ -122,10 +122,12 @@ export default function App() {
   const [sessionState, setSessionState] = useState<"loading" | "ready" | "error">("loading");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsReqIdRef = useRef(0);
+  const languagesRef = useRef<LanguageOption[]>(languages);
+  languagesRef.current = languages;
 
   const activeLangMeta = languages.find((l) => l.code === preferredLanguage) || languages[0];
 
-  const applySessionData = useCallback(async (s: DemoSessionResponse) => {
+  const applySessionData = useCallback(async (s: DemoSessionResponse, langList?: LanguageOption[]) => {
     setUserLabel(s.label);
     setConsentAt(s.profile.consent_sarvam_at);
     setSnapshotHash(s.snapshot_hash);
@@ -133,7 +135,8 @@ export default function App() {
     setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
     const lang = s.profile.preferred_language || "ta-IN";
     setPreferredLanguage(lang);
-    const meta = languages.find((l) => l.code === lang);
+    const pool = langList && langList.length > 0 ? langList : languagesRef.current;
+    const meta = pool.find((l) => l.code === lang);
     setTtsLabel(`Listen · ${meta ? meta.native : "தமிழ்"}`);
     if (s.plan_bundle) {
       setPlanBundle(s.plan_bundle);
@@ -145,7 +148,7 @@ export default function App() {
     }
     setNutritionRefresh((n) => n + 1);
     setSessionState("ready");
-  }, [languages]);
+  }, []);
 
   const loadSession = useCallback(async () => {
     setErrorMsg(null);
@@ -156,9 +159,12 @@ export default function App() {
         fetchLanguages().catch(() => ({ items: [] as LanguageOption[] })),
         startDemoSession(),
       ]);
-      if (langsRes.items.length > 0) setLanguages(langsRes.items);
+      if (langsRes.items.length > 0) {
+        languagesRef.current = langsRes.items;
+        setLanguages(langsRes.items);
+      }
       setSarvamMode(h.sarvam_mode);
-      await applySessionData(s);
+      await applySessionData(s, langsRes.items);
     } catch (e) {
       setSessionState("error");
       setErrorMsg(e instanceof Error ? e.message : "Failed to connect to API.");
