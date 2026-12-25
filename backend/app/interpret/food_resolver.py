@@ -270,8 +270,9 @@ def search_foods(db: Session, query: str, limit: int = 12) -> list[dict[str, Any
     matches = process.extract(norm, keys, scorer=scorer, limit=safe_limit * 2)
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
+    min_score = 72 if len(norm) <= SHORT_QUERY_MAX_LEN else 58
     for key, score, _ in matches:
-        if score < 55:
+        if score < min_score and norm not in key:
             continue
         for f in exact_map[key]:
             if f.id in seen:

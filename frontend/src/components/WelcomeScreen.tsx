@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowRight, Scale, ShieldCheck, Sparkles, Zap } from "lucide-react";
-import { RippleWaves } from "./RippleWaves";
+import { ArrowRight, Scale, ShieldCheck, X, Zap } from "lucide-react";
 
 interface Props {
   onEnterDemo: () => void;
@@ -434,7 +433,7 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding,
 
   return (
     <div
-      className={`fixed inset-0 z-50 overflow-y-auto bg-canvas text-ink transition-opacity duration-500 ${
+      className={`fixed inset-0 z-50 overflow-y-auto bg-[#111110] text-ink transition-opacity duration-500 ${
         exiting ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
       onPointerMove={handlePointerMove}
@@ -443,51 +442,48 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding,
       aria-modal="true"
       aria-label="Welcome to RIPPLE"
     >
-      <RippleWaves />
+      {onClose && (
+        <button
+          type="button"
+          onClick={() => triggerExit(onClose)}
+          aria-label="Close welcome dialog"
+          className="fixed right-4 top-4 z-50 flex h-10 w-10 items-center justify-center rounded-lg bg-surface text-ink-muted transition hover:bg-surface-inner hover:text-ink"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      )}
 
-      {/* Ambient editorial top vignette */}
       <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(138,184,112,0.10),transparent_58%)]"
-      />
-
-      <main
-        className={`relative z-10 mx-auto flex min-h-screen w-full max-w-5xl flex-col items-center justify-center gap-4 px-4 py-5 transition-transform duration-500 sm:gap-5 sm:px-8 sm:py-6 ${
-          exiting ? "scale-[1.06]" : "scale-100"
+        className={`relative z-10 mx-auto flex min-h-screen w-full max-w-4xl flex-col items-center justify-center gap-6 px-4 py-8 transition-transform duration-500 sm:px-8 ${
+          exiting ? "scale-[1.03]" : "scale-100"
         }`}
       >
-        {/* Top eyebrow */}
         <header className="flex flex-col items-center text-center">
-          <p className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface/80 px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-sage" aria-hidden="true" />
-            Nutrition × Training × Recovery
-          </p>
-
-          <h1 className="mt-3 font-display text-5xl font-semibold italic tracking-[0.06em] text-champagne sm:text-6xl lg:text-7xl">
+          <h1 className="font-display text-5xl font-extrabold tracking-tight text-ink sm:text-6xl">
             RIPPLE
           </h1>
-          <p className="mt-1.5 max-w-md text-sm leading-relaxed text-ink-muted sm:text-base">
-            Your day changes. Your fitness plan adapts.
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-ink-muted sm:text-base">
+            Your day changes. Your workout and meals adapt together.
           </p>
         </header>
 
         {/* Interactive 3D Canvas Centerpiece (Dumbbell + Orbiting Macro Ring) */}
         <section
-          className="relative flex w-full max-w-[320px] flex-col items-center sm:max-w-[400px]"
-          aria-label="Interactive 3D illustration linking strength training and macro nutrition"
+          className="relative flex w-full max-w-[320px] flex-col items-center sm:max-w-[380px]"
+          aria-label="Interactive illustration linking strength training and nutrition"
         >
           <canvas
             ref={canvasRef}
             className="h-[180px] w-full select-none sm:h-[210px]"
             aria-hidden="true"
           />
-          <div className="mt-0.5 flex flex-wrap items-center justify-center gap-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-4 text-xs font-medium text-ink-muted">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-sage" aria-hidden="true" />
               Protein
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-champagne" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-ink" aria-hidden="true" />
               Carbs
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -497,45 +493,42 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding,
           </div>
         </section>
 
-        {/* 3-Card "Why RIPPLE ≠ Typical Fitness AI" Strip */}
-        <section className="w-full space-y-4">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3.5">
-            <article className="ripple-card rounded-2xl p-3.5 sm:p-4">
-              <div className="mb-2.5 flex items-center gap-2 text-sage">
+        {/* 3 Plain-Language Value Pillars */}
+        <section className="w-full space-y-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <article className="ripple-card rounded-xl p-4">
+              <div className="mb-2 flex items-center gap-2 text-sage">
                 <Zap className="h-4 w-4 shrink-0" />
-                <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-champagne">
-                  Cross-Domain Ripple
+                <h2 className="text-sm font-semibold text-ink">
+                  One update moves everything
                 </h2>
               </div>
               <p className="text-xs leading-relaxed text-ink-muted">
-                One update — sleep, soreness, time, or budget — bends both your workout and meals from one{" "}
-                <span className="font-mono text-[11px] text-ink">snapshot_hash</span>.
+                Change sleep, soreness, time, or dinner budget — both your workout and meals adapt immediately.
               </p>
             </article>
 
-            <article className="ripple-card rounded-2xl p-3.5 sm:p-4">
+            <article className="ripple-card rounded-xl p-4">
               <div className="mb-2 flex items-center gap-2 text-ember">
                 <ShieldCheck className="h-4 w-4 shrink-0" />
-                <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-champagne">
-                  AI Parses, Code Decides
+                <h2 className="text-sm font-semibold text-ink">
+                  You stay in control
                 </h2>
               </div>
               <p className="text-xs leading-relaxed text-ink-muted">
-                Sarvam listens and speaks. Deterministic <span className="text-ink">R1–R11</span> safety rules and{" "}
-                <span className="text-ink">ConfirmCard</span> gate every change.
+                Speak in Tamil, English, or Tanglish. You review and confirm every change before anything updates.
               </p>
             </article>
 
-            <article className="ripple-card rounded-2xl p-3.5 sm:p-4">
-              <div className="mb-2 flex items-center gap-2 text-champagne">
+            <article className="ripple-card rounded-xl p-4">
+              <div className="mb-2 flex items-center gap-2 text-ink">
                 <Scale className="h-4 w-4 shrink-0" />
-                <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-champagne">
-                  Epistemically Honest
+                <h2 className="text-sm font-semibold text-ink">
+                  Honest hostel math
                 </h2>
               </div>
               <p className="text-xs leading-relaxed text-ink-muted">
-                Missing nutrients stay <span className="font-mono text-[11px] text-ink">NULL</span> (never zero), with{" "}
-                <span className="text-ink">₹180/day</span> hostel &amp; mess meal math.
+                Missing nutrient data stays Unknown — never guessed as zero — with realistic ₹180/day meal plans.
               </p>
             </article>
           </div>
@@ -545,27 +538,26 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding,
             <button
               type="button"
               onClick={() => triggerExit(onEnterDemo)}
-              className="ember-glow inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-ember px-7 py-3 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover focus:outline-none focus:ring-2 focus:ring-ember/60 focus:ring-offset-2 focus:ring-offset-canvas"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg bg-ember px-7 py-3 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover focus:outline-none focus:ring-2 focus:ring-ember/60 focus:ring-offset-2 focus:ring-offset-canvas"
             >
-              <Sparkles className="h-4 w-4" />
-              <span>Try Live Demo (Arun)</span>
+              <span>Try Arun&apos;s Demo</span>
               <ArrowRight className="h-4 w-4" />
             </button>
 
             <button
               type="button"
               onClick={() => triggerExit(onStartOnboarding)}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-hairline bg-surface px-6 py-3 text-sm font-medium text-champagne transition hover:border-ember/55 hover:text-ink focus:outline-none focus:ring-2 focus:ring-champagne/40"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg bg-surface-inner px-6 py-3 text-sm font-medium text-ink transition hover:bg-surface focus:outline-none focus:ring-2 focus:ring-ink/30"
             >
               Set up my own plan
             </button>
           </div>
 
-          <p className="text-center text-[11px] text-ink-muted">
-            Instant synthetic demo · No login required · Built with Sarvam AI
+          <p className="text-center text-xs text-ink-muted">
+            Instant demo session · No account required
           </p>
         </section>
-      </main>
+      </div>
     </div>
   );
 };

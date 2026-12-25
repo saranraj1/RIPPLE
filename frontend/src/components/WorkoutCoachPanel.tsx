@@ -7,6 +7,7 @@ interface Props {
   preferredLanguageLabel: string;
   hasConsent: boolean;
   sarvamMode: "live" | "degraded_manual";
+  xrayMode?: boolean;
   onRequireConsent?: () => void;
   onCoachText?: (text: string) => void;
   onNotify?: (msg: string) => void;
@@ -22,6 +23,7 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
   preferredLanguageLabel,
   hasConsent,
   sarvamMode,
+  xrayMode = false,
   onRequireConsent,
   onCoachText,
   onNotify,
@@ -78,8 +80,8 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
       if (!mountedRef.current || reqId !== reqIdRef.current) return;
       setTriage(res);
       const reply = res.pain_risk
-        ? "Safety flag detected by Prism triage. Stop the current exercise, switch to a safer alternative, or clear pain in Train."
-        : `Logged as ${res.intent_domain} check-in (urgency: ${res.urgency}). Tap 'Send to Planner' to review & confirm.`;
+        ? "Pain risk detected. Stop this exercise, swap to a safer option, or clear the pain flag when recovered."
+        : "Got it. Tap 'Send to Planner' below to review and update today's plan.";
       setCoachReply(reply);
       if (hasConsent && sarvamMode === "live") {
         try {
@@ -180,15 +182,15 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
   };
 
   return (
-    <div className="ripple-card rounded-2xl p-4">
+    <div className="ripple-card rounded-xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-champagne">
-            <Volume2 className="h-3.5 w-3.5 text-ember" />
-            Mid-Workout Voice Coach (Dictate + Prism + Bulbul v3)
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+            <Volume2 className="h-4 w-4 text-ember" />
+            Voice check-in
           </p>
-          <p className="text-[11px] text-ink-muted">
-            Report fatigue, pain, or sets in {preferredLanguageLabel} — triaged safely before any plan change.
+          <p className="text-xs text-ink-muted">
+            Say what feels tight or finished in English or {preferredLanguageLabel}.
           </p>
         </div>
         <button
@@ -196,7 +198,7 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
           disabled={busy}
           aria-pressed={recording}
           onClick={toggleDictate}
-          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition ${
+          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition ${
             recording
               ? "bg-danger text-white"
               : "bg-ember text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
@@ -207,21 +209,21 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
         </button>
       </div>
 
-      <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <input
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder='e.g. "Set 2 done, right shoulder feels tight"'
-          className="min-h-[36px] flex-1 rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember focus:outline-none"
+          className="min-h-[40px] flex-1 rounded-lg bg-surface-inner px-3 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-ember"
         />
         <button
           type="button"
           disabled={busy || !text.trim()}
           onClick={() => runTriage(text.trim())}
-          className="min-h-[36px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs font-medium text-champagne hover:border-ember/50 disabled:opacity-40"
+          className="min-h-[40px] rounded-lg bg-surface-inner px-4 text-xs font-semibold text-ink transition hover:bg-canvas disabled:cursor-not-allowed disabled:text-ink-muted"
         >
-          Triage
+          Check note
         </button>
         {text.trim() && onCoachText && (
           <button
@@ -230,7 +232,7 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
               onCoachText(text.trim());
               onNotify?.("Sent check-in to Living Plan parser.");
             }}
-            className="min-h-[36px] rounded-xl border border-sage/40 bg-sage-soft px-3 text-xs font-semibold text-sage"
+            className="min-h-[40px] rounded-lg bg-sage-soft px-3.5 text-xs font-semibold text-sage"
           >
             Send to Planner
           </button>
@@ -239,23 +241,25 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
 
       {triage && (
         <div
-          className={`mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-[11px] ${
+          className={`mt-3 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-xs ${
             triage.pain_risk
-              ? "border-danger/40 bg-danger/10 text-danger"
-              : "border-sage/35 bg-sage-soft text-sage"
+              ? "bg-danger/15 text-danger"
+              : "bg-sage-soft text-sage"
           }`}
         >
           {triage.pain_risk && <ShieldAlert className="h-3.5 w-3.5 shrink-0" />}
           <span className="font-semibold">
             {triage.pain_risk ? "Pain risk flagged" : "Routine check-in"}
           </span>
-          <span className="opacity-80">
-            · domain: {triage.intent_domain} · urgency: {triage.urgency} · {triage.source}
-          </span>
+          {xrayMode && (
+            <span className="font-mono text-[10px] opacity-80">
+              {triage.intent_domain} / {triage.urgency} / {triage.source}
+            </span>
+          )}
           {coachReply && <p className="w-full text-ink-muted">{coachReply}</p>}
         </div>
       )}
-      {error && <p className="mt-2 text-[11px] text-danger">{error}</p>}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
     </div>
   );
 };

@@ -1,19 +1,20 @@
 # RIPPLE — Design System (`DESIGN.md`)
 
-- **Version:** `3.0.0` (Forest-Obsidian Editorial)
+- **Version:** `4.0.0` (Warm Chalk & Graphite — Athletic Ledger)
 - **Last Updated:** `2026-12-25`
-- **Status:** Implemented in `frontend/` (synced with Tailwind config & components)
+- **Status:** Implemented in `frontend/`
 
 ---
 
 ## 1. Visual Direction
-**Forest-Obsidian Editorial** — calm, warm dark telemetry pairing deep forest-obsidian surfaces with champagne italic serif display typography (`Cormorant Garamond`), sage-green healthy states (`#8AB870`), ember-amber primary CTAs and `R11` overrides (`#E6A44C`), and crisp 1px warm hairline borders.
+**Warm Chalk & Graphite** — an athletic training & mess-hall ledger built for fast scanning in a gym or hostel room. Zero wine-bar serif cosplay, zero 1px gold wireframe cages, zero eyebrow tags, zero sparkle icons, zero glows.
 
-### Non-Negotiable Honesty Rules
+### Non-Negotiable Honesty & Anti-Slop Rules
 - Never display fabricated readiness percentages (`78%`) or fake trendline deltas (`+12% ↑`).
 - Show real `Green / Amber / Red` readiness states with explicit deterministic reasons.
 - Keep `NULL` as `Unknown` (never `0`) and Vitamin B12 / D as `"Not assessable from food logs"`.
-- Zero heavy stock photos or 3D renders — lightweight CSS hairlines + inline SVG (`RippleWaves`, `ExerciseMotion`, `ProgressView` bars) keep cold loads fast and `360px` mobile readable.
+- Distinguish **Data coverage** (how much logged food mass has nutrient data) from **RDA target attainment**.
+- Quarantine internal pipeline/model names (`Saaras v4`, `Prism`, `Bulbul v3`, `Document AI`, `Token Factory`, `snapshot_hash`, `R1`–`R11`, SQLite event logs) behind the optional **`Show reasoning`** toggle (OFF by default).
 
 ---
 
@@ -21,34 +22,29 @@
 
 | Token | Value | Role |
 |---|---|---|
-| `canvas` | `#070E0B` | Main viewport background |
-| `rail` | `#0A130F` | Desktop sidebar rail |
-| `surface` | `#0F1A15` | Primary bento cards |
-| `surface-inner` | `#13201A` | Nested rows, inputs, pills |
-| `surface-muted` | `#111917` | Honest non-assessable cards (`B12`, `Vit D`) |
-| `ink` | `#F3EADA` | Primary warm text |
-| `ink-muted` | `#9BA398` | Secondary labels & metadata |
-| `champagne` | `#EAD8B7` | Serif headings & hero numbers |
-| `hairline` | `rgba(234, 216, 183, 0.14)` | Thin 1px warm borders |
-| `sage` | `#8AB870` | Healthy states, complete days, radial rings, checks |
-| `sage-soft` | `#132318` | Healthy tinted pills & badges |
-| `ember` | `#E6A44C` | Primary CTAs (`Confirm & Replan`, `Listen · தமிழ்`, `Make default`, `Save`, `Mark today complete`), active sidebar hairline, `R11` overrides |
-| `ember-hover` | `#F0B562` | Ember hover state |
-| `danger` | `#E57368` | `R8` pain exclusions & `Delete All My Data` |
+| `canvas` | `#111110` | Main viewport background |
+| `rail` | `#141413` | Desktop sidebar rail |
+| `surface` | `#181816` | Primary flat tonal cards |
+| `surface-inner` | `#22221F` | Nested rows, inputs, controls |
+| `surface-muted` | `#151513` | Honest non-assessable cards (`B12`, `Vit D`) |
+| `ink` | `#F2F0EC` | Primary chalk text |
+| `ink-muted` | `#A3A199` | Secondary labels (≥ 6:1 contrast on `#181816`) |
+| `hairline` | `rgba(242, 240, 236, 0.08)` | Subtle structural edge only where needed |
+| `sage` | `#7FB069` | Healthy states, complete days, checks |
+| `sage-soft` | `#1A2616` | Positive tinted pills |
+| `ember` | `#E89A3C` | Signal amber — primary CTAs, active timer, overrides |
+| `ember-hover` | `#F0A84E` | Signal amber hover state |
+| `danger` | `#E06C62` | Pain exclusions & `Delete All My Data` |
 
 ---
 
 ## 3. Typography
-- **Display Serif:** `Cormorant Garamond` (italic `500/600/700`) + `Noto Sans Tamil` fallback — page titles, hero metrics (`28 min`, `₹53`, `5 / 7`), modal titles.
-- **UI Sans:** `Inter` + `Noto Sans Tamil` — body copy, pills, buttons, Tamil script clarity, `tabular-nums` alignment on all numbers.
+- **Single Family:** `Plus Jakarta Sans` + `Noto Sans Tamil` fallback — bold tight-tracked headings (`-0.025em`, upright — **no italic serif**), crisp readable body copy, `tabular-nums` alignment on all numbers and timers.
+- **No monospace** outside optional `Show reasoning` / technical event diagnostics.
 
 ---
 
-## 4. Navigation & Core Surfaces (5 Working Tabs Only)
-1. **Living Plan** — Readiness/constraints strip, 3-column bento (`Workout`, `Dinner`, `Plan Diff & Why` + ember `Listen · தமிழ்`), standing constraint promotion banner, collapsible raw event log.
-2. **Nutrition** — 5 hero nutrient honesty cards (`Protein`, `Calcium`, `Iron`, `B12`, `Vit D`), `Macros & Fibre`, `More Micronutrients`, live-count `Quick Food Log`, `7-Day Completeness`.
-3. **Train** — `Customize Library` grid/list picker with lightweight SVG `ExerciseMotion` previews, `Swap`, ember-highlighted `R11 · Suggested override` card + `+ Add to preferred`, set toggles, 60s rest timer.
-4. **Progress** — Champagne serif KPIs, `7-Day Food Log Consistency`, real-data inline SVG bar chart (`logged_item_count` per day).
-5. **Settings** — Centered warm hairline card with `Sarvam API` status pill, `Sarvam AI Consent` (`Revoke` / `Review`), and `Delete All My Data`.
-- **Persistent Bottom Dock:** Push-to-talk `MicBar` (live RMS meter) + text input + 3 Tanglish sample chips.
-- **Overlays:** `ConsentModal` (ember CTA) & `ConfirmCard` (champagne constraint strip, editable meal rows, ambiguity `<select>`, ember `Confirm & Replan`).
+## 4. Navigation & Core Surfaces (5 Working Tabs)
+- Desktop: Fixed `224px` left rail (`Living Plan`, `Nutrition`, `Train`, `Progress`, `Settings`).
+- Mobile (`< lg`): Fixed 5-item bottom tab bar (`Plan`, `Food`, `Train`, `Stats`, `Settings`) — zero horizontal scrolling, ≥ `44px` touch targets.
+- Persistent opaque voice/text composer bar above the mobile tab bar (hidden on `Settings`).

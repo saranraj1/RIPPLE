@@ -67,20 +67,20 @@ import type {
 
 type TabKey = "living" | "nutrition" | "train" | "progress" | "settings";
 
-const NAV_ITEMS: { key: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: "living", label: "Living Plan", icon: Home },
-  { key: "nutrition", label: "Nutrition", icon: Utensils },
-  { key: "train", label: "Train", icon: Dumbbell },
-  { key: "progress", label: "Progress", icon: BarChart3 },
-  { key: "settings", label: "Settings", icon: Settings },
+const NAV_ITEMS: { key: TabKey; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: "living", label: "Living Plan", shortLabel: "Plan", icon: Home },
+  { key: "nutrition", label: "Nutrition", shortLabel: "Food", icon: Utensils },
+  { key: "train", label: "Train", shortLabel: "Train", icon: Dumbbell },
+  { key: "progress", label: "Progress", shortLabel: "Stats", icon: BarChart3 },
+  { key: "settings", label: "Settings", shortLabel: "Settings", icon: Settings },
 ];
 
 const WaveLogo: React.FC = () => (
-  <svg width="26" height="18" viewBox="0 0 26 18" fill="none" aria-hidden="true">
+  <svg width="24" height="16" viewBox="0 0 26 18" fill="none" aria-hidden="true">
     <path
       d="M2 12C5.5 12 6.5 4 10.5 4C14.5 4 15.5 14 19.5 14C22 14 23 9.5 24.5 8"
-      stroke="#EAD8B7"
-      strokeWidth="2.6"
+      stroke="#E89A3C"
+      strokeWidth="2.8"
       strokeLinecap="round"
     />
   </svg>
@@ -106,6 +106,7 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [planBundle, setPlanBundle] = useState<PlanBundle | null>(null);
+  const [swaps, setSwaps] = useState<Record<string, number>>({});
   const [preferredExercises, setPreferredExercises] = useState<string[]>([]);
   const [promotions, setPromotions] = useState<ConstraintPromotion[]>([]);
   const [replanning, setReplanning] = useState(false);
@@ -276,6 +277,23 @@ export default function App() {
 
   const handleNotify = useCallback((msg: string) => setStatusMsg(msg), []);
 
+  // Auto-dismiss transient info banners so stale messages never stalk across tabs
+  useEffect(() => {
+    if (!statusMsg) return;
+    const t = window.setTimeout(() => setStatusMsg(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [statusMsg]);
+
+  // Reset local exercise swaps only when the underlying plan ID changes
+  useEffect(() => {
+    setSwaps({});
+  }, [planBundle?.plan_id]);
+
+  const selectTab = useCallback((next: TabKey) => {
+    setTab(next);
+    setStatusMsg(null);
+  }, []);
+
   const ensureConsent = () => {
     if (!consentAt) {
       setConsentOpen(true);
@@ -374,7 +392,8 @@ export default function App() {
 
   const triggerQuickRipple = async (
     body: { gym_ok?: boolean; time_min?: number; budget_inr?: number },
-    labelText: string
+    labelText: string,
+    unchangedText?: string
   ) => {
     if (!planBundle) return;
     setReplanning(true);
@@ -385,7 +404,16 @@ export default function App() {
       setSnapshotHash(pb.snapshot_hash);
       setRipplePulseKey((k) => k + 1);
       fetchConstraintPromotions().then((pr) => setPromotions(pr.items)).catch(() => {});
-      setStatusMsg(`Ripple applied: ${labelText}. Workout & dinner adapted together.`);
+      const wkChanged =
+        Math.round(pb.diff.workout_duration_min.from) !== Math.round(pb.diff.workout_duration_min.to);
+      const dnChanged =
+        Math.round(pb.diff.dinner_price_inr.from) !== Math.round(pb.diff.dinner_price_inr.to);
+      const gymChanged = body.gym_ok !== undefined && body.gym_ok !== planBundle.plan.constraints.gym_ok;
+      if (!wkChanged && !dnChanged && !gymChanged && unchangedText) {
+        setStatusMsg(unchangedText);
+      } else {
+        setStatusMsg(`Updated: ${labelText}.`);
+      }
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : "Could not replan.");
     } finally {
@@ -496,9 +524,7 @@ export default function App() {
       setTtsLabel(res.cached ? "Stop · Playing (cached)…" : "Stop · Playing…");
       await audio.play();
       if (reqId !== ttsReqIdRef.current) return;
-      setStatusMsg(
-        `Bulbul v3 TTS ready (${res.latency_ms} ms${res.cached ? ", SQLite cache hit" : ""}).`
-      );
+      setStatusMsg(res.cached ? "Playing cached audio summary." : "Playing audio summary.");
     } catch (e) {
       if (reqId !== ttsReqIdRef.current) return;
       audioRef.current = null;
@@ -572,24 +598,24 @@ export default function App() {
 
       <div className="relative z-10 flex min-h-screen flex-col lg:flex-row">
         {/* Desktop Sidebar Rail (pinned) */}
-        <aside className="hidden w-56 shrink-0 flex-col border-r border-hairline bg-rail/95 px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen">
+        <aside className="hidden w-56 shrink-0 flex-col border-r border-hairline bg-rail px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen">
           <div className="mb-8 flex items-center gap-2.5 px-2">
             <WaveLogo />
-            <span className="font-display text-xl font-bold tracking-wider text-champagne">RIPPLE</span>
+            <span className="font-display text-lg font-extrabold tracking-tight text-ink">RIPPLE</span>
           </div>
 
-          <nav className="space-y-1.5" aria-label="Primary navigation">
+          <nav className="space-y-1" aria-label="Primary navigation">
             {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
               const active = tab === key;
               return (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setTab(key)}
-                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                  onClick={() => selectTab(key)}
+                  className={`flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
                     active
-                      ? "border border-ember/55 bg-[#1B160D] font-semibold text-champagne"
-                      : "border border-transparent text-ink-muted hover:bg-white/5 hover:text-ink"
+                      ? "bg-surface-inner font-semibold text-ink"
+                      : "text-ink-muted hover:bg-surface hover:text-ink"
                   }`}
                 >
                   <Icon className={`h-4 w-4 shrink-0 ${active ? "text-ember" : ""}`} />
@@ -606,121 +632,90 @@ export default function App() {
                 setWelcomeReopened(true);
                 setWelcomeOpen(true);
               }}
-              className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border border-transparent px-3.5 py-2 text-xs font-medium text-ink-muted transition hover:border-hairline hover:bg-white/5 hover:text-champagne"
+              className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-ink-muted transition hover:bg-surface hover:text-ink"
             >
               <Info className="h-3.5 w-3.5 shrink-0" />
-              <span>Welcome / About</span>
+              <span>About RIPPLE</span>
             </button>
 
-            <div className="rounded-xl border border-hairline bg-surface-inner p-3 text-xs">
-            <p className="text-ink-muted">Sarvam Gateway</p>
-            <p className="mt-1 flex items-center gap-1.5 font-medium text-ink">
-              {sarvamMode === "live" ? (
-                <Wifi className="h-3.5 w-3.5 text-sage" />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5 text-ember" />
-              )}
-              {sarvamMode === "live" ? "Live API Mode" : "Manual Fallback"}
-            </p>
-            <p className="mt-1.5 truncate font-mono text-[10px] text-ink-muted tabular-nums">
-              {snapshotHash ? `hash ${snapshotHash.slice(0, 10)}…` : "initializing…"}
-            </p>
-            </div>
+            {xrayMode && (
+              <div className="rounded-lg bg-surface p-3 text-xs">
+                <p className="text-ink-muted">Sarvam Gateway</p>
+                <p className="mt-1 flex items-center gap-1.5 font-medium text-ink">
+                  {sarvamMode === "live" ? (
+                    <Wifi className="h-3.5 w-3.5 text-sage" />
+                  ) : (
+                    <WifiOff className="h-3.5 w-3.5 text-ember" />
+                  )}
+                  {sarvamMode === "live" ? "Live API Mode" : "Manual Fallback"}
+                </p>
+                <p className="mt-1.5 truncate font-mono text-[10px] text-ink-muted tabular-nums">
+                  {snapshotHash ? `hash ${snapshotHash.slice(0, 10)}…` : "initializing…"}
+                </p>
+              </div>
+            )}
           </div>
         </aside>
 
         {/* Main Workspace */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Top Bar */}
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3.5 sm:px-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3 sm:px-6">
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2 lg:hidden">
                 <WaveLogo />
-                <span className="font-display text-lg font-bold tracking-wider text-champagne">RIPPLE</span>
+                <span className="font-display text-base font-extrabold tracking-tight text-ink">RIPPLE</span>
               </div>
-              <div className="hidden items-center gap-2.5 text-[10px] font-medium uppercase tracking-[0.2em] text-ink-muted xl:flex">
-                <span>Nutrition</span>
-                <span className="text-ember/60">×</span>
-                <span>Training</span>
-                <span className="text-ember/60">×</span>
-                <span>Recovery</span>
-                <span className="text-ember/60">×</span>
-                <span>Adaptation</span>
+              <div className="hidden items-center gap-2 text-xs text-ink-muted sm:inline-flex">
+                <Calendar className="h-3.5 w-3.5" />
+                <span>{todayLabel}</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <div className="hidden items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs text-ink sm:inline-flex">
-                <Calendar className="h-3.5 w-3.5 text-ink-muted" />
-                <span>{todayLabel}</span>
-              </div>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
-                  sessionState === "error"
-                    ? "border-danger/45 bg-danger/10 text-danger"
-                    : sarvamMode === "degraded_manual"
-                    ? "border-ember/45 bg-[#1D160B] text-ember"
+            <div className="flex items-center gap-2">
+              {sessionState !== "ready" || sarvamMode === "degraded_manual" ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                    sessionState === "error"
+                      ? "bg-danger/15 text-danger"
+                      : sarvamMode === "degraded_manual"
+                      ? "bg-ember/15 text-ember"
+                      : "bg-surface text-ink-muted"
+                  }`}
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  {sessionState === "error"
+                    ? "API Offline"
                     : sessionState === "loading"
-                    ? "border-hairline bg-surface text-ink-muted"
-                    : "border-sage/45 bg-sage-soft text-sage"
-                }`}
-              >
-                <FlaskConical className="h-3.5 w-3.5" />
-                {sessionState === "error"
-                  ? "API Offline"
-                  : sessionState === "loading"
-                  ? "Connecting…"
-                  : sarvamMode === "degraded_manual"
-                  ? "Manual mode"
-                  : "Live session"}
-              </span>
+                    ? "Connecting…"
+                    : "Manual mode"}
+                </span>
+              ) : null}
               <button
                 type="button"
                 onClick={() => {
                   setWelcomeReopened(true);
                   setWelcomeOpen(true);
                 }}
-                aria-label="Welcome & About RIPPLE"
-                title="Welcome / About"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface-inner text-ink-muted hover:text-champagne lg:hidden"
+                aria-label="About RIPPLE"
+                title="About RIPPLE"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink lg:hidden"
               >
                 <Info className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                onClick={() => setTab("settings")}
+                onClick={() => selectTab("settings")}
                 aria-label="Profile & Settings"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface-inner text-ink-muted hover:text-ink"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
               >
                 <User className="h-4 w-4" />
               </button>
             </div>
           </header>
 
-          {/* Mobile Navigation */}
-          <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2 pt-3 lg:hidden" aria-label="Mobile navigation">
-            {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
-              const active = tab === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setTab(key)}
-                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition ${
-                    active
-                      ? "border border-ember/55 bg-[#1B160D] font-semibold text-champagne"
-                      : "border border-hairline bg-surface text-ink-muted"
-                  }`}
-                >
-                  <Icon className={`h-3.5 w-3.5 ${active ? "text-ember" : ""}`} />
-                  {label}
-                </button>
-              );
-            })}
-          </nav>
-
           {/* Content */}
-          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 pb-8 pt-4 sm:px-6">
+          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 pb-36 pt-5 sm:px-6 lg:pb-8">
             {sarvamMode === "degraded_manual" && sessionState === "ready" && (
               <div className="rounded-xl border border-ember/40 bg-[#1D160B] px-4 py-2.5 text-xs font-medium text-ember">
                 Sarvam AI is in manual fallback mode — voice transcription and Tanglish AI parsing are temporarily unavailable. You can still log meals, adjust constraints, and manage workouts manually.
@@ -765,24 +760,21 @@ export default function App() {
                 <div>
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                      <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
-                        <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
-                        Living Plan
-                      </p>
-                      <h1 className="font-display text-4xl font-semibold italic tracking-tight text-champagne sm:text-5xl">
+                      <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
                         {(() => {
                           const hr = new Date().getHours();
                           const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
-                          const first = (userLabel || "friend").split(" ")[0];
-                          return `${greet}, ${first}.`;
+                          const first = (userLabel || "").trim().split(" ")[0];
+                          const isGeneric = !first || first.toUpperCase() === "RIPPLE" || first.toLowerCase() === "demo";
+                          return isGeneric ? `${greet}.` : `${greet}, ${first}.`;
                         })()}
                       </h1>
-                      <p className="mt-1 font-display text-base italic text-ink-muted">
-                        Change one thing about your day — watch both workout &amp; dinner bend together.
+                      <p className="mt-1 text-sm text-ink-muted">
+                        Change one thing about your day — workout and dinner adapt together.
                       </p>
                     </div>
 
-                    {/* Check-In Call + Coach View vs Judge/Engineer X-Ray Toggle */}
+                    {/* Check-In Call + Coach View / Show Reasoning Toggle */}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -790,31 +782,23 @@ export default function App() {
                           if (!ensureConsent()) return;
                           setCheckinOpen(true);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-ember/45 bg-ember/15 px-3.5 py-1.5 text-xs font-semibold text-champagne transition hover:bg-ember/25"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover"
                       >
-                        <PhoneCall className="h-3.5 w-3.5 text-ember" />
+                        <PhoneCall className="h-3.5 w-3.5" />
                         Check-In Call
                       </button>
-                      <div className="inline-flex rounded-full border border-hairline bg-surface-inner p-1 text-xs">
                       <button
                         type="button"
-                        onClick={() => setXrayMode(false)}
-                        className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
-                          !xrayMode ? "bg-ember text-[#140E05]" : "text-ink-muted hover:text-champagne"
+                        onClick={() => setXrayMode((v) => !v)}
+                        aria-pressed={xrayMode}
+                        className={`inline-flex min-h-[38px] items-center rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                          xrayMode
+                            ? "bg-sage-soft text-sage"
+                            : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
                         }`}
                       >
-                        Coach View
+                        {xrayMode ? "Hide reasoning" : "Show reasoning"}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setXrayMode(true)}
-                        className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
-                          xrayMode ? "bg-sage text-[#09120D]" : "text-ink-muted hover:text-champagne"
-                        }`}
-                      >
-                        Why / X-Ray
-                      </button>
-                    </div>
                     </div>
                   </div>
 
@@ -858,7 +842,11 @@ export default function App() {
                         type="button"
                         disabled={replanning}
                         onClick={() =>
-                          triggerQuickRipple({ time_min: 45, budget_inr: 120, gym_ok: true }, "Reset to full day")
+                          triggerQuickRipple(
+                            { time_min: 60, budget_inr: 120, gym_ok: true },
+                            "Reset to full day (60 min, ₹120 dinner, gym open)",
+                            "Already at full day defaults (60 min, ₹120 dinner, gym open)."
+                          )
                         }
                         className="min-h-[32px] rounded-full border border-white/10 px-3 text-ink-muted transition hover:border-sage/50 hover:text-sage disabled:opacity-50"
                       >
@@ -999,29 +987,40 @@ export default function App() {
                         )}
 
                         <div className="space-y-2">
-                          {planBundle.plan.workout.items.slice(0, 4).map((ex) => (
-                            <div
-                              key={ex.id}
-                              className="flex items-center justify-between rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5"
-                            >
-                              <div className="min-w-0 pr-2">
-                                <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">
-                                  <span className="truncate">{ex.name}</span>
-                                  {ex.is_override && (
-                                    <span className="shrink-0 rounded bg-ember/20 px-1.5 py-0.5 text-[9px] font-bold text-ember">
-                                      R11
-                                    </span>
-                                  )}
-                                </p>
-                                <p className="truncate text-xs capitalize text-ink-muted">
-                                  {ex.primary_muscles.join(" · ")}
-                                </p>
+                          {planBundle.plan.workout.items.slice(0, 4).map((ex) => {
+                            const subs = ex.substitutes ?? [];
+                            const swapIdx = swaps[ex.id] ?? 0;
+                            const activeEx = swapIdx > 0 && subs.length > 0 ? subs[(swapIdx - 1) % subs.length] : ex;
+                            const isSwapped = swapIdx > 0 && subs.length > 0;
+                            return (
+                              <div
+                                key={ex.id}
+                                className="flex items-center justify-between rounded-lg bg-surface-inner px-3.5 py-2.5"
+                              >
+                                <div className="min-w-0 pr-2">
+                                  <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">
+                                    <span className="truncate">{activeEx.name}</span>
+                                    {isSwapped && (
+                                      <span className="shrink-0 rounded bg-ember/20 px-1.5 py-0.5 text-[10px] font-semibold text-ember">
+                                        Swapped
+                                      </span>
+                                    )}
+                                    {!isSwapped && ex.is_override && xrayMode && (
+                                      <span className="shrink-0 rounded bg-ember/20 px-1.5 py-0.5 text-[9px] font-bold text-ember">
+                                        R11
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="truncate text-xs capitalize text-ink-muted">
+                                    {activeEx.primary_muscles.join(", ")}
+                                  </p>
+                                </div>
+                                <span className="shrink-0 text-xs font-semibold text-ink tabular-nums">
+                                  {ex.sets} × {ex.reps}
+                                </span>
                               </div>
-                              <span className="shrink-0 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
-                                {ex.sets} × {ex.reps}
-                              </span>
-                            </div>
-                          ))}
+                            );
+                          })}
                           {planBundle.plan.workout.items.length > 4 && (
                             <button
                               type="button"
@@ -1331,7 +1330,10 @@ export default function App() {
             {tab === "train" && !pending?.proposal && (
               <TrainView
                 planBundle={planBundle}
+                swaps={swaps}
+                onSwapChange={(exId, nextIdx) => setSwaps((prev) => ({ ...prev, [exId]: nextIdx }))}
                 preferredExercises={preferredExercises}
+                xrayMode={xrayMode}
                 sarvamMode={sarvamMode}
                 hasConsent={Boolean(consentAt)}
                 preferredLanguage={preferredLanguage}
@@ -1348,7 +1350,7 @@ export default function App() {
                 }}
                 onCoachText={(t) => {
                   setTranscript(t);
-                  setTab("living");
+                  selectTab("living");
                 }}
                 onNotify={handleNotify}
               />
@@ -1358,6 +1360,7 @@ export default function App() {
               <ProgressView
                 preferredLanguage={preferredLanguage}
                 preferredLanguageLabel={activeLangMeta?.native || "தமிழ்"}
+                xrayMode={xrayMode}
                 hasConsent={Boolean(consentAt)}
                 sarvamMode={sarvamMode}
                 onRequireConsent={() => setConsentOpen(true)}
@@ -1365,18 +1368,14 @@ export default function App() {
             )}
 
             {tab === "settings" && !pending?.proposal && (
-              <div className="ripple-card mx-auto w-full max-w-3xl space-y-5 rounded-2xl p-6 sm:p-8">
+              <div className="ripple-card mx-auto w-full max-w-3xl space-y-5 rounded-xl p-6 sm:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
-                      <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
-                      Settings
-                    </p>
-                    <h2 className="font-display text-4xl font-semibold italic text-champagne">
+                    <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
                       Settings &amp; Privacy
-                    </h2>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Manage your AI consent, active session, and stored account data.
+                    </h1>
+                    <p className="mt-1 text-sm text-ink-muted">
+                      Manage your AI consent, language, active session, and stored account data.
                     </p>
                   </div>
                   <span
@@ -1485,9 +1484,9 @@ export default function App() {
               </div>
             )}
 
-            {/* Persistent Sticky Bottom Voice / Text Input Dock (hidden on Settings) */}
+            {/* Persistent Opaque Bottom Voice / Text Input Dock (hidden on Settings) */}
             {tab !== "settings" && (
-              <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-hairline bg-canvas/90 px-4 pb-4 pt-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+              <div className="sticky bottom-14 z-20 -mx-4 mt-auto border-t border-hairline bg-rail px-4 pb-3 pt-3 sm:-mx-6 sm:px-6 lg:bottom-0 lg:pb-4">
                 <MicBar
                   transcript={transcript}
                   onTranscriptChange={setTranscript}
@@ -1501,6 +1500,31 @@ export default function App() {
             )}
           </main>
         </div>
+
+        {/* Fixed 5-item Mobile Bottom Tab Bar (zero horizontal scroll or clipping) */}
+        <nav
+          className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-hairline bg-rail lg:hidden"
+          aria-label="Mobile navigation"
+        >
+          {NAV_ITEMS.map(({ key, shortLabel, label, icon: Icon }) => {
+            const active = tab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                onClick={() => selectTab(key)}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition ${
+                  active ? "text-ember" : "text-ink-muted"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{shortLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       <ConsentModal

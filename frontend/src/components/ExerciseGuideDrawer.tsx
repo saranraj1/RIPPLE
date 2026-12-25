@@ -125,8 +125,8 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
       if (reqId !== ttsReqIdRef.current) return;
       onNotify?.(
         res.cached
-          ? `Playing cached ${preferredLanguageLabel} form cue (Bulbul v3).`
-          : `Playing ${preferredLanguageLabel} form cue (Bulbul v3).`
+          ? `Playing cached ${preferredLanguageLabel} form cue.`
+          : `Playing ${preferredLanguageLabel} form cue.`
       );
     } catch (e) {
       if (reqId === ttsReqIdRef.current) {
@@ -153,11 +153,7 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-muted">
-              <span className="h-0.5 w-3.5 rounded-full bg-ember" aria-hidden="true" />
-              How to perform
-            </p>
-            <h2 id="exercise-guide-title" className="font-display text-2xl font-semibold italic text-champagne sm:text-3xl">
+            <h2 id="exercise-guide-title" className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
               {exercise.name}
             </h2>
             {exercise.sets && exercise.reps && (
@@ -326,11 +322,11 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
           >
             <Volume2 className="h-4 w-4" />
             {ttsBusy
-              ? "Generating Tamil cue…"
+              ? "Generating audio cue…"
               : sarvamMode === "degraded_manual"
-              ? "Tamil audio unavailable (Manual mode)"
+              ? "Audio unavailable (Manual mode)"
               : hasConsent
-              ? `Explain form in ${preferredLanguageLabel} · Bulbul v3`
+              ? `Hear form cue in ${preferredLanguageLabel}`
               : `Enable consent for ${preferredLanguageLabel} form cue`}
           </button>
           {ttsError && <p className="text-center text-[11px] text-danger">{ttsError}</p>}
@@ -338,10 +334,10 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
 
         <p className="mt-3 text-center text-[10px] text-ink-muted">
           {hasHero && !showingPhoto
-            ? "Visual: RIPPLE Forest-Obsidian editorial diagram · Offline bundled"
+            ? "Offline bundled form diagram"
             : hasPhotos
-            ? `Visuals: ${mediaMeta?.source} (${mediaMeta?.license}) · Offline bundled`
-            : "Visual: RIPPLE movement guide · Offline SVG"}
+            ? `Visuals: ${mediaMeta?.source} (${mediaMeta?.license})`
+            : "Offline SVG movement guide"}
           {" · Stop immediately if you feel sharp pain."}
         </p>
       </div>

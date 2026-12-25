@@ -201,12 +201,27 @@ export const NutritionView: React.FC<Props> = ({
 
   const handleToggleComplete = async () => {
     if (!day) return;
+    const nextComplete = !day.is_complete;
     setBusy(true);
     setError(null);
+    // Optimistic update so "0 of 7 days complete" updates immediately on click
+    setDay((prev) => (prev ? { ...prev, is_complete: nextComplete } : prev));
+    setAssess((prev) => {
+      if (!prev) return prev;
+      const updatedDays = prev.day_completeness.map((d) =>
+        d.date === day.date ? { ...d, is_complete: nextComplete } : d
+      );
+      return {
+        ...prev,
+        complete_days: updatedDays.filter((d) => d.is_complete).length,
+        day_completeness: updatedDays,
+      };
+    });
     try {
-      await toggleDayComplete(day.date, !day.is_complete);
+      await toggleDayComplete(day.date, nextComplete);
       await load();
     } catch (e) {
+      await load();
       setError(e instanceof Error ? e.message : "Could not update day completion status.");
     } finally {
       setBusy(false);
@@ -223,22 +238,15 @@ export const NutritionView: React.FC<Props> = ({
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
-            <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
-            Nutrition
-          </p>
-          <h1 className="font-display text-3xl font-semibold italic tracking-tight text-champagne sm:text-4xl">
-            Logged intake with honest coverage
+          <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+            Nutrition &amp; Coverage
           </h1>
-          <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs text-ink-muted">
-            <Calendar className="h-3.5 w-3.5 text-champagne" />
-            <span className="font-medium text-ink tabular-nums">
+          <div className="mt-2.5 inline-flex flex-wrap items-center gap-2 rounded-lg bg-surface px-3 py-1.5 text-xs text-ink-muted">
+            <Calendar className="h-3.5 w-3.5 text-ink" />
+            <span className="font-semibold text-ink tabular-nums">
               {assess ? `${assess.complete_days} of ${assess.days} days complete` : "Loading…"}
             </span>
-            <span>· Incomplete days are never counted as zero</span>
-            <span className="rounded-full border border-sage/35 bg-sage-soft px-2 py-0.5 text-[10px] font-medium text-sage">
-              Live SQLite
-            </span>
+            <span>Incomplete days are never counted as zero.</span>
           </div>
         </div>
 
@@ -253,7 +261,7 @@ export const NutritionView: React.FC<Props> = ({
                 : "ember-glow bg-ember text-[#140E05] hover:bg-ember-hover"
             }`}
           >
-            {day.is_complete ? "✓ Today marked complete" : "Mark today complete"}
+            {day.is_complete ? "Today marked complete" : "Mark today complete"}
           </button>
         )}
       </div>
@@ -291,10 +299,10 @@ export const NutritionView: React.FC<Props> = ({
                     </p>
                     <p className="mt-0.5 truncate text-lg font-bold text-ink tabular-nums">{displayVal}</p>
                     <p className="mt-0.5 text-[10px] text-ink-muted tabular-nums">
-                      Today · {Math.round(cov)}% mass covered
+                      Data coverage: {Math.round(cov)}%
                     </p>
                   </div>
-                  <RadialRing pct={cov} color={isWarn ? "#E6A44C" : "#8AB870"} />
+                  <RadialRing pct={cov} color={isWarn ? "#E89A3C" : "#6E736D"} />
                 </div>
               </div>
               <div
@@ -362,19 +370,19 @@ export const NutritionView: React.FC<Props> = ({
               ? "Insufficient logging"
               : `${Math.round(cov)}% covered`;
           return (
-            <div key={code} className="min-w-0 rounded-xl border border-hairline bg-surface-inner p-3.5">
+            <div key={code} className="min-w-0 rounded-lg bg-surface-inner p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate whitespace-nowrap text-xs font-medium text-ink-muted">
                   {entry?.label || NUTRIENT_LABELS[code] || code}
                 </span>
-                <span className={`shrink-0 text-[10px] font-semibold tabular-nums ${isWarn ? "text-ember" : "text-sage"}`}>
-                  {Math.round(cov)}%
+                <span className="shrink-0 text-[10px] font-medium text-ink-muted tabular-nums">
+                  {Math.round(cov)}% data
                 </span>
               </div>
-              <p className="mt-1 text-base font-bold text-champagne tabular-nums">{displayVal}</p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[rgba(234,216,183,0.12)]">
+              <p className="mt-1 text-base font-bold text-ink tabular-nums">{displayVal}</p>
+              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
                 <div
-                  className={`h-full rounded-full ${isWarn ? "bg-ember" : "bg-sage"}`}
+                  className={`h-full rounded-full ${isWarn ? "bg-ember" : "bg-[#6E736D]"}`}
                   style={{ width: `${Math.max(0, Math.min(100, cov))}%` }}
                 />
               </div>
@@ -385,7 +393,7 @@ export const NutritionView: React.FC<Props> = ({
         return (
           <div className="ripple-card space-y-4 rounded-2xl p-4 sm:p-5">
             <div>
-              <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              <h2 className="mb-2.5 text-sm font-semibold text-ink">
                 Macros &amp; Fibre
               </h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -393,7 +401,7 @@ export const NutritionView: React.FC<Props> = ({
               </div>
             </div>
             <div>
-              <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              <h2 className="mb-2.5 text-sm font-semibold text-ink">
                 More Micronutrients
               </h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
@@ -470,10 +478,10 @@ export const NutritionView: React.FC<Props> = ({
                 }
                 docInputRef.current?.click();
               }}
-              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-ember/45 bg-[#1D160B] px-3 text-[11px] font-semibold text-champagne hover:border-ember disabled:opacity-45"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
             >
               <FileUp className="h-3.5 w-3.5 text-ember" />
-              {docBusy ? "Scanning…" : "Scan Menu / Label (Document AI)"}
+              {docBusy ? "Scanning…" : "Scan menu or label"}
             </button>
             <span className="text-xs text-ink-muted tabular-nums">
               Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g

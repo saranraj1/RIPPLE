@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Activity, Calendar, Check, Layers, Sparkles, ThumbsUp, Volume2, X } from "lucide-react";
+import { Activity, Calendar, Check, Layers, ThumbsUp, Volume2, X } from "lucide-react";
 import { fetchProgressWeek, generateWeeklyRecap, synthesizeTts } from "../services/api";
 import type { ProgressWeekResponse } from "../types/api";
 
 interface Props {
   preferredLanguage?: string;
   preferredLanguageLabel?: string;
+  xrayMode?: boolean;
   hasConsent?: boolean;
   sarvamMode?: "live" | "degraded_manual";
   onRequireConsent?: () => void;
@@ -14,6 +15,7 @@ interface Props {
 export const ProgressView: React.FC<Props> = ({
   preferredLanguage = "ta-IN",
   preferredLanguageLabel = "தமிழ்",
+  xrayMode = false,
   hasConsent = false,
   sarvamMode = "live",
   onRequireConsent,
@@ -118,60 +120,55 @@ export const ProgressView: React.FC<Props> = ({
         </div>
       )}
       <div>
-        <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
-          <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
-          Progress
-        </p>
-        <h1 className="font-display text-4xl font-semibold italic text-champagne sm:text-5xl">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
           Weekly Progress
         </h1>
-        <p className="mt-1 text-xs text-ink-muted">
-          Live rollup from SQLite events and plan history.
+        <p className="mt-1 text-sm text-ink-muted">
+          Counts from your real logged meals, sets, and plan updates.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="ripple-card-sage rounded-2xl p-4 sm:p-5">
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <div className="ripple-card-sage rounded-xl p-4 sm:p-5">
           <Calendar className="mb-2 h-4 w-4 text-sage" />
           <p className="text-xs text-ink-muted">Complete Food Days</p>
-          <p className="mt-1 font-display text-4xl font-semibold italic text-champagne tabular-nums">
-            {data.complete_food_days} <span className="text-2xl text-ink-muted">/ {data.window_days}</span>
+          <p className="mt-1 font-display text-3xl font-bold text-ink tabular-nums sm:text-4xl">
+            {data.complete_food_days} <span className="text-xl font-medium text-ink-muted">/ {data.window_days}</span>
           </p>
         </div>
-        <div className="ripple-card rounded-2xl p-4 sm:p-5">
-          <Activity className="mb-2 h-4 w-4 text-champagne" />
+        <div className="ripple-card rounded-xl p-4 sm:p-5">
+          <Activity className="mb-2 h-4 w-4 text-ink" />
           <p className="text-xs text-ink-muted">Sets Logged</p>
-          <p className="mt-1 font-display text-4xl font-semibold italic text-champagne tabular-nums">
+          <p className="mt-1 font-display text-3xl font-bold text-ink tabular-nums sm:text-4xl">
             {data.sets_logged}
           </p>
         </div>
-        <div className="ripple-card rounded-2xl p-4 sm:p-5">
-          <Layers className="mb-2 h-4 w-4 text-champagne" />
+        <div className="ripple-card rounded-xl p-4 sm:p-5">
+          <Layers className="mb-2 h-4 w-4 text-ink" />
           <p className="text-xs text-ink-muted">Plans Generated</p>
-          <p className="mt-1 font-display text-4xl font-semibold italic text-champagne tabular-nums">
+          <p className="mt-1 font-display text-3xl font-bold text-ink tabular-nums sm:text-4xl">
             {data.plans_generated}
           </p>
         </div>
-        <div className="ripple-card-ember rounded-2xl p-4 sm:p-5">
+        <div className="ripple-card-ember rounded-xl p-4 sm:p-5">
           <ThumbsUp className="mb-2 h-4 w-4 text-ember" />
           <p className="text-xs text-ink-muted">Plan Feedback</p>
-          <p className="mt-1 font-display text-4xl font-semibold italic text-champagne tabular-nums">
+          <p className="mt-1 font-display text-3xl font-bold text-ink tabular-nums sm:text-4xl">
             <span className="text-sage">↑{data.feedback_summary.accept}</span>{" "}
-            <span className="text-ink-muted">·</span>{" "}
+            <span className="text-ink-muted">/</span>{" "}
             <span className="text-ember">↓{data.feedback_summary.reject}</span>
           </p>
         </div>
       </div>
 
-      <div className="ripple-card-ember flex flex-col gap-3 rounded-2xl p-4 sm:p-5">
+      <div className="ripple-card flex flex-col gap-3 rounded-xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="flex items-center gap-1.5 text-sm font-semibold text-champagne">
-              <Sparkles className="h-4 w-4 text-ember" />
-              Weekly Recap Brief (Token Factory)
+            <p className="text-sm font-semibold text-ink">
+              Weekly summary
             </p>
-            <p className="text-[11px] text-ink-muted">
-              Grounded strictly in your SQLite counts · translated into {preferredLanguageLabel} via Mayura.
+            <p className="text-xs text-ink-muted">
+              Based strictly on your logged week, available in {preferredLanguageLabel}.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -179,29 +176,31 @@ export const ProgressView: React.FC<Props> = ({
               type="button"
               disabled={recapBusy}
               onClick={handleGenerateRecap}
-              className="min-h-[36px] rounded-full bg-ember px-4 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
+              className="min-h-[38px] rounded-lg bg-ember px-4 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
             >
-              {recapBusy ? "Generating…" : recap ? "Regenerate Recap" : "Generate Recap"}
+              {recapBusy ? "Generating…" : recap ? "Regenerate summary" : "Generate summary"}
             </button>
             {recap && sarvamMode === "live" && (
               <button
                 type="button"
                 disabled={ttsBusy}
                 onClick={handleSpeakRecap}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-hairline bg-surface-inner px-3.5 text-xs font-semibold text-champagne hover:border-ember/50 disabled:opacity-45"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-surface-inner px-3.5 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
               >
                 <Volume2 className="h-3.5 w-3.5 text-ember" />
-                {ttsBusy ? "Speaking…" : `Listen · ${preferredLanguageLabel}`}
+                {ttsBusy ? "Speaking…" : `Listen (${preferredLanguageLabel})`}
               </button>
             )}
           </div>
         </div>
         {recap && (
-          <div className="rounded-xl border border-hairline bg-canvas/70 px-4 py-3 text-xs leading-relaxed text-ink">
+          <div className="rounded-lg bg-surface-inner px-4 py-3 text-sm leading-relaxed text-ink">
             <p>{recap.text}</p>
-            <p className="mt-2 font-mono text-[10px] text-ink-muted">
-              source: {recap.source} · model: {recap.model}
-            </p>
+            {xrayMode && (
+              <p className="mt-2 font-mono text-[10px] text-ink-muted">
+                source: {recap.source} · model: {recap.model}
+              </p>
+            )}
           </div>
         )}
       </div>

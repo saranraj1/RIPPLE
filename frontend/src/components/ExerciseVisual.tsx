@@ -97,28 +97,23 @@ export const ExerciseVisual: React.FC<Props> = ({
 
   const boxCls =
     size === "sm"
-      ? "relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-hairline bg-[#070E0B]"
+      ? "relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#111110]"
       : size === "lg"
-      ? "relative h-56 w-full overflow-hidden rounded-2xl border border-hairline bg-[#070E0B] sm:h-64"
+      ? "relative h-56 w-full overflow-hidden rounded-xl bg-[#111110] sm:h-64"
       : showHero
-      ? "relative aspect-video w-full overflow-hidden rounded-xl border border-hairline bg-[#070E0B]"
-      : "relative h-28 w-full overflow-hidden rounded-xl border border-hairline bg-[#070E0B]";
+      ? "relative aspect-video w-full overflow-hidden rounded-lg bg-[#111110]"
+      : "relative h-28 w-full overflow-hidden rounded-lg bg-[#111110]";
 
   if (showHero && heroSrc) {
     return (
       <div className={`${boxCls} ${className}`}>
         <img
           src={heroSrc}
-          alt={`${name} — editorial form guide`}
+          alt={`${name} — form guide`}
           loading="lazy"
           onError={() => setHeroError(true)}
-          className={`h-full w-full bg-[#070E0B] ${size === "sm" ? "object-cover object-center" : "object-contain"}`}
+          className={`h-full w-full bg-[#111110] ${size === "sm" ? "object-cover object-center" : "object-contain"}`}
         />
-        {size === "md" && (
-          <span className="absolute bottom-1.5 right-1.5 rounded bg-[#070E0B]/85 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-sage">
-            Guide
-          </span>
-        )}
       </div>
     );
   }
@@ -150,17 +145,12 @@ export const ExerciseVisual: React.FC<Props> = ({
         className="ripple-exercise-photo h-full w-full object-cover object-center transition-opacity duration-300"
       />
       <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070E0B]/70 via-transparent to-[#070E0B]/20"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111110]/60 via-transparent to-transparent"
         aria-hidden="true"
       />
       {size === "lg" && frames.length >= 2 && (
-        <span className="absolute bottom-2.5 left-2.5 rounded-full border border-hairline bg-[#070E0B]/85 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-champagne backdrop-blur-sm">
+        <span className="absolute bottom-2.5 left-2.5 rounded bg-[#111110]/90 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink">
           {frameIdx === 0 ? "1 · Start" : "2 · Peak"}
-        </span>
-      )}
-      {size === "md" && frames.length >= 2 && (
-        <span className="absolute bottom-1.5 right-1.5 rounded bg-[#070E0B]/80 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-champagne/90">
-          {autoPlay ? "2-step" : "Guide"}
         </span>
       )}
     </div>

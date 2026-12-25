@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Dumbbell,
   MessageSquare,
-  Sparkles,
   Timer,
   Wallet,
   X,
@@ -103,11 +102,11 @@ export const ConfirmCard: React.FC<Props> = ({
         <div className="flex items-center gap-2.5">
           <MessageSquare className="h-5 w-5 text-ember" />
           <div>
-            <h3 className="font-display text-2xl font-semibold italic leading-none text-champagne">
+            <h3 className="font-display text-2xl font-bold leading-none text-ink">
               Confirm Input
             </h3>
             <p className="mt-1 text-xs text-ink-muted tabular-nums">
-              Parsed in {latencyMs} ms · Nothing saves until you confirm
+              Review before saving — nothing updates until you confirm
             </p>
           </div>
         </div>
@@ -130,13 +129,13 @@ export const ConfirmCard: React.FC<Props> = ({
       </div>
 
       {/* 3-column horizontal parsed strip */}
-      <div className="mb-4 grid grid-cols-1 divide-y divide-[rgba(234,216,183,0.12)] rounded-xl border border-hairline bg-surface-inner sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <div className="mb-4 grid grid-cols-1 divide-y divide-[rgba(242,240,236,0.08)] rounded-xl bg-surface-inner sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="flex items-center gap-3 px-4 py-3">
           <Timer className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
-            <p className="text-ink-muted">time_min</p>
-            <p className="font-display text-2xl font-semibold leading-tight text-champagne tabular-nums">
-              {timeConstraint?.value != null ? String(timeConstraint.value) : "—"}{" "}
+            <p className="text-ink-muted">Time limit</p>
+            <p className="font-display text-xl font-bold leading-tight text-ink tabular-nums">
+              {timeConstraint?.value != null ? `${String(timeConstraint.value)} min` : "—"}{" "}
               <span className="font-sans text-xs font-normal text-ink-muted">
                 ({timeConstraint?.applies_to || "workout"})
               </span>
@@ -146,8 +145,8 @@ export const ConfirmCard: React.FC<Props> = ({
         <div className="flex items-center gap-3 px-4 py-3">
           <Wallet className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
-            <p className="text-ink-muted">budget_inr</p>
-            <p className="font-display text-2xl font-semibold leading-tight text-champagne tabular-nums">
+            <p className="text-ink-muted">Dinner budget</p>
+            <p className="font-display text-xl font-bold leading-tight text-ink tabular-nums">
               {budgetConstraint?.value != null ? `₹${budgetConstraint.value}` : "—"}{" "}
               <span className="font-sans text-xs font-normal text-ink-muted">
                 ({budgetConstraint?.applies_to || "dinner"})
@@ -158,8 +157,8 @@ export const ConfirmCard: React.FC<Props> = ({
         <div className="flex items-center gap-3 px-4 py-3">
           <Dumbbell className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
-            <p className="text-ink-muted">past workout</p>
-            <p className="font-display text-2xl font-semibold leading-tight text-champagne">
+            <p className="text-ink-muted">Recent workout</p>
+            <p className="font-display text-xl font-bold leading-tight text-ink">
               {edited.workout_reference.muscle || "—"}{" "}
               <span className="font-sans text-xs font-normal text-ink-muted">
                 ({edited.workout_reference.when || "none"})
@@ -277,8 +276,8 @@ export const ConfirmCard: React.FC<Props> = ({
                     }`}
                   >
                     {resolvedState[idx].status === "resolved"
-                      ? `Interpreted · ✓ ${resolvedState[idx].food_name}`
-                      : `Clarify · ${resolvedState[idx].status}`}
+                      ? `Matched: ${resolvedState[idx].food_name}`
+                      : `Clarify: ${resolvedState[idx].status}`}
                   </span>
                 )
               )}
@@ -356,9 +355,8 @@ export const ConfirmCard: React.FC<Props> = ({
           type="button"
           onClick={handleConfirm}
           disabled={busy}
-          className="ember-glow inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-ember px-8 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-ember px-8 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
         >
-          <Sparkles className="h-4 w-4" />
           <span>{busy ? "Saving..." : "Confirm & Replan"}</span>
         </button>
         <button
