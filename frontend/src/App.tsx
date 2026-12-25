@@ -672,10 +672,15 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {sessionState !== "ready" || sarvamMode === "degraded_manual" ? (
+            <div className="flex items-center gap-3">
+              {sessionState === "ready" && sarvamMode === "live" ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                  <span className="h-1.5 w-1.5 rounded-full bg-sage" aria-hidden="true" />
+                  Live
+                </span>
+              ) : (
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${
                     sessionState === "error"
                       ? "bg-danger/15 text-danger"
                       : sarvamMode === "degraded_manual"
@@ -690,7 +695,7 @@ export default function App() {
                     ? "Connecting…"
                     : "Manual mode"}
                 </span>
-              ) : null}
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -699,7 +704,7 @@ export default function App() {
                 }}
                 aria-label="About RIPPLE"
                 title="About RIPPLE"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink lg:hidden"
+                className="flex h-8 w-8 items-center justify-center rounded-md bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink lg:hidden"
               >
                 <Info className="h-4 w-4" />
               </button>
@@ -707,7 +712,7 @@ export default function App() {
                 type="button"
                 onClick={() => selectTab("settings")}
                 aria-label="Profile & Settings"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
+                className="flex h-8 w-8 items-center justify-center rounded-md bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
               >
                 <User className="h-4 w-4" />
               </button>
@@ -715,7 +720,7 @@ export default function App() {
           </header>
 
           {/* Content */}
-          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 pb-36 pt-5 sm:px-6 lg:pb-8">
+          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pb-44 pt-4 sm:px-6 lg:pb-12">
             {sarvamMode === "degraded_manual" && sessionState === "ready" && (
               <div className="rounded-xl border border-ember/40 bg-[#1D160B] px-4 py-2.5 text-xs font-medium text-ember">
                 Sarvam AI is in manual fallback mode — voice transcription and Tanglish AI parsing are temporarily unavailable. You can still log meals, adjust constraints, and manage workouts manually.
@@ -770,11 +775,17 @@ export default function App() {
                         })()}
                       </h1>
                       <p className="mt-1 text-sm text-ink-muted">
-                        Change one thing about your day — workout and dinner adapt together.
+                        {(() => {
+                          const lvl = planBundle?.plan.readiness.level;
+                          if (lvl === "red") return "Recovery is training — protect the joint, fuel smart today.";
+                          if (lvl === "amber") return "Low-fuel or short day — keep the habit alive, leave ego out.";
+                          if (lvl === "green") return "Show up, move clean, hit your protein budget.";
+                          return "Change one thing about your day — workout and dinner adapt together.";
+                        })()}
                       </p>
                     </div>
 
-                    {/* Check-In Call + Coach View / Show Reasoning Toggle */}
+                    {/* Check-In Call + Show Reasoning Toggle */}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -782,7 +793,7 @@ export default function App() {
                           if (!ensureConsent()) return;
                           setCheckinOpen(true);
                         }}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover"
                       >
                         <PhoneCall className="h-3.5 w-3.5" />
                         Check-In Call
@@ -791,7 +802,7 @@ export default function App() {
                         type="button"
                         onClick={() => setXrayMode((v) => !v)}
                         aria-pressed={xrayMode}
-                        className={`inline-flex min-h-[38px] items-center rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                        className={`inline-flex min-h-[36px] items-center rounded-md px-3.5 py-1.5 text-xs font-medium transition ${
                           xrayMode
                             ? "bg-sage-soft text-sage"
                             : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
@@ -805,20 +816,24 @@ export default function App() {
                   {/* Interactive 1-Tap Ripple Trigger Strip */}
                   {planBundle && (
                     <div
-                      className={`mt-3 flex flex-wrap items-center gap-2 rounded-2xl text-xs transition-all duration-500 ${
+                      className={`mt-3 flex flex-wrap items-center gap-1.5 rounded-md text-xs transition-colors duration-300 ${
                         highlightRippleStrip
-                          ? "ripple-pulse-wave border border-ember/55 bg-[#1B160D]/70 p-2.5 ring-1 ring-ember/40"
-                          : "border border-transparent"
+                          ? "ripple-pulse-wave bg-surface-inner p-2"
+                          : ""
                       }`}
                     >
-                      <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
-                        Test a ripple:
+                      <span className="mr-1.5 text-xs font-medium text-ink-muted">
+                        Test a ripple
                       </span>
                       <button
                         type="button"
                         disabled={replanning}
                         onClick={() => triggerQuickRipple({ time_min: 20 }, "Only 20 min today")}
-                        className="min-h-[32px] rounded-full border border-hairline bg-surface-inner px-3 font-medium text-champagne transition hover:border-ember/60 disabled:opacity-50"
+                        className={`min-h-[30px] rounded-md px-2.5 text-xs font-medium transition disabled:opacity-50 ${
+                          Math.round(planBundle.plan.constraints.time_min) === 20
+                            ? "bg-ember/20 text-ember"
+                            : "bg-surface text-ink hover:bg-surface-inner"
+                        }`}
                       >
                         Only 20 min
                       </button>
@@ -826,7 +841,11 @@ export default function App() {
                         type="button"
                         disabled={replanning}
                         onClick={() => triggerQuickRipple({ budget_inr: 60 }, "₹60 dinner budget")}
-                        className="min-h-[32px] rounded-full border border-hairline bg-surface-inner px-3 font-medium text-champagne transition hover:border-ember/60 disabled:opacity-50"
+                        className={`min-h-[30px] rounded-md px-2.5 text-xs font-medium transition disabled:opacity-50 ${
+                          Math.round(planBundle.plan.constraints.budget_inr) === 60
+                            ? "bg-ember/20 text-ember"
+                            : "bg-surface text-ink hover:bg-surface-inner"
+                        }`}
                       >
                         ₹60 dinner
                       </button>
@@ -834,7 +853,11 @@ export default function App() {
                         type="button"
                         disabled={replanning}
                         onClick={handleToggleGym}
-                        className="min-h-[32px] rounded-full border border-hairline bg-surface-inner px-3 font-medium text-champagne transition hover:border-ember/60 disabled:opacity-50"
+                        className={`min-h-[30px] rounded-md px-2.5 text-xs font-medium transition disabled:opacity-50 ${
+                          !planBundle.plan.constraints.gym_ok
+                            ? "bg-ember/20 text-ember"
+                            : "bg-surface text-ink hover:bg-surface-inner"
+                        }`}
                       >
                         {planBundle.plan.constraints.gym_ok ? "No gym today" : "Back in gym"}
                       </button>
@@ -848,7 +871,7 @@ export default function App() {
                             "Already at full day defaults (60 min, ₹120 dinner, gym open)."
                           )
                         }
-                        className="min-h-[32px] rounded-full border border-white/10 px-3 text-ink-muted transition hover:border-sage/50 hover:text-sage disabled:opacity-50"
+                        className="min-h-[30px] rounded-md bg-transparent px-2.5 text-xs font-medium text-ink-muted transition hover:bg-surface hover:text-ink disabled:opacity-50"
                       >
                         Full day
                       </button>
@@ -862,14 +885,14 @@ export default function App() {
                   const level = p?.readiness.level || "green";
                   const levelColor =
                     level === "red"
-                      ? "text-danger border-danger/40 bg-danger/10"
+                      ? "text-danger bg-danger/15"
                       : level === "amber"
-                      ? "text-ember border-ember/45 bg-[#1D160B]"
-                      : "text-sage border-sage/40 bg-sage-soft";
+                      ? "text-ember bg-ember/15"
+                      : "text-sage bg-sage-soft";
                   return (
-                    <div className="ripple-card grid grid-cols-1 divide-y divide-[rgba(234,216,183,0.12)] rounded-2xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-                      <div className="flex items-center gap-3 px-4 py-3.5">
-                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${levelColor}`}>
+                    <div className="ripple-card grid grid-cols-1 divide-y divide-white/[0.06] rounded-md sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                      <div className="flex items-center gap-3 px-4 py-3">
+                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${levelColor}`}>
                           <Activity className="h-4 w-4" />
                         </span>
                         <div className="min-w-0">
@@ -881,15 +904,15 @@ export default function App() {
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2.5 px-4 py-3.5">
-                        <Timer className="h-4 w-4 shrink-0 text-ember" />
-                        <span className="font-display text-xl font-semibold text-champagne tabular-nums">
+                      <div className="flex items-center gap-2.5 px-4 py-3">
+                        <Timer className="h-4 w-4 shrink-0 text-ink-muted" />
+                        <span className="font-display text-lg font-bold text-ink tabular-nums">
                           {p ? `${p.constraints.time_min} min` : "—"}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2.5 px-4 py-3.5">
-                        <Wallet className="h-4 w-4 shrink-0 text-ember" />
-                        <span className="font-display text-xl font-semibold text-champagne tabular-nums">
+                      <div className="flex items-center gap-2.5 px-4 py-3">
+                        <Wallet className="h-4 w-4 shrink-0 text-ink-muted" />
+                        <span className="font-display text-lg font-bold text-ink tabular-nums">
                           {p ? `≤ ₹${p.constraints.budget_inr}` : "—"}{" "}
                           <span className="font-sans text-xs font-normal text-ink-muted">dinner cap</span>
                         </span>
@@ -898,10 +921,10 @@ export default function App() {
                         type="button"
                         disabled={replanning || !p}
                         onClick={handleToggleGym}
-                        className="flex items-center gap-2.5 px-4 py-3.5 text-left transition hover:bg-white/5 disabled:opacity-50"
+                        className="flex items-center gap-2.5 px-4 py-3 text-left transition hover:bg-surface-inner disabled:opacity-50"
                       >
-                        <Dumbbell className={`h-4 w-4 shrink-0 ${p?.constraints.gym_ok ? "text-sage" : "text-ember"}`} />
-                        <span className="text-sm font-medium text-ink">
+                        <Dumbbell className={`h-4 w-4 shrink-0 ${p?.constraints.gym_ok ? "text-ink-muted" : "text-ember"}`} />
+                        <span className="text-xs font-medium text-ink">
                           {p ? (p.constraints.gym_ok ? "Gym open (tap)" : "Gym closed · R3") : "—"}
                         </span>
                       </button>
@@ -937,56 +960,52 @@ export default function App() {
 
                 {/* 3-Column Bento Grid (2-col on laptop lg to avoid narrow clipping, 3-col on xl) */}
                 {planBundle && (
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2 xl:grid-cols-3">
                     {/* Workout Card */}
                     <section
                       key={`wk-${ripplePulseKey}`}
-                      className={`ripple-card flex flex-col justify-between rounded-2xl p-5 ${
+                      className={`ripple-card flex flex-col justify-between rounded-md p-4 ${
                         ripplePulseKey > 0 ? "ripple-pulse-wave" : ""
                       }`}
                     >
                       <div>
-                        <div className="mb-3 flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Dumbbell className="h-4 w-4 text-champagne" />
-                            <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne">
-                              Workout
-                            </h2>
-                          </div>
+                        <div className="mb-2.5 flex items-center justify-between">
+                          <h2 className="text-xs font-semibold text-ink-muted">
+                            Workout
+                          </h2>
                           {xrayMode && (
-                            <span className="rounded-full border border-sage/35 bg-sage-soft px-2.5 py-0.5 text-[10px] font-medium text-sage">
+                            <span className="rounded bg-sage-soft px-2 py-0.5 text-[10px] font-medium text-sage">
                               Live Planner
                             </span>
                           )}
                         </div>
 
-                        <div className="mb-4 flex items-baseline gap-2">
-                          <span className="font-display text-5xl font-semibold italic leading-none text-champagne tabular-nums">
+                        <div className="mb-3.5 flex items-baseline gap-2">
+                          <span className="font-display text-5xl font-extrabold leading-none text-ink tabular-nums">
                             {Math.round(planBundle.plan.workout.estimated_min)}
                           </span>
-                          <span className="font-display text-xl italic text-ink-muted">min</span>
+                          <span className="text-base font-medium text-ink-muted">min</span>
                           {planBundle.diff.has_previous &&
                             planBundle.diff.workout_duration_min.from !== planBundle.diff.workout_duration_min.to && (
-                              <span className="rounded-full border border-hairline bg-surface-inner px-2.5 py-0.5 text-xs text-ink-muted line-through tabular-nums">
+                              <span className="rounded-md bg-surface-inner px-2 py-0.5 text-xs text-ink-muted line-through tabular-nums">
                                 {Math.round(planBundle.diff.workout_duration_min.from)} min
                               </span>
                             )}
                         </div>
 
                         {planBundle.plan.workout.superset_applied && (
-                          <div className="mb-2.5 flex items-center justify-between rounded-xl border border-hairline bg-surface-inner px-3 py-2 text-xs">
+                          <div className="mb-2.5 flex items-center justify-between rounded-md bg-surface-inner px-3 py-2 text-xs">
                             <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                               <Zap className="h-3.5 w-3.5 text-ember" />
                               Superset Mode (R1)
                             </span>
                             <span className="inline-flex items-center gap-1 text-ink-muted tabular-nums">
                               ≤30 min fit
-                              <Info className="h-3.5 w-3.5" />
                             </span>
                           </div>
                         )}
 
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                           {planBundle.plan.workout.items.slice(0, 4).map((ex) => {
                             const subs = ex.substitutes ?? [];
                             const swapIdx = swaps[ex.id] ?? 0;
@@ -995,7 +1014,7 @@ export default function App() {
                             return (
                               <div
                                 key={ex.id}
-                                className="flex items-center justify-between rounded-lg bg-surface-inner px-3.5 py-2.5"
+                                className="flex items-center justify-between rounded-md bg-surface-inner px-3 py-2.5"
                               >
                                 <div className="min-w-0 pr-2">
                                   <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">
@@ -1024,8 +1043,8 @@ export default function App() {
                           {planBundle.plan.workout.items.length > 4 && (
                             <button
                               type="button"
-                              onClick={() => setTab("train")}
-                              className="w-full rounded-xl border border-dashed border-hairline bg-surface-inner/60 px-3 py-2 text-center text-xs font-medium text-ember hover:border-ember/50"
+                              onClick={() => selectTab("train")}
+                              className="w-full rounded-md bg-surface-inner/70 px-3 py-2 text-center text-xs font-medium text-ink-muted transition hover:bg-surface-inner hover:text-ink"
                             >
                               +{planBundle.plan.workout.items.length - 4} more in Train
                             </button>
@@ -1035,7 +1054,7 @@ export default function App() {
 
                       {(planBundle.plan.workout.excluded_by_pain.length > 0 ||
                         planBundle.plan.workout.removed_for_recovery.length > 0) && (
-                        <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-danger/35 bg-danger/10 px-3.5 py-2.5 text-xs">
+                        <div className="mt-3.5 flex items-center justify-between gap-2 rounded-md bg-danger/12 px-3 py-2 text-xs">
                           <div className="flex min-w-0 flex-1 items-center gap-2 font-medium text-danger">
                             <MinusCircle className="h-4 w-4 shrink-0" />
                             <span className="truncate">
@@ -1044,7 +1063,7 @@ export default function App() {
                                 planBundle.plan.workout.removed_for_recovery[0]}
                             </span>
                           </div>
-                          <span className="shrink-0 rounded bg-danger/20 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                          <span className="shrink-0 rounded bg-danger/20 px-1.5 py-0.5 text-[10px] font-semibold text-danger">
                             {planBundle.plan.workout.excluded_by_pain.length > 0 ? "R8" : "R2"}
                           </span>
                         </div>
@@ -1061,36 +1080,33 @@ export default function App() {
                       return (
                         <section
                           key={`dn-${ripplePulseKey}`}
-                          className={`ripple-card flex flex-col justify-between rounded-2xl p-5 ${
+                          className={`ripple-card flex flex-col justify-between rounded-md p-4 ${
                             ripplePulseKey > 0 ? "ripple-pulse-wave" : ""
                           }`}
                         >
                           <div>
-                            <div className="mb-3 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <Utensils className="h-4 w-4 text-champagne" />
-                                <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne">
-                                  Today&apos;s Meals
-                                </h2>
-                              </div>
+                            <div className="mb-2.5 flex items-center justify-between gap-2">
+                              <h2 className="text-xs font-semibold text-ink-muted">
+                                Today&apos;s Meals
+                              </h2>
                               {dayMeals && (
-                                <span className="rounded-full border border-hairline bg-surface-inner px-2 py-0.5 text-[10px] font-medium text-ink-muted tabular-nums">
+                                <span className="rounded bg-surface-inner px-2 py-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
                                   Day ₹{Math.round(dayMeals.daily_approx_cost_inr)} / ₹{Math.round(dayMeals.daily_budget_inr)}
                                 </span>
                               )}
                             </div>
 
                             {dayMeals && (
-                              <div className="mb-3 grid grid-cols-3 gap-1 rounded-full border border-hairline bg-surface-inner p-1 text-[11px] font-semibold">
+                              <div className="mb-3 grid grid-cols-3 gap-1 rounded-md bg-canvas p-1 text-[11px] font-semibold">
                                 {(["breakfast", "lunch", "dinner"] as const).map((slotKey) => (
                                   <button
                                     key={slotKey}
                                     type="button"
                                     onClick={() => setMealTab(slotKey)}
-                                    className={`rounded-full py-1 capitalize transition ${
+                                    className={`rounded py-1 capitalize transition ${
                                       mealTab === slotKey
-                                        ? "bg-ember text-[#140E05]"
-                                        : "text-ink-muted hover:text-champagne"
+                                        ? "bg-surface-inner text-ink"
+                                        : "text-ink-muted hover:text-ink"
                                     }`}
                                   >
                                     {slotKey}
@@ -1099,34 +1115,33 @@ export default function App() {
                               </div>
                             )}
 
-                            <div className="mb-4 flex items-baseline gap-2.5">
-                              <span className="font-display text-5xl font-semibold italic leading-none text-champagne tabular-nums">
+                            <div className="mb-3 flex items-baseline gap-2.5">
+                              <span className="font-display text-5xl font-extrabold leading-none text-ink tabular-nums">
                                 ₹{Math.round(activeMeal.approx_price_inr)}
                               </span>
                               {mealTab === "dinner" &&
                                 planBundle.diff.has_previous &&
                                 planBundle.diff.dinner_price_inr.from !== planBundle.diff.dinner_price_inr.to && (
-                                  <span className="text-lg text-ink-muted line-through tabular-nums">
+                                  <span className="text-base text-ink-muted line-through tabular-nums">
                                     ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
                                   </span>
                                 )}
                             </div>
 
-                            <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-inner px-3 py-2 text-xs text-ink-muted">
-                              <span className="inline-flex items-center gap-2 tabular-nums">
-                                <Wallet className="h-3.5 w-3.5 text-ember" />
-                                {slotLabel} budget ≤ ₹{Math.round(activeMeal.budget_inr)}
+                            <div className="mb-2.5 flex items-center justify-between gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs text-ink-muted">
+                              <span className="tabular-nums">
+                                {slotLabel} cap ≤ ₹{Math.round(activeMeal.budget_inr)}
                               </span>
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-sage">
-                                {activeMeal.budget_shortfall ? "Shortfall" : "Planned"}
+                              <span className={`text-[11px] font-semibold ${activeMeal.budget_shortfall ? "text-ember" : "text-sage"}`}>
+                                {activeMeal.budget_shortfall ? "Shortfall" : "Within budget"}
                               </span>
                             </div>
 
-                            <ul className="space-y-2">
+                            <ul className="space-y-1.5">
                               {activeMeal.items.map((item) => (
                                 <li
                                   key={`${mealTab}-${item.food_id}`}
-                                  className="flex items-center justify-between rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5 text-sm text-ink"
+                                  className="flex items-center justify-between rounded-md bg-surface-inner px-3 py-2 text-sm text-ink"
                                 >
                                   <span>
                                     {item.name}{" "}
@@ -1134,21 +1149,20 @@ export default function App() {
                                   </span>
                                   <span className="inline-flex items-center gap-2 text-xs text-ink-muted tabular-nums">
                                     ≈₹{Math.round(item.approx_price_inr)}
-                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-sage" />
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-sage" />
                                   </span>
                                 </li>
                               ))}
                               {activeMeal.items.length === 0 && (
-                                <li className="rounded-xl border border-dashed border-hairline bg-surface-inner/60 px-3.5 py-3 text-center text-xs text-ink-muted">
+                                <li className="rounded-md bg-surface-inner/60 px-3 py-3 text-center text-xs text-ink-muted">
                                   No affordable {slotLabel.toLowerCase()} combo within ₹{Math.round(activeMeal.budget_inr)}.
                                 </li>
                               )}
                             </ul>
                           </div>
 
-                          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
-                            <span className="inline-flex items-center gap-1 text-ink">
-                              <Flame className="h-3.5 w-3.5 text-ember" />
+                          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs text-ink-muted tabular-nums">
+                            <span className="font-semibold text-ink">
                               {macros.kcal !== null ? `${macros.kcal} kcal` : "— kcal"}
                             </span>
                             <span>P {macros.protein_g !== null ? `${macros.protein_g} g` : "—"}</span>
@@ -1160,29 +1174,28 @@ export default function App() {
                     })()}
 
                     {/* Plan Diff & Why Card */}
-                    <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
+                    <section className="ripple-card flex flex-col justify-between rounded-md p-4">
                       <div>
-                        <div className="mb-3 flex items-center gap-2">
-                          <Layers className="h-4 w-4 text-champagne" />
-                          <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne">
+                        <div className="mb-2.5 flex items-center justify-between">
+                          <h2 className="text-xs font-semibold text-ink-muted">
                             Plan Diff &amp; Why
                           </h2>
+                          <span className="text-[11px] font-medium text-ink-muted tabular-nums">
+                            {planBundle.trace.length} rules
+                          </span>
                         </div>
 
-                        <div className="mb-3 space-y-2">
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5 text-xs">
-                            <span className="inline-flex shrink-0 items-center gap-2 font-medium text-ink">
-                              <Dumbbell className="h-3.5 w-3.5 text-ember" />
-                              Workout
-                            </span>
+                        <div className="mb-2.5 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs">
+                            <span className="font-medium text-ink">Workout</span>
                             {Math.round(planBundle.diff.workout_duration_min.from) !==
                             Math.round(planBundle.diff.workout_duration_min.to) ? (
                               <span className="whitespace-nowrap tabular-nums">
                                 <span className="text-ink-muted">
                                   {Math.round(planBundle.diff.workout_duration_min.from)} min
                                 </span>{" "}
-                                <span className="mx-1 text-ember">→</span>{" "}
-                                <strong className="text-champagne">
+                                <span className="mx-1 font-bold text-ember">→</span>{" "}
+                                <strong className="text-ink">
                                   {Math.round(planBundle.diff.workout_duration_min.to)} min
                                 </strong>
                               </span>
@@ -1192,19 +1205,16 @@ export default function App() {
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5 text-xs">
-                            <span className="inline-flex shrink-0 items-center gap-2 font-medium text-ink">
-                              <Utensils className="h-3.5 w-3.5 text-ember" />
-                              Dinner
-                            </span>
+                          <div className="flex items-center justify-between gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs">
+                            <span className="font-medium text-ink">Dinner</span>
                             {Math.round(planBundle.diff.dinner_price_inr.from) !==
                             Math.round(planBundle.diff.dinner_price_inr.to) ? (
                               <span className="whitespace-nowrap tabular-nums">
                                 <span className="text-ink-muted">
                                   ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
                                 </span>{" "}
-                                <span className="mx-1 text-ember">→</span>{" "}
-                                <strong className="text-champagne">
+                                <span className="mx-1 font-bold text-ember">→</span>{" "}
+                                <strong className="text-ink">
                                   ₹{Math.round(planBundle.diff.dinner_price_inr.to)}
                                 </strong>
                               </span>
@@ -1216,26 +1226,26 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-sage/25 bg-sage-soft px-3 py-2 text-[11px] text-ink-muted">
+                        <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-md bg-sage-soft px-3 py-2 text-[11px] text-ink-muted">
                           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-sage" />
-                          <span className="font-semibold text-sage">Preserved</span>
-                          <span className="min-w-0 leading-snug">{planBundle.plan.preserved.join(" · ")}</span>
+                          <span className="font-semibold text-sage">Preserved:</span>
+                          <span className="min-w-0 leading-snug text-ink">{planBundle.plan.preserved.join(" · ")}</span>
                         </div>
 
-                        <div className="relative max-h-44 space-y-3 overflow-y-auto pl-5 text-xs">
-                          <span className="absolute bottom-2 left-1.5 top-2 w-px bg-ember/35" aria-hidden="true" />
+                        <div className="relative max-h-40 space-y-2.5 overflow-y-auto pl-4 text-xs">
+                          <span className="absolute bottom-2 left-1 top-2 w-px bg-white/10" aria-hidden="true" />
                           {planBundle.trace.map((tr, i) => (
                             <div key={`${tr.rule_id}-${i}`} className="relative">
-                              <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-ember" />
+                              <span className="absolute -left-4 top-1.5 h-2 w-2 rounded-full bg-ink-muted/60" />
                               <p className="mb-0.5 flex items-center gap-1.5">
-                                <span className="rounded bg-sage-soft px-1.5 py-0.5 text-[10px] font-bold text-sage">
+                                <span className="rounded bg-surface-inner px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
                                   {tr.rule_id}
                                 </span>
                                 <span className="font-semibold capitalize text-ink">
                                   {tr.domain.replace("_", " ")}
                                 </span>
                               </p>
-                              <p className="text-ink-muted">{tr.effect}</p>
+                              <p className="text-ink-muted leading-snug">{tr.effect}</p>
                             </div>
                           ))}
                         </div>
@@ -1244,12 +1254,12 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleListenTamil}
-                        className="ember-glow mt-4 flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full bg-ember px-4 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover"
+                        className="mt-3.5 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md bg-surface-inner px-4 py-2 text-xs font-semibold text-ink transition hover:bg-white/10"
                       >
                         {ttsBusy || ttsPlaying ? (
-                          <Square className="h-4 w-4 fill-current" />
+                          <Square className="h-3.5 w-3.5 fill-current text-ember" />
                         ) : (
-                          <Play className="h-4 w-4 fill-current" />
+                          <Play className="h-3.5 w-3.5 fill-current text-ink-muted" />
                         )}
                         <span>{ttsLabel}</span>
                       </button>

@@ -22,24 +22,24 @@ body {
 /* Flat tonal surface system — elevation via tone steps, zero wireframe gradients */
 .ripple-card {
   background-color: #181816;
-  border: 1px solid rgba(242, 240, 236, 0.06);
+  border: 1px solid rgba(242, 240, 236, 0.05);
 }
 
 .ripple-card-volt,
 .ripple-card-sage {
   background-color: #171d15;
-  border: 1px solid rgba(127, 176, 105, 0.22);
+  border: 1px solid rgba(127, 176, 105, 0.2);
 }
 
 .ripple-card-amber,
 .ripple-card-ember {
   background-color: #1e1913;
-  border: 1px solid rgba(232, 154, 60, 0.28);
+  border: 1px solid rgba(232, 154, 60, 0.24);
 }
 
 .ripple-card-muted {
   background-color: #151513;
-  border: 1px solid rgba(242, 240, 236, 0.05);
+  border: 1px solid rgba(242, 240, 236, 0.04);
 }
 
 /* Retired glow helpers kept as no-ops for compatibility */

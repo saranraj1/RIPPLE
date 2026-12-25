@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Bone, Calendar, Check, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
+import { Bone, Calendar, Check, ChevronDown, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
   fetchNutritionAssessment,
   fetchNutritionDay,
@@ -489,17 +489,20 @@ export const NutritionView: React.FC<Props> = ({
           </div>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <select
-            aria-label="Meal slot"
-            value={slot}
-            onChange={(e) => setSlot(e.target.value)}
-            className="min-h-[42px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember/50 focus:outline-none"
-          >
-            <option value="breakfast">Breakfast</option>
-            <option value="lunch">Lunch</option>
-            <option value="dinner">Dinner</option>
-            <option value="snack">Snack</option>
-          </select>
+          <div className="relative shrink-0">
+            <select
+              aria-label="Meal slot"
+              value={slot}
+              onChange={(e) => setSlot(e.target.value)}
+              className="h-[42px] w-full appearance-none rounded-md bg-surface-inner pl-3 pr-9 text-xs font-medium text-ink focus:outline-none focus:ring-1 focus:ring-ember sm:w-auto"
+            >
+              <option value="breakfast">Breakfast</option>
+              <option value="lunch">Lunch</option>
+              <option value="dinner">Dinner</option>
+              <option value="snack">Snack</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+          </div>
           <input
             type="number"
             min={0.25}

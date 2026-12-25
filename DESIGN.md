@@ -1,13 +1,18 @@
 # RIPPLE — Design System (`DESIGN.md`)
 
-- **Version:** `4.0.0` (Warm Chalk & Graphite — Athletic Ledger)
+- **Version:** `4.1.0` (Warm Chalk & Graphite — Quiet Athletic Instrument)
 - **Last Updated:** `2026-12-25`
 - **Status:** Implemented in `frontend/`
 
 ---
 
 ## 1. Visual Direction
-**Warm Chalk & Graphite** — an athletic training & mess-hall ledger built for fast scanning in a gym or hostel room. Zero wine-bar serif cosplay, zero 1px gold wireframe cages, zero eyebrow tags, zero sparkle icons, zero glows.
+**Warm Chalk & Graphite** — a calm, disciplined athletic & mess-hall instrument built for real daily training and food decisions. Combines UI 2's flat tonal layout with selective identity elements from UI 1:
+- **Signature Motif (`RippleWaves`):** One monochrome upper-right warm-chalk contour wave with a single subtle amber primary contour, faded smoothly into `#111110`.
+- **Quiet Training Voice:** Concise, readiness-grounded daily cue under the greeting (never corny slogans or invented scores).
+- **Compact `6px` (`rounded-md`) Geometry:** Across cards, inner rows, scenario chips, and buttons — with the bottom voice/text composer intentionally kept `rounded-full` as the single soft contrast element.
+- **Strict Amber Scarcity:** `#E89A3C` is reserved strictly for primary actions (`Check-In Call`, `Update ↑`), active scenario/timer states, meaningful `→` plan deltas, and caution readiness. All decorative icons and timeline dots stay neutral chalk/muted grey.
+- **Rule Provenance:** Concise neutral rule IDs (`R1`–`R11`) stay visible inside `Plan Diff & Why` by default; raw SQLite logs, `snapshot_hash`, and gateway status stay behind **`Show reasoning`** (OFF by default).
 
 ### Non-Negotiable Honesty & Anti-Slop Rules
 - Never display fabricated readiness percentages (`78%`) or fake trendline deltas (`+12% ↑`).
