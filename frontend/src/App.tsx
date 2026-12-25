@@ -16,6 +16,7 @@ import {
   Play,
   Settings,
   ShieldCheck,
+  Square,
   Timer,
   Trash2,
   User,
@@ -111,6 +112,7 @@ export default function App() {
   const [xrayMode, setXrayMode] = useState(false);
   const [ripplePulseKey, setRipplePulseKey] = useState(0);
   const [ttsBusy, setTtsBusy] = useState(false);
+  const [ttsPlaying, setTtsPlaying] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Listen · தமிழ்");
   const [languages, setLanguages] = useState<LanguageOption[]>([
     { code: "ta-IN", label: "Tamil", native: "தமிழ்" },
@@ -358,7 +360,25 @@ export default function App() {
     setOnboardingOpen(true);
   };
 
+  const stopTts = () => {
+    ++ttsReqIdRef.current;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setTtsBusy(false);
+    setTtsPlaying(false);
+    const activeLangNative =
+      languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
+    setTtsLabel(`Listen · ${activeLangNative}`);
+  };
+
   const handleListenTamil = async () => {
+    if (ttsPlaying || ttsBusy || audioRef.current) {
+      stopTts();
+      return;
+    }
     if (!ensureConsent()) return;
     if (!planBundle) return;
     const isTamil = preferredLanguage === "ta-IN";
@@ -368,7 +388,8 @@ export default function App() {
       : `Today readiness is ${planBundle.plan.readiness.level}. Workout is ${Math.round(planBundle.plan.workout.estimated_min)} minutes. Dinner budget is ${Math.round(planBundle.plan.dinner.budget_inr)} rupees.`;
     const reqId = ++ttsReqIdRef.current;
     setTtsBusy(true);
-    setTtsLabel("Synthesizing…");
+    setTtsPlaying(false);
+    setTtsLabel("Stop · Synthesizing…");
     setErrorMsg(null);
     try {
       const res = await synthesizeTts(summaryText, {
@@ -376,10 +397,6 @@ export default function App() {
         translate: !isTamil && preferredLanguage !== "en-IN",
       });
       if (reqId !== ttsReqIdRef.current) return;
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
       const audio = new Audio(`data:audio/${res.codec};base64,${res.audio_base64}`);
       audioRef.current = audio;
       const activeLangNative =
@@ -389,15 +406,18 @@ export default function App() {
         if (reqId !== ttsReqIdRef.current) return;
         audioRef.current = null;
         setTtsBusy(false);
+        setTtsPlaying(false);
         setTtsLabel(res.cached ? `${idleLabel} (cached)` : idleLabel);
       };
       audio.onerror = () => {
         if (reqId !== ttsReqIdRef.current) return;
         audioRef.current = null;
         setTtsBusy(false);
+        setTtsPlaying(false);
         setTtsLabel(idleLabel);
       };
-      setTtsLabel(res.cached ? "Playing (cached)…" : "Playing…");
+      setTtsPlaying(true);
+      setTtsLabel(res.cached ? "Stop · Playing (cached)…" : "Stop · Playing…");
       await audio.play();
       if (reqId !== ttsReqIdRef.current) return;
       setStatusMsg(
@@ -405,6 +425,8 @@ export default function App() {
       );
     } catch (e) {
       if (reqId !== ttsReqIdRef.current) return;
+      audioRef.current = null;
+      setTtsPlaying(false);
       const activeLangNative =
         languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
       setTtsLabel(`Listen · ${activeLangNative}`);
@@ -1122,11 +1144,14 @@ export default function App() {
 
                       <button
                         type="button"
-                        disabled={ttsBusy}
                         onClick={handleListenTamil}
-                        className="ember-glow mt-4 flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full bg-ember px-4 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-50"
+                        className="ember-glow mt-4 flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full bg-ember px-4 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover"
                       >
-                        <Play className="h-4 w-4 fill-current" />
+                        {ttsBusy || ttsPlaying ? (
+                          <Square className="h-4 w-4 fill-current" />
+                        ) : (
+                          <Play className="h-4 w-4 fill-current" />
+                        )}
                         <span>{ttsLabel}</span>
                       </button>
                     </section>
