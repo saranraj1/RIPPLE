@@ -1,0 +1,507 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import math
+import re
+import secrets
+import threading
+import time
+import uuid
+from collections import defaultdict, deque
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Cookie, Depends, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app.context.events import append_event, list_user_events
+from app.context.promotions import _promo_key, detect_standing_promotions
+from app.context.snapshot import build_snapshot
+from app.core.config import settings
+from app.core.languages import SUPPORTED_LANGUAGES, normalize_language_code
+from app.db.models import (
+    DayStatus,
+    Event,
+    Exercise,
+    Food,
+    Interpretation,
+    Plan,
+    Profile,
+    RecommendationFeedback,
+    User,
+    UserFoodPriceOverride,
+)
+from app.db.seed import DEMO_USER_ID, ensure_demo_user, seed_exercises, seed_foods, utc_now_iso
+from app.db.session import get_db
+from app.interpret.extraction import extract_proposal
+from app.interpret.food_resolver import resolve_meal_items, search_foods
+from app.interpret.onboarding import extract_onboarding_profile
+from app.interpret.schemas import RippleExtractionProposal
+from app.nutrition.assessment import assess_nutrition_window
+from app.nutrition.calculator import calculate_day_nutrition
+from app.planner.ripple import plan_day
+from app.sarvam.client import (
+    SarvamError,
+    SarvamQuotaError,
+    SarvamRateLimitError,
+    SarvamRequestError,
+    SarvamUnavailableError,
+)
+from app.sarvam.checkin_agent import CheckInStep, combine_checkin_transcript, run_checkin_turn
+from app.sarvam.dictate import dictate_audio
+from app.sarvam.doc_ai import ALLOWED_DOC_MIME_TYPES, parse_document_with_sarvam
+from app.sarvam.prism import deterministic_triage_fallback, triage_input_with_prism
+from app.sarvam.stt import transcribe_audio
+from app.sarvam.token_factory import deterministic_weekly_recap, generate_weekly_recap
+from app.sarvam.translate import translate_text
+from app.sarvam.tts import synthesize_speech_cached
+
+
+
+class ConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    accepted: bool
+
+
+class InterpretRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=2000)
+
+
+SESSION_COOKIE_NAME = "ripple_session"
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_DUMMY_SCRYPT_HASH = f"scrypt${'0' * 32}${'0' * 64}"
+
+
+def _check_rate_limit(bucket: str, key: str, max_requests: int, window_seconds: float) -> None:
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    full_key = f"{bucket}:{key}"
+    with _RATE_LIMIT_LOCK:
+        dq = _RATE_LIMIT_BUCKETS[full_key]
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= max_requests:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Please wait a moment and try again.",
+            )
+        dq.append(now)
+
+
+def _client_ip(request: Request | None) -> str:
+    if request is None:
+        return "unknown"
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+AUDIO_READ_CHUNK_BYTES = 65536  # 64 KB
+ALLOWED_AUDIO_MIME_TYPES = {
+    "audio/webm",
+    "audio/mp4",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/flac",
+    "audio/m4a",
+    "audio/aac",
+}
+
+
+class ResolvedMealItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name_as_said: str = Field(min_length=1, max_length=200)
+    food_id: str | None = Field(default=None, max_length=64)
+    food_name: str | None = Field(default=None, max_length=200)
+    qty: float | None = Field(default=None, gt=0, le=50)
+    unit: str | None = Field(default=None, max_length=40)
+    slot: str | None = Field(default=None, max_length=32)
+    status: str | None = Field(default=None, max_length=32)
+    confidence: float | None = Field(default=None, ge=0, le=100)
+    candidates: list[dict[str, Any]] | None = Field(default=None, max_length=10)
+
+
+class ConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    edited_proposal: RippleExtractionProposal
+    resolved_meals: list[ResolvedMealItemRequest] | None = Field(default=None, max_length=30)
+
+
+class MealLogItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    food_id: str = Field(min_length=1, max_length=64)
+    qty: float = Field(gt=0, le=50)
+    unit: str | None = Field(default=None, max_length=40)
+
+
+class MealLogRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    slot: str = Field(default="snack", max_length=32)
+    items: list[MealLogItemRequest] = Field(min_length=1, max_length=30)
+    date: str | None = Field(default=None, max_length=32)
+
+
+class DayCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date: str = Field(min_length=8, max_length=32)
+    is_complete: bool
+
+
+class ReadinessInputRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sleep_hours: float | None = Field(default=None, ge=0, le=24)
+    fatigue: int | None = Field(default=None, ge=0, le=10)
+    soreness: list[dict[str, Any]] = Field(default_factory=list, max_length=15)
+    pain: list[dict[str, Any]] = Field(default_factory=list, max_length=15)
+
+
+class ReplanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    gym_ok: bool | None = None
+    time_min: int | None = Field(default=None, ge=10, le=180)
+    budget_inr: float | None = Field(default=None, ge=10, le=5000)
+    missed_workout: bool = False
+
+
+class SetLogRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    exercise_id: str = Field(min_length=1, max_length=64)
+    set_num: int = Field(ge=1, le=10)
+    reps: int = Field(ge=1, le=100)
+    weight_kg: float | None = Field(default=None, ge=0, le=500)
+    rir: int | None = Field(default=None, ge=0, le=10)
+    completed: bool = True
+
+
+class FeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan_id: str = Field(min_length=1, max_length=64)
+    target_type: str = Field(min_length=1, max_length=32)
+    target_id: str = Field(min_length=1, max_length=64)
+    action: str = Field(pattern="^(accept|reject|swap|skip)$")
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class ExercisePreferencesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    preferred_exercises: list[str] = Field(default_factory=list, max_length=30)
+
+
+class ConstraintPromotionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: str = Field(min_length=1, max_length=32)
+    value: int | float | bool
+    action: str = Field(pattern="^(accept|dismiss)$")
+
+    @model_validator(mode="after")
+    def _validate_value_for_type(self) -> ConstraintPromotionRequest:
+        if self.type == "time_min":
+            if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+                raise ValueError("time_min must be an integer between 10 and 180")
+            if not math.isfinite(float(self.value)) or not (10 <= int(self.value) <= 180):
+                raise ValueError("time_min must be between 10 and 180")
+            self.value = int(self.value)
+        elif self.type == "budget_inr":
+            if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+                raise ValueError("budget_inr must be a finite number between 10 and 5000")
+            fval = float(self.value)
+            if not math.isfinite(fval) or not (10.0 <= fval <= 5000.0):
+                raise ValueError("budget_inr must be between 10 and 5000")
+            self.value = fval
+        elif self.type == "gym_ok":
+            if not isinstance(self.value, bool):
+                raise ValueError("gym_ok must be a boolean")
+        return self
+
+
+class FoodPriceUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approx_price_inr: float = Field(gt=0, le=5000)
+
+
+class TTSRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=2500)
+    language_code: str = Field(default="ta-IN", max_length=16)
+    speaker: str = Field(default="ratan", max_length=32)
+    pace: float = Field(default=1.0, ge=0.5, le=2.0)
+    translate: bool = False
+
+
+class AuthLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.@-]+$")
+    password: str = Field(min_length=4, max_length=128)
+
+
+class AuthRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.@-]+$")
+    password: str = Field(min_length=4, max_length=128)
+    label: str = Field(default="", max_length=80)
+    preferred_language: str = Field(default="ta-IN", max_length=16)
+    goal: str = Field(default="muscle_gain", pattern="^(muscle_gain|fat_loss|general_fitness)$")
+    experience_level: str = Field(default="beginner", pattern="^(beginner|intermediate)$")
+    age: int | None = Field(default=None, ge=13, le=100)
+    height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
+    weight_kg: float | None = Field(default=None, ge=25.0, le=300.0)
+    diet_type: str = Field(default="eggetarian", pattern="^(veg|vegan|eggetarian|non_veg)$")
+    allergens: list[str] = Field(default_factory=list, max_length=10)
+    dinner_budget_inr: float = Field(default=120.0, ge=20.0, le=5000.0)
+    gym_ok: bool = True
+    equipment: list[str] = Field(default_factory=lambda: ["gym_full"], max_length=3)
+    time_min: int = Field(default=45, ge=10, le=180)
+    pain_regions: list[str] = Field(default_factory=list, max_length=8)
+    consent_sarvam: bool = False
+
+
+class OnboardingParseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=3, max_length=1200)
+    preferred_language: str | None = Field(default=None, max_length=16)
+
+
+class LanguageUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    preferred_language: str = Field(min_length=2, max_length=16)
+
+
+class SafetyClearRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region: str | None = Field(default=None, max_length=40)
+
+
+def _hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    derived = hashlib.scrypt(
+        password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32
+    ).hex()
+    return f"scrypt${salt}${derived}"
+
+
+def _verify_password(password: str, stored_hash: str | None) -> bool:
+    if not stored_hash or not stored_hash.startswith("scrypt$"):
+        return False
+    parts = stored_hash.split("$", 2)
+    if len(parts) != 3:
+        return False
+    _, salt, expected_hex = parts
+    derived = hashlib.scrypt(
+        password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32
+    ).hex()
+    return hmac.compare_digest(derived, expected_hex)
+
+
+def _build_session_payload(
+    db: Session, user: User, profile: Profile, response: Response
+) -> dict[str, Any]:
+    snapshot = build_snapshot(db, user.id)
+    events = list_user_events(db, user.id)
+    session_token = _sign_session_token(user.id)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session_token,
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+        max_age=settings.session_ttl_seconds,
+    )
+    return {
+        "user_id": user.id,
+        "session_token": session_token,
+        "username": user.username,
+        "label": user.label,
+        "is_synthetic": user.is_synthetic,
+        "profile": {
+            "age": profile.age,
+            "height_cm": profile.height_cm,
+            "weight_kg": profile.weight_kg,
+            "goal": profile.goal,
+            "diet_type": profile.diet_type,
+            "allergens": json.loads(profile.allergens_json or "[]"),
+            "experience_level": profile.experience_level,
+            "preferred_language": normalize_language_code(profile.preferred_language),
+            "standing_constraints": json.loads(profile.standing_constraints_json or "{}"),
+            "consent_sarvam_at": profile.consent_sarvam_at,
+        },
+        "snapshot_hash": snapshot.snapshot_hash,
+        "snapshot": snapshot.model_dump(),
+        "events": events,
+    }
+
+
+def _utc_today_iso() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _sign_session_token(user_id: str) -> str:
+    exp = int(time.time()) + settings.session_ttl_seconds
+    payload = f"{user_id}.{exp}"
+    sig = hmac.new(
+        settings.session_secret.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def _verify_session_token(token: str) -> str | None:
+    if not token or token.count(".") < 2:
+        return None
+    parts = token.rsplit(".", 2)
+    if len(parts) != 3:
+        return None
+    user_id, exp_str, supplied_sig = parts
+    if not user_id or not exp_str.isdigit() or not supplied_sig:
+        return None
+    if int(exp_str) < int(time.time()):
+        return None
+    payload = f"{user_id}.{exp_str}"
+    expected_sig = hmac.new(
+        settings.session_secret.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    if hmac.compare_digest(supplied_sig, expected_sig):
+        return user_id
+    return None
+
+
+def _extract_session_token(authorization: str | None, cookie_token: str | None) -> str | None:
+    if isinstance(authorization, str) and authorization.strip():
+        parts = authorization.strip().split(" ", 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
+            return parts[1].strip()
+    if isinstance(cookie_token, str) and cookie_token.strip():
+        return cookie_token.strip()
+    return None
+
+
+def _sanitize_upload_filename(raw_name: str | None) -> str:
+    name = Path(raw_name or "recording.webm").name
+    name = re.sub(r"[\x00-\x1f\x7f/\\]+", "_", name).strip()
+    if not name or name in {".", ".."}:
+        return "recording.webm"
+    return name[:120]
+
+
+def _user_price_override_map(db: Session, user_id: str) -> dict[str, float]:
+    rows = db.scalars(
+        select(UserFoodPriceOverride).where(UserFoodPriceOverride.user_id == user_id)
+    ).all()
+    return {row.food_id: row.approx_price_inr for row in rows}
+
+
+def _persist_new_plan(db: Session, user_id: str, *, missed_workout: bool = False) -> dict[str, Any]:
+    snapshot = build_snapshot(db, user_id)
+    recent_plans = db.scalars(
+        select(Plan).where(Plan.user_id == user_id).order_by(Plan.created_at.desc()).limit(5)
+    ).all()
+    # Prefer the most recent plan with a DIFFERENT snapshot_hash so rapid duplicate calls
+    # never erase a real before->after diff (e.g. 28 min -> 12 min).
+    prev_row = next((p for p in recent_plans if p.snapshot_hash != snapshot.snapshot_hash), None)
+    if prev_row is None and recent_plans:
+        prev_row = recent_plans[0]
+    previous_plan = json.loads(prev_row.plan_json) if prev_row is not None else None
+    result = plan_day(db, snapshot, previous_plan=previous_plan, missed_workout=missed_workout)
+    plan_row = Plan(
+        id=f"pln_{uuid.uuid4().hex[:16]}",
+        user_id=user_id,
+        date=_utc_today_iso(),
+        snapshot_hash=snapshot.snapshot_hash,
+        rules_version=snapshot.rules_version,
+        previous_plan_id=prev_row.id if prev_row else None,
+        snapshot_json=json.dumps(snapshot.model_dump(), ensure_ascii=False),
+        plan_json=json.dumps(result["plan"], ensure_ascii=False),
+        diff_json=json.dumps(result["diff"], ensure_ascii=False),
+        trace_json=json.dumps(result["trace"], ensure_ascii=False),
+        created_at=utc_now_iso(),
+    )
+    db.add(plan_row)
+    db.commit()
+    return {
+        "plan_id": plan_row.id,
+        "snapshot_hash": snapshot.snapshot_hash,
+        "rules_version": snapshot.rules_version,
+        "plan": result["plan"],
+        "previous_plan": previous_plan,
+        "diff": result["diff"],
+        "trace": result["trace"],
+    }
+
+
+def _validate_iso_date(value: str) -> str:
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid date format (expected YYYY-MM-DD): {value}") from exc
+
+
+def _require_user(
+    db: Session,
+    user_id: str | None,
+    authorization: str | None = None,
+    ripple_session: str | None = None,
+) -> tuple[User, Profile]:
+    token = _extract_session_token(authorization, ripple_session)
+    if token is not None:
+        verified_uid = _verify_session_token(token)
+        if verified_uid is None:
+            raise HTTPException(status_code=401, detail="Invalid session token.")
+        if user_id and user_id.strip() and user_id.strip() != verified_uid:
+            raise HTTPException(status_code=401, detail="Session token does not match X-User-Id.")
+        uid = verified_uid
+    elif settings.is_production:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    else:
+        uid = (user_id or DEMO_USER_ID).strip()
+
+    user = db.get(User, uid)
+    profile = db.get(Profile, uid)
+    if user is None or profile is None:
+        raise HTTPException(status_code=404, detail="User session not found. Start demo session first.")
+    return user, profile
+
+
+def _require_consent(profile: Profile) -> None:
+    if not profile.consent_sarvam_at:
+        raise HTTPException(
+            status_code=403,
+            detail="Explicit Sarvam AI consent is required before sending voice or text.",
+        )
+
+
+
+class PrismTriageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=1500)
+
+
+class ProgressRecapRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language_code: str | None = Field(default=None, max_length=16)
+
+
+async def _read_upload_bounded(upload: UploadFile, max_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(AUDIO_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail="Uploaded file exceeds 10 MB limit.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+

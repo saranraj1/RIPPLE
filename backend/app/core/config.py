@@ -40,14 +40,22 @@ def _parse_cors_origins() -> list[str]:
     return [o.strip() for o in raw.split(",") if o.strip()]
 
 
+def _parse_database_url() -> str:
+    raw = os.environ.get("DATABASE_URL", "").strip()
+    if not raw:
+        return f"sqlite:///{(BACKEND_ROOT / 'ripple.db').as_posix()}"
+    # Normalize Render/Heroku-style postgres:// URLs for SQLAlchemy 2 + psycopg3
+    if raw.startswith("postgres://"):
+        return "postgresql+psycopg://" + raw[len("postgres://") :]
+    if raw.startswith("postgresql://") and "+psycopg" not in raw:
+        return "postgresql+psycopg://" + raw[len("postgresql://") :]
+    return raw
+
+
 @dataclass
 class Settings:
     env: str = field(default_factory=lambda: os.environ.get("RIPPLE_ENV", "development"))
-    database_url: str = field(
-        default_factory=lambda: os.environ.get(
-            "DATABASE_URL", f"sqlite:///{(BACKEND_ROOT / 'ripple.db').as_posix()}"
-        )
-    )
+    database_url: str = field(default_factory=_parse_database_url)
     session_secret: str = field(
         default_factory=lambda: os.environ.get("RIPPLE_SESSION_SECRET", "").strip()
         or secrets.token_urlsafe(32)

@@ -88,7 +88,7 @@ def test_e2e_arun_cross_domain_ripple_scenario(e2e_ctx, monkeypatch):
             soreness=[SorenessItem(region="legs", level=4)],
         ),
     )
-    with patch("app.api.routes.extract_proposal", new_callable=AsyncMock) as mock_ext:
+    with patch("app.api.routes.voice.extract_proposal", new_callable=AsyncMock) as mock_ext:
         mock_ext.return_value = {"ok": True, "proposal": proposal, "latency_ms": 25.0, "attempts": 1}
         interp_res = client.post(
             "/api/interpret",
@@ -146,7 +146,7 @@ def test_e2e_pain_flag_overrides_normal_plan(e2e_ctx, monkeypatch):
     proposal = RippleExtractionProposal(
         readiness=ReadinessProposal(pain=[PainItem(region="right shoulder")])
     )
-    with patch("app.api.routes.extract_proposal", new_callable=AsyncMock) as mock_ext:
+    with patch("app.api.routes.voice.extract_proposal", new_callable=AsyncMock) as mock_ext:
         mock_ext.return_value = {"ok": True, "proposal": proposal, "latency_ms": 20.0, "attempts": 1}
         interp = client.post("/api/interpret", json={"text": "sharp right shoulder pain"}).json()
 

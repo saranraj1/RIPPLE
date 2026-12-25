@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+from app.api.routes.common import *  # noqa: F401,F403
+from app.api.routes.common import (  # noqa: F401
+    _DUMMY_SCRYPT_HASH,
+    _build_session_payload,
+    _check_rate_limit,
+    _client_ip,
+    _hash_password,
+    _persist_new_plan,
+    _promo_key,
+    _read_upload_bounded,
+    _require_consent,
+    _require_user,
+    _sanitize_upload_filename,
+    _sign_session_token,
+    _user_price_override_map,
+    _utc_today_iso,
+    _validate_iso_date,
+    _verify_password,
+    _verify_session_token,
+)
+
+router = APIRouter()
+
+@router.get("/plan/today")
+def get_plan_today(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    latest = db.scalars(
+        select(Plan).where(Plan.user_id == user.id).order_by(Plan.created_at.desc()).limit(1)
+    ).first()
+    if latest is None:
+        return {**_persist_new_plan(db, user.id), "is_stale": False}
+    current_snapshot = build_snapshot(db, user.id)
+    prev = db.get(Plan, latest.previous_plan_id) if latest.previous_plan_id else None
+    return {
+        "plan_id": latest.id,
+        "snapshot_hash": latest.snapshot_hash,
+        "rules_version": latest.rules_version,
+        "is_stale": latest.snapshot_hash != current_snapshot.snapshot_hash,
+        "plan": json.loads(latest.plan_json),
+        "previous_plan": json.loads(prev.plan_json) if prev else None,
+        "diff": json.loads(latest.diff_json),
+        "trace": json.loads(latest.trace_json),
+    }
+
+
+@router.post("/plan/replan")
+def replan_today(
+    body: ReplanRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    if body.gym_ok is not None:
+        append_event(
+            db,
+            user_id=user.id,
+            event_type="constraint_set",
+            payload={"type": "gym_ok", "value": body.gym_ok, "scope": "today", "applies_to": "workout"},
+            provenance="user_stated",
+        )
+    if body.time_min is not None:
+        append_event(
+            db,
+            user_id=user.id,
+            event_type="constraint_set",
+            payload={"type": "time_min", "value": body.time_min, "scope": "today", "applies_to": "workout"},
+            provenance="user_stated",
+        )
+    if body.budget_inr is not None:
+        append_event(
+            db,
+            user_id=user.id,
+            event_type="constraint_set",
+            payload={"type": "budget_inr", "value": body.budget_inr, "scope": "today", "applies_to": "dinner"},
+            provenance="user_stated",
+        )
+    db.flush()
+    return _persist_new_plan(db, user.id, missed_workout=body.missed_workout)
+
+
+@router.get("/plan/{plan_id}/trace")
+def get_plan_trace(
+    plan_id: str,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    row = db.get(Plan, plan_id)
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Plan not found.")
+    return {
+        "plan_id": row.id,
+        "snapshot_hash": row.snapshot_hash,
+        "rules_version": row.rules_version,
+        "trace": json.loads(row.trace_json),
+    }
+
+
+
+
+@router.get("/constraints/promotions")
+def get_constraint_promotions(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    return {"items": detect_standing_promotions(db, user.id)}
+
+
+@router.post("/constraints/promote")
+def promote_constraint(
+    body: ConstraintPromotionRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    if body.type not in {"time_min", "budget_inr", "gym_ok"}:
+        raise HTTPException(status_code=400, detail="Unsupported constraint type for promotion.")
+
+    standing = json.loads(profile.standing_constraints_json or "{}")
+    key = _promo_key(body.type, body.value)
+    dismissed = list(standing.get("dismissed_promotions") or [])
+
+    if body.action == "dismiss":
+        if key not in dismissed:
+            dismissed.append(key)
+        standing["dismissed_promotions"] = dismissed
+        profile.standing_constraints_json = json.dumps(standing)
+        db.commit()
+        return {"promoted": False, "promotions": detect_standing_promotions(db, user.id)}
+
+    # Accept: promote to standing default
+    if body.type == "time_min":
+        standing["time_min"] = int(body.value)
+    elif body.type == "budget_inr":
+        standing["dinner_budget_inr"] = float(body.value)
+    elif body.type == "gym_ok":
+        standing["gym_ok"] = bool(body.value)
+    standing["dismissed_promotions"] = [k for k in dismissed if k != key]
+    profile.standing_constraints_json = json.dumps(standing)
+    append_event(
+        db,
+        user_id=user.id,
+        event_type="constraint_set",
+        payload={"type": body.type, "value": body.value, "scope": "standing"},
+        provenance="user_stated",
+    )
+    db.flush()
+    plan_bundle = _persist_new_plan(db, user.id)
+    return {
+        "promoted": True,
+        "plan_bundle": plan_bundle,
+        "promotions": detect_standing_promotions(db, user.id),
+    }
+
+

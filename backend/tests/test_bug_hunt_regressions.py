@@ -60,8 +60,8 @@ def test_document_parse_no_model_kwarg_and_dict_resolved_json(reg_ctx, monkeypat
         meal_items=[MealItemProposal(name_as_said="idli", qty=2, unit="piece", slot="breakfast")]
     )
     with (
-        patch("app.api.routes.parse_document_with_sarvam", new_callable=AsyncMock) as mock_doc,
-        patch("app.api.routes.extract_proposal", new_callable=AsyncMock) as mock_ext,
+        patch("app.api.routes.voice.parse_document_with_sarvam", new_callable=AsyncMock) as mock_doc,
+        patch("app.api.routes.voice.extract_proposal", new_callable=AsyncMock) as mock_ext,
     ):
         mock_doc.return_value = {"job_id": "job_123", "status": "completed", "text": "2 idli"}
         mock_ext.return_value = {"ok": True, "proposal": fake_proposal, "latency_ms": 10.0, "attempts": 1}

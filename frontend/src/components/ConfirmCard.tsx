@@ -276,8 +276,8 @@ export const ConfirmCard: React.FC<Props> = ({
                     }`}
                   >
                     {resolvedState[idx].status === "resolved"
-                      ? `✓ ${resolvedState[idx].food_name}`
-                      : resolvedState[idx].status}
+                      ? `Interpreted · ✓ ${resolvedState[idx].food_name}`
+                      : `Clarify · ${resolvedState[idx].status}`}
                   </span>
                 )
               )}
@@ -287,18 +287,21 @@ export const ConfirmCard: React.FC<Props> = ({
           {(otherConstraints.length > 0 || edited.readiness.sleep_hours !== null || edited.readiness.soreness.length > 0) && (
             <div className="flex flex-wrap gap-2 text-xs">
               {otherConstraints.map((c, i) => (
-                <span key={i} className="rounded-full border border-sage/30 bg-sage-soft px-3 py-1 text-sage">
-                  {c.type}: {String(c.value)} ({c.scope})
+                <span key={i} className="inline-flex items-center gap-1.5 rounded-full border border-sage/30 bg-sage-soft px-3 py-1 text-sage">
+                  <span>{c.type}: {String(c.value)} ({c.scope})</span>
+                  <span className="rounded bg-sage/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider">Explicit</span>
                 </span>
               ))}
               {edited.readiness.sleep_hours !== null && (
-                <span className="rounded-full border border-amber/30 bg-amber/10 px-3 py-1 text-amber tabular-nums">
-                  Sleep: {edited.readiness.sleep_hours}h
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber/30 bg-amber/10 px-3 py-1 text-amber tabular-nums">
+                  <span>Sleep: {edited.readiness.sleep_hours}h</span>
+                  <span className="rounded bg-amber/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider">Explicit</span>
                 </span>
               )}
               {edited.readiness.soreness.map((s, i) => (
-                <span key={i} className="rounded-full border border-amber/30 bg-amber/10 px-3 py-1 text-amber">
-                  Soreness: {s.region} ({s.level}/10)
+                <span key={i} className="inline-flex items-center gap-1.5 rounded-full border border-amber/30 bg-amber/10 px-3 py-1 text-amber">
+                  <span>Soreness: {s.region} ({s.level}/10)</span>
+                  <span className="rounded bg-amber/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider">Interpreted</span>
                 </span>
               ))}
             </div>

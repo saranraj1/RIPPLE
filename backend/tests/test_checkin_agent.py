@@ -93,7 +93,7 @@ def test_checkin_complete_creates_pending_interpretation_without_mutating_state(
     fake_prop = RippleExtractionProposal(
         constraints=[ConstraintProposal(type="time_min", value=30, scope="today")]
     )
-    with patch("app.api.routes.extract_proposal", new_callable=AsyncMock) as mock_ext:
+    with patch("app.api.routes.voice.extract_proposal", new_callable=AsyncMock) as mock_ext:
         mock_ext.return_value = {
             "ok": True,
             "proposal": fake_prop,
