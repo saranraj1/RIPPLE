@@ -69,3 +69,33 @@ def test_cross_domain_recovery_and_constraint_ripple(db_session):
     assert {"R1", "R2", "R4"}.issubset(fired)
     assert new_res["diff"]["has_previous"] is True
     assert new_res["diff"]["workout_duration_min"]["to"] <= 30.0
+
+
+def test_constraint_scope_precedence_today_beats_later_standing(db_session):
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="constraint_set",
+        payload={"type": "time_min", "value": 30, "scope": "today", "applies_to": "workout"},
+        occurred_at="2026-12-25T08:00:00+00:00",
+    )
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="constraint_set",
+        payload={"type": "time_min", "value": 90, "scope": "standing", "applies_to": "workout"},
+        occurred_at="2026-12-25T09:00:00+00:00",
+    )
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="workout_logged",
+        payload={"muscle": "chest", "when": "yesterday"},
+        occurred_at="2026-12-24T18:00:00+00:00",
+    )
+    db_session.commit()
+
+    snap = build_snapshot(db_session, DEMO_USER_ID)
+    assert snap.constraints.time_min == 30
+    assert snap.provenance["time_min"].endswith(":today")
+    assert "chest" in snap.recent_muscles

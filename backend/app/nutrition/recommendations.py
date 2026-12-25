@@ -58,12 +58,11 @@ def suggest_budget_meals(
     total_carbs = 0.0
     total_fat = 0.0
     total_kcal = 0.0
+    dairy_count = 0
+    solid_main_count = 0
 
-    for f in ranked:
-        if len(chosen) >= 3:
-            break
-        if total_cost + f.approx_price_inr > budget_inr:
-            continue
+    def _add_food(f: Food) -> None:
+        nonlocal total_cost, total_protein, total_carbs, total_fat, total_kcal, dairy_count, solid_main_count
         nmap = nutrients.get(f.id, {})
         g = f.grams_per_unit
         p = ((nmap.get("protein_g") or 0.0) * g) / 100.0
@@ -85,6 +84,32 @@ def suggest_budget_meals(
         total_carbs += c
         total_fat += fat
         total_kcal += kcal
+        if f.category == "dairy":
+            dairy_count += 1
+        else:
+            solid_main_count += 1
+
+    # Pass 1: pick up to 2 solid main items (egg/legume/tiffin/hostel_meal/meat_fish) so dinner is a real meal
+    for f in ranked:
+        if solid_main_count >= 2 or len(chosen) >= 3:
+            break
+        if f.category == "dairy":
+            continue
+        if total_cost + f.approx_price_inr > budget_inr:
+            continue
+        _add_food(f)
+
+    # Pass 2: fill remaining slot(s) with best affordable option (at most 1 dairy/drink side)
+    for f in ranked:
+        if len(chosen) >= 3:
+            break
+        if any(c["food_id"] == f.id for c in chosen):
+            continue
+        if f.category == "dairy" and dairy_count >= 1:
+            continue
+        if total_cost + f.approx_price_inr > budget_inr:
+            continue
+        _add_food(f)
 
     shortfall = total_cost == 0.0 or total_cost > budget_inr
     return {

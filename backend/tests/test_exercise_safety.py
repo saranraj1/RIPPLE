@@ -68,3 +68,39 @@ def test_r3_gym_closed_and_r1_time_cap(db_session):
     for item in session["items"]:
         ex = db_session.get(Exercise, item["id"])
         assert ex.home_suitable is True
+
+
+def test_elbow_pain_excludes_tagged_and_low_time_is_not_clamped(db_session):
+    session = build_workout_session(
+        db_session,
+        goal="muscle_gain",
+        experience_level="beginner",
+        available_time_min=45,
+        gym_ok=True,
+        equipment=["gym_full", "dumbbells", "bodyweight"],
+        readiness_level="green",
+        sore_regions=set(),
+        pain_items=[{"region": "right elbow"}],
+    )
+    assert len(session["excluded_by_pain"]) > 0
+
+    tiny = build_workout_session(
+        db_session,
+        goal="muscle_gain",
+        experience_level="beginner",
+        available_time_min=10,
+        gym_ok=True,
+        equipment=["gym_full", "dumbbells", "bodyweight"],
+        readiness_level="green",
+        sore_regions=set(),
+        pain_items=[],
+    )
+    # Verify estimated_min matches actual computed duration (never dishonestly clamped)
+    from app.exercise.planner import _total_minutes
+    from app.db.models import Exercise as ExModel
+
+    expected_min = _total_minutes(
+        [{**it, "_ex": db_session.get(ExModel, it["id"])} for it in tiny["items"]],
+        tiny["superset_applied"],
+    )
+    assert tiny["estimated_min"] == expected_min

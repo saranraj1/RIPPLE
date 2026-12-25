@@ -48,3 +48,14 @@ async def test_compound_split_rice_dal_curd(db_session):
     ids = [item["food_id"] for item in res]
     assert ids == ["cooked_rice", "dal", "curd"]
     assert all(item["qty"] is None for item in res)
+
+
+@pytest.mark.asyncio
+async def test_milk_alias_resolves_without_ambiguity(db_session):
+    res = await resolve_meal_items(
+        db_session,
+        [{"name_as_said": "milk", "qty": 1, "unit": "glass", "slot": "breakfast"}],
+        allow_transliterate=False,
+    )
+    assert res[0]["status"] == "resolved"
+    assert res[0]["food_id"] == "milk"

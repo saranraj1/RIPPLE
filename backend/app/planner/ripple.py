@@ -112,6 +112,7 @@ def plan_day(
         readiness_level=r_level,
         sore_regions=sore_regions,
         pain_items=snapshot.readiness.pain,
+        recent_muscles=set(snapshot.recent_muscles),
     )
 
     if snapshot.constraints.time_min < 60:

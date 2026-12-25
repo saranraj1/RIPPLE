@@ -10,6 +10,9 @@ PAIN_TO_RISK_TAGS: dict[str, set[str]] = {
     "knee": {"knee_load"},
     "back": {"lower_back_load", "lower_back_shear"},
     "wrist": {"wrist_load"},
+    "elbow": {"shoulder_press", "wrist_load"},
+    "neck": {"shoulder_overhead"},
+    "ankle": {"knee_load"},
 }
 
 BEGINNER_MAX_SETS = 4

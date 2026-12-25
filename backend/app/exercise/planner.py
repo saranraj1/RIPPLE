@@ -56,6 +56,7 @@ def build_workout_session(
     readiness_level: str,
     sore_regions: set[str],
     pain_items: list[dict[str, Any]],
+    recent_muscles: set[str] | None = None,
 ) -> dict[str, Any]:
     """Deterministic compound-first workout builder with safety exclusion, R2/R3 adaptation, and R1 compression."""
     all_ex = list(db.scalars(select(Exercise)).all())
@@ -108,6 +109,10 @@ def build_workout_session(
             removed_for_recovery.append(ex.name)
         eligible = [ex for ex in eligible if ex.id not in {"bb_squat", "bb_rdl", "leg_press"}]
 
+    # Deprioritize recently trained muscles (e.g. "நேத்து chest workout") without hard-blocking if nothing else fits
+    rec_muscles = {m.lower() for m in (recent_muscles or set())}
+    deprioritized = sore_regions | rec_muscles
+
     # Deterministic selection by movement pattern (compound-first)
     target_patterns = ["horizontal_push", "horizontal_pull", "squat", "hinge", "vertical_push", "core"]
     base_sets = 3 if readiness_level == "green" else 2
@@ -120,7 +125,7 @@ def build_workout_session(
         if not cands:
             continue
         cands.sort(
-            key=lambda e: (-_experimental_score(e, readiness_level, goal, sore_regions), e.id)
+            key=lambda e: (-_experimental_score(e, readiness_level, goal, deprioritized), e.id)
         )
         pick = cands[0]
         sets = base_sets if pick.is_compound else max(2, base_sets - 1)
@@ -172,8 +177,7 @@ def build_workout_session(
         item.pop("_ex", None)
 
     est_total = _total_minutes(selected, use_superset)
-    # Never promise more minutes than available
-    est_total = min(est_total, float(available_time_min)) if selected else 0.0
+    # Never lie by clamping duration — est_total reflects actual computed session time
 
     # Calculate direct + indirect volume summary
     volume: dict[str, float] = {}

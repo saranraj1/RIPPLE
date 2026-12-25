@@ -102,3 +102,20 @@ def test_vegan_filter_and_nan_qty_guard(db_session):
     assert res["logged_item_count"] == 1
     assert res["total_mass_g"] == 80.0
     assert res["unresolved_items"] == ["bad qty"]
+
+
+def test_budget_dinner_includes_solid_mains_and_caps_dairy(db_session):
+    from app.nutrition.recommendations import suggest_budget_meals
+
+    dinner = suggest_budget_meals(
+        db_session,
+        budget_inr=70,
+        diet_type="eggetarian",
+        priority_nutrients=["protein_g", "calcium_mg"],
+    )
+    assert dinner["approx_price_inr"] <= 70.0
+    assert len(dinner["items"]) >= 2
+    dairy = [i for i in dinner["items"] if i["food_id"] in {"milk", "curd", "buttermilk"}]
+    solid = [i for i in dinner["items"] if i["food_id"] not in {"milk", "curd", "buttermilk"}]
+    assert len(solid) >= 1
+    assert len(dairy) <= 1

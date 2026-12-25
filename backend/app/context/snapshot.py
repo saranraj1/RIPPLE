@@ -37,8 +37,12 @@ class ContextSnapshot(BaseModel):
     constraints: EffectiveConstraints
     readiness: ReadinessSnapshot
     event_count: int
+    recent_muscles: list[str] = Field(default_factory=list)
     provenance: dict[str, str]
     snapshot_hash: str
+
+
+SCOPE_PRIORITY = {"default": 0, "inferred": 1, "standing": 2, "this_week": 3, "today": 4}
 
 
 def _compute_hash(payload: dict[str, Any]) -> str:
@@ -69,31 +73,45 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
     }
     readiness = ReadinessSnapshot()
 
+    # Track effective constraint values per scope so strict precedence holds:
+    # today (4) > this_week (3) > standing (2) > inferred (1) > default (0)
+    scoped_values: dict[str, dict[str, tuple[Any, str]]] = {
+        "time_min": {},
+        "budget_inr": {},
+        "gym_ok": {},
+    }
+    recent_muscles: list[str] = []
+
     events = db.scalars(
         select(Event)
         .where(Event.user_id == user_id)
         .order_by(Event.occurred_at.asc(), Event.created_at.asc())
     ).all()
 
-    # Apply event stream in chronological order (latest explicit override wins in v0)
     for ev in events:
         payload = json.loads(ev.payload_json)
         if ev.event_type == "constraint_set":
             ctype = payload.get("type")
             val = payload.get("value")
+            scope = str(payload.get("scope") or "today")
+            if scope not in SCOPE_PRIORITY:
+                scope = "today"
             if ctype == "time_min" and isinstance(val, (int, float)):
-                constraints.time_min = int(val)
-                provenance["time_min"] = ev.provenance
+                scoped_values["time_min"][scope] = (int(val), ev.provenance)
             elif ctype == "budget_inr" and isinstance(val, (int, float)):
-                constraints.budget_inr = float(val)
-                provenance["budget_inr"] = ev.provenance
+                scoped_values["budget_inr"][scope] = (float(val), ev.provenance)
             elif ctype == "gym_ok" and isinstance(val, bool):
-                constraints.gym_ok = val
-                provenance["gym_ok"] = ev.provenance
+                scoped_values["gym_ok"][scope] = (val, ev.provenance)
             elif ctype == "equipment" and isinstance(val, str):
                 if val not in constraints.equipment:
                     constraints.equipment.append(val)
                 provenance["equipment"] = ev.provenance
+        elif ev.event_type == "workout_logged":
+            muscle = payload.get("muscle")
+            if isinstance(muscle, str) and muscle.strip():
+                m_norm = muscle.strip().lower()
+                if m_norm not in recent_muscles:
+                    recent_muscles.append(m_norm)
         elif ev.event_type == "readiness_reported":
             if payload.get("sleep_hours") is not None:
                 readiness.sleep_hours = float(payload["sleep_hours"])
@@ -110,6 +128,15 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
                 readiness.pain.append({"region": region})
             provenance["safety"] = ev.provenance
 
+    # Resolve highest-precedence scope for each constraint
+    for ctype in ("time_min", "budget_inr", "gym_ok"):
+        entries = scoped_values[ctype]
+        if entries:
+            winner_scope = max(entries.keys(), key=lambda s: SCOPE_PRIORITY[s])
+            win_val, win_prov = entries[winner_scope]
+            setattr(constraints, ctype, win_val)
+            provenance[ctype] = f"{win_prov}:{winner_scope}"
+
     base_dict: dict[str, Any] = {
         "as_of": datetime.now(timezone.utc).isoformat(),
         "rules_version": "1.0.0",
@@ -121,6 +148,7 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
         "constraints": constraints.model_dump(),
         "readiness": readiness.model_dump(),
         "event_count": len(events),
+        "recent_muscles": recent_muscles,
         "provenance": provenance,
         "snapshot_hash": "",
     }
