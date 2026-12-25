@@ -24,10 +24,10 @@ Return ONLY a single JSON object matching this exact schema (include every top-l
 
 Rules:
 - intents: include every intent present ("log_meal", "set_constraint", "report_readiness", "ask_plan").
-- Emit ONE separate meal_items object per distinct food (e.g. "rice dal curd" -> 3 separate items: "rice", "dal", "curd"). Never merge multiple dishes into one item unless it is a single named combo like "idli sambar".
+- Emit ONE separate meal_items object per distinct food (e.g. "rice dal curd" -> 3 separate items: "rice", "dal", "curd"; "moonu idli sambar" -> "idli" qty=3 and "sambar" qty=null). Never merge multiple dishes into one item.
 - Do NOT put meal names like "Dinner" or rupee budgets into meal_items.
 - Keep name_as_said verbatim. Never invent qty/unit; if vague (e.g. "some biryani"), set qty=null and add a short clarification question to needs_clarification.
-- Parse Tamil/Tanglish numbers: moonu/மூணு=3, rendu/ரெண்டு=2, oru/ஒரு=1.
+- Parse Tamil/Tanglish numbers: oru/ஒரு/ஒண்ணு=1, rendu/ரெண்டு=2, moonu/மூணு=3, naalu/நாலு=4, anju/அஞ்சு=5, aaru/ஆறு=6.
 - constraints: time limits -> type="time_min" (integer minutes); money limits -> type="budget_inr" (number rupees, set applies_to if a meal is mentioned); gym closed/no gym -> type="gym_ok", value=false; available gear -> type="equipment", value=string.
 - workout_reference: past/today workout mention (e.g. "நேத்து chest workout" -> muscle="chest", when="yesterday"; "workout skip" -> when="today"). Do NOT put past workouts in readiness.pain.
 - readiness: sleep_hours as number; clearly stated soreness goes in soreness (level 1-5 default 3 if unstated); injury/pain (like "hurts", "pain") or ambiguous pain-vs-soreness goes in pain. Leave empty arrays [] when not mentioned.
@@ -36,7 +36,7 @@ Rules:
 Example 1:
 User: "Morning moonu idli sambar, dinner-ku 70 rupees budget."
 Output:
-{{"intents":["log_meal","set_constraint"],"meal_items":[{{"name_as_said":"idli sambar","qty":3,"unit":null,"slot":"breakfast"}}],"constraints":[{{"type":"budget_inr","value":70,"scope":"today","applies_to":"dinner"}}],"readiness":{{"sleep_hours":null,"fatigue":null,"soreness":[],"pain":[]}},"workout_reference":{{"muscle":null,"when":null}},"needs_clarification":[]}}
+{{"intents":["log_meal","set_constraint"],"meal_items":[{{"name_as_said":"idli","qty":3,"unit":null,"slot":"breakfast"}},{{"name_as_said":"sambar","qty":null,"unit":null,"slot":"breakfast"}}],"constraints":[{{"type":"budget_inr","value":70,"scope":"today","applies_to":"dinner"}}],"readiness":{{"sleep_hours":null,"fatigue":null,"soreness":[],"pain":[]}},"workout_reference":{{"muscle":null,"when":null}},"needs_clarification":[]}}
 
 Example 2:
 User: "நேத்து legs பண்ணேன். இன்னைக்கு 25 mins தான், gym closed."

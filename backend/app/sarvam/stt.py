@@ -68,7 +68,8 @@ async def transcribe_audio(
     lang_prob = body.get("language_probability")
 
     if (
-        (isinstance(lang_prob, (int, float)) and lang_prob < MIN_LANGUAGE_PROBABILITY)
+        not transcript
+        or (isinstance(lang_prob, (int, float)) and lang_prob < MIN_LANGUAGE_PROBABILITY)
         or _looks_like_hallucination_loop(transcript)
     ):
         raise SarvamRequestError(
