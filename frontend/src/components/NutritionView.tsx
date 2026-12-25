@@ -231,7 +231,67 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
         </div>
       </div>
 
-      {/* Quick manual food search & log (uses 55-food DB + Tamil aliases) */}
+      {/* All remaining macros & micronutrients (live from /api/nutrition/day) */}
+      {(() => {
+        const macroCodes = ["carbs_g", "fat_g", "fibre_g"];
+        const microCodes = ["zinc_mg", "magnesium_mg", "potassium_mg", "vit_c_mg", "vit_a_mcg", "folate_mcg"];
+        const renderCompactCard = (code: string) => {
+          const entry = day?.nutrients[code];
+          const pat = assess?.patterns[code];
+          const cov = entry?.coverage_pct ?? 0;
+          const isWarn = cov < 80 || pat?.status === "insufficient_data" || pat?.status === "insufficient_logging";
+          const displayVal =
+            entry?.lower_bound !== null && entry?.lower_bound !== undefined
+              ? `≥ ${entry.lower_bound} ${entry.unit}`
+              : "Unknown";
+          const badgeText =
+            pat?.status === "insufficient_data"
+              ? "Insufficient data"
+              : pat?.status === "insufficient_logging"
+              ? "Insufficient logging"
+              : `${Math.round(cov)}% covered`;
+          return (
+            <div key={code} className="rounded-xl border border-white/10 bg-surface-inner p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-ink-muted">{entry?.label || code}</span>
+                <span className={`text-[10px] font-semibold tabular-nums ${isWarn ? "text-amber" : "text-volt"}`}>
+                  {Math.round(cov)}%
+                </span>
+              </div>
+              <p className="mt-1 text-base font-bold text-ink tabular-nums">{displayVal}</p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className={`h-full rounded-full ${isWarn ? "bg-amber" : "bg-volt"}`}
+                  style={{ width: `${Math.max(0, Math.min(100, cov))}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[10px] text-ink-muted">{badgeText}</p>
+            </div>
+          );
+        };
+        return (
+          <div className="ripple-card space-y-4 rounded-2xl p-4 sm:p-5">
+            <div>
+              <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                Macros &amp; Fibre
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {macroCodes.map(renderCompactCard)}
+              </div>
+            </div>
+            <div>
+              <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                More Micronutrients
+              </h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {microCodes.map(renderCompactCard)}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Quick manual food search & log (uses 80-food DB + Tamil aliases) */}
       <div className="ripple-card rounded-2xl p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-ink">Quick Food Log (80 South Indian &amp; Hostel Foods)</h2>
