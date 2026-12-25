@@ -1376,7 +1376,7 @@ export default function App() {
                       Settings &amp; Privacy
                     </h2>
                     <p className="mt-1 text-xs text-ink-muted">
-                      Manage your AI consent, active session, and local SQLite data.
+                      Manage your AI consent, active session, and stored account data.
                     </p>
                   </div>
                   <span
@@ -1485,18 +1485,20 @@ export default function App() {
               </div>
             )}
 
-            {/* Persistent Sticky Bottom Voice / Text Input Dock */}
-            <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-hairline bg-canvas/90 px-4 pb-4 pt-3 backdrop-blur-md sm:-mx-6 sm:px-6">
-              <MicBar
-                transcript={transcript}
-                onTranscriptChange={setTranscript}
-                onParse={handleParse}
-                parsing={parsing}
-                disabled={sessionState !== "ready" || sarvamMode === "degraded_manual"}
-                showChips={tab === "living" && !pending?.proposal}
-                ensureConsent={ensureConsent}
-              />
-            </div>
+            {/* Persistent Sticky Bottom Voice / Text Input Dock (hidden on Settings) */}
+            {tab !== "settings" && (
+              <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-hairline bg-canvas/90 px-4 pb-4 pt-3 backdrop-blur-md sm:-mx-6 sm:px-6">
+                <MicBar
+                  transcript={transcript}
+                  onTranscriptChange={setTranscript}
+                  onParse={handleParse}
+                  parsing={parsing}
+                  disabled={sessionState !== "ready" || sarvamMode === "degraded_manual"}
+                  showChips={tab === "living" && !pending?.proposal}
+                  ensureConsent={ensureConsent}
+                />
+              </div>
+            )}
           </main>
         </div>
       </div>
