@@ -54,7 +54,9 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
             "preserved": new_plan.get("preserved", []),
         }
 
-    prev_ex = {e["id"]: e for e in previous_plan["workout"]["items"]}
+    prev_workout = previous_plan.get("workout") or {}
+    prev_dinner = previous_plan.get("dinner") or {}
+    prev_ex = {e["id"]: e for e in (prev_workout.get("items") or []) if isinstance(e, dict) and "id" in e}
     new_ex = {e["id"]: e for e in new_plan["workout"]["items"]}
 
     added = [{"id": eid, "name": e["name"], "sets": e["sets"], "reps": e["reps"]} for eid, e in new_ex.items() if eid not in prev_ex]
@@ -74,7 +76,8 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
                         }
                     )
 
-    prev_dinner_ids = [i["food_id"] for i in previous_plan["dinner"]["items"]]
+    prev_dinner_items = [i for i in (prev_dinner.get("items") or []) if isinstance(i, dict)]
+    prev_dinner_ids = [i.get("food_id") for i in prev_dinner_items if i.get("food_id")]
     new_dinner_ids = [i["food_id"] for i in new_plan["dinner"]["items"]]
 
     return {
@@ -83,15 +86,15 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
         "workout_removed": removed,
         "workout_modified": modified,
         "workout_duration_min": {
-            "from": previous_plan["workout"]["estimated_min"],
+            "from": prev_workout.get("estimated_min", new_plan["workout"]["estimated_min"]),
             "to": new_plan["workout"]["estimated_min"],
         },
         "dinner_price_inr": {
-            "from": previous_plan["dinner"]["approx_price_inr"],
+            "from": prev_dinner.get("approx_price_inr", new_plan["dinner"]["approx_price_inr"]),
             "to": new_plan["dinner"]["approx_price_inr"],
         },
         "dinner_changed": sorted(prev_dinner_ids) != sorted(new_dinner_ids),
-        "dinner_from": [i["name"] for i in previous_plan["dinner"]["items"]],
+        "dinner_from": [i.get("name", "") for i in prev_dinner_items],
         "dinner_to": [i["name"] for i in new_plan["dinner"]["items"]],
         "preserved": new_plan.get("preserved", []),
     }

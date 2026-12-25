@@ -52,6 +52,7 @@ class Settings:
         default_factory=lambda: os.environ.get("RIPPLE_SESSION_SECRET", "").strip()
         or secrets.token_urlsafe(32)
     )
+    session_ttl_seconds: int = 7 * 24 * 3600  # 7 days
     cors_origins: list[str] = field(default_factory=_parse_cors_origins)
     sarvam_api_key: str = field(default_factory=lambda: os.environ.get("SARVAM_API_KEY", "").strip())
     sarvam_base_url: str = "https://api.sarvam.ai"
@@ -68,6 +69,15 @@ class Settings:
     @property
     def is_production(self) -> bool:
         return self.env.strip().lower() == "production"
+
+    @property
+    def enable_demo(self) -> bool:
+        raw = os.environ.get("RIPPLE_ENABLE_DEMO", "").strip().lower()
+        if raw in {"1", "true", "yes", "on"}:
+            return True
+        if raw in {"0", "false", "no", "off"}:
+            return False
+        return not self.is_production
 
     def trip_quota_breaker(self, cooldown_s: float = 600.0) -> None:
         self._quota_broken_until = time.monotonic() + cooldown_s

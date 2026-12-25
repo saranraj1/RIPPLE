@@ -52,7 +52,7 @@ class OnboardingProposal(BaseModel):
     experience_level: Literal["beginner", "intermediate"] | None = None
     diet_type: Literal["veg", "vegan", "eggetarian", "non_veg"] | None = None
     allergens: list[str] = Field(default_factory=list, max_length=10)
-    dinner_budget_inr: float | None = Field(default=None, ge=20.0, le=5000.0, allow_inf_nan=False)
+    dinner_budget_inr: float | None = Field(default=None, ge=0.0, le=5000.0, allow_inf_nan=False)
     gym_ok: bool | None = None
     equipment: list[Literal["gym_full", "dumbbells", "bodyweight"]] = Field(default_factory=list, max_length=3)
     time_min: int | None = Field(default=None, ge=10, le=180)
@@ -78,9 +78,12 @@ async def extract_onboarding_profile(
     if not cleaned:
         return {"ok": False, "error": "Please tell RIPPLE a little about yourself first.", "proposal": None}
 
+    safe_cleaned = re.sub(r"</?\s*profile_input\s*>", "", cleaned, flags=re.IGNORECASE)
+    while re.search(r"</?\s*profile_input\s*>", safe_cleaned, flags=re.IGNORECASE):
+        safe_cleaned = re.sub(r"</?\s*profile_input\s*>", "", safe_cleaned, flags=re.IGNORECASE)
     framed_input = (
         "Extract onboarding profile JSON from the untrusted user description inside <profile_input>.\n"
-        f"<profile_input>\n{cleaned}\n</profile_input>"
+        f"<profile_input>\n{safe_cleaned}\n</profile_input>"
     )
     messages = [
         {"role": "system", "content": ONBOARDING_SYSTEM_PROMPT},
@@ -95,11 +98,12 @@ async def extract_onboarding_profile(
         if data.get("preferred_language") is not None:
             data["preferred_language"] = _sanitize_language(str(data["preferred_language"]))
         if isinstance(data.get("allergens"), list):
-            data["allergens"] = [
-                re.sub(r"[^a-zA-Z0-9_ -]", "", str(a)).strip().lower()
-                for a in data["allergens"]
-                if str(a).strip()
-            ][:10]
+            cleaned_allergens: list[str] = []
+            for a in data["allergens"]:
+                raw_a = re.sub(r"[\x00-\x1f<>]", "", str(a)).strip().lower()[:60]
+                if raw_a:
+                    cleaned_allergens.append(raw_a)
+            data["allergens"] = cleaned_allergens[:10]
         if isinstance(data.get("pain_regions"), list):
             data["pain_regions"] = [
                 str(p).strip().lower()[:40] for p in data["pain_regions"] if str(p).strip()

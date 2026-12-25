@@ -86,6 +86,13 @@ export async function startDemoSession(): Promise<DemoSessionResponse> {
   return data;
 }
 
+export async function fetchCurrentSession(): Promise<DemoSessionResponse> {
+  const res = await fetch("/api/session/me", { headers: authHeaders() });
+  const data = await handleJson<DemoSessionResponse>(res);
+  saveAuthSession(data.user_id, data.session_token);
+  return data;
+}
+
 export async function fetchLanguages(): Promise<{ items: LanguageOption[] }> {
   const res = await fetch("/api/languages");
   return handleJson(res);
@@ -235,7 +242,7 @@ export async function generateWeeklyRecap(languageCode?: string): Promise<{
 export async function acceptConsent(): Promise<{ accepted: boolean; consent_sarvam_at: string }> {
   const res = await fetch("/api/consent", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ accepted: true }),
   });
   return handleJson(res);
@@ -244,7 +251,7 @@ export async function acceptConsent(): Promise<{ accepted: boolean; consent_sarv
 export async function revokeConsent(): Promise<{ accepted: boolean; consent_sarvam_at: string | null }> {
   const res = await fetch("/api/consent", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ accepted: false }),
   });
   return handleJson(res);
@@ -253,7 +260,7 @@ export async function revokeConsent(): Promise<{ accepted: boolean; consent_sarv
 export async function deleteAllData(): Promise<{ deleted: boolean }> {
   const res = await fetch("/api/me", {
     method: "DELETE",
-    headers: { "X-User-Id": getSavedUserId() },
+    headers: authHeaders(),
   });
   return handleJson(res);
 }
@@ -264,7 +271,7 @@ export async function transcribeAudioBlob(blob: Blob, filename: string): Promise
   form.append("language_code", "unknown");
   const res = await fetch("/api/voice/transcribe", {
     method: "POST",
-    headers: { "X-User-Id": getSavedUserId() },
+    headers: authHeaders(),
     body: form,
   });
   return handleJson(res);
@@ -273,7 +280,7 @@ export async function transcribeAudioBlob(blob: Blob, filename: string): Promise
 export async function interpretText(text: string): Promise<InterpretResponse> {
   const res = await fetch("/api/interpret", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ text }),
   });
   return handleJson(res);
@@ -284,9 +291,9 @@ export async function confirmInterpretation(
   editedProposal: RippleExtractionProposal,
   resolvedMeals?: ResolvedMealItem[]
 ): Promise<ConfirmResponse> {
-  const res = await fetch(`/api/interpret/${interpretationId}/confirm`, {
+  const res = await fetch(`/api/interpret/${encodeURIComponent(interpretationId)}/confirm`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ edited_proposal: editedProposal, resolved_meals: resolvedMeals }),
   });
   return handleJson(res);
@@ -295,14 +302,14 @@ export async function confirmInterpretation(
 export async function fetchNutritionDay(dateStr?: string): Promise<NutritionDayResponse> {
   const qs = dateStr ? `?date=${encodeURIComponent(dateStr)}` : "";
   const res = await fetch(`/api/nutrition/day${qs}`, {
-    headers: { "X-User-Id": getSavedUserId() },
+    headers: authHeaders(),
   });
   return handleJson(res);
 }
 
 export async function fetchNutritionAssessment(days = 7): Promise<NutritionAssessmentResponse> {
   const res = await fetch(`/api/nutrition/assessment?days=${days}`, {
-    headers: { "X-User-Id": getSavedUserId() },
+    headers: authHeaders(),
   });
   return handleJson(res);
 }
@@ -311,7 +318,10 @@ export async function searchFoodsApi(
   q: string,
   signal?: AbortSignal
 ): Promise<{ total?: number; items: FoodSearchItem[] }> {
-  const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&limit=10`, { signal });
+  const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&limit=10`, {
+    headers: authHeaders(),
+    signal,
+  });
   return handleJson(res);
 }
 
@@ -327,7 +337,7 @@ export async function updateFoodPriceApi(
 }> {
   const res = await fetch(`/api/foods/${encodeURIComponent(foodId)}/price`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ approx_price_inr }),
   });
   return handleJson(res);
@@ -340,7 +350,7 @@ export async function logMealApi(
 ): Promise<{ event_id: string; nutrition_day: NutritionDayResponse }> {
   const res = await fetch("/api/meals", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ slot, items: [{ food_id: foodId, qty }] }),
   });
   return handleJson(res);
@@ -349,7 +359,7 @@ export async function logMealApi(
 export async function toggleDayComplete(dateStr: string, isComplete: boolean): Promise<{ date: string; is_complete: boolean }> {
   const res = await fetch("/api/day/complete", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ date: dateStr, is_complete: isComplete }),
   });
   return handleJson(res);
@@ -357,7 +367,7 @@ export async function toggleDayComplete(dateStr: string, isComplete: boolean): P
 
 export async function fetchPlanToday(): Promise<PlanBundle> {
   const res = await fetch("/api/plan/today", {
-    headers: { "X-User-Id": getSavedUserId() },
+    headers: authHeaders(),
   });
   return handleJson(res);
 }
@@ -370,7 +380,7 @@ export async function replanToday(body: {
 }): Promise<PlanBundle> {
   const res = await fetch("/api/plan/replan", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
   return handleJson(res);
@@ -395,7 +405,7 @@ export async function synthesizeTts(
 
 export async function fetchProgressWeek(): Promise<ProgressWeekResponse> {
   const res = await fetch("/api/progress/week", {
-    headers: { "X-User-Id": getSavedUserId() },
+    headers: authHeaders(),
   });
   return handleJson(res);
 }
@@ -404,9 +414,9 @@ export async function logWorkoutSet(
   planId: string,
   payload: { exercise_id: string; set_num: number; reps: number; completed: boolean }
 ): Promise<{ event_id: string }> {
-  const res = await fetch(`/api/workouts/${planId}/sets`, {
+  const res = await fetch(`/api/workouts/${encodeURIComponent(planId)}/sets`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
   return handleJson(res);
@@ -420,7 +430,7 @@ export async function submitFeedback(payload: {
 }): Promise<{ id: string }> {
   const res = await fetch("/api/feedback", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
   return handleJson(res);
@@ -436,7 +446,7 @@ export async function savePreferredExercises(
 ): Promise<{ preferred_exercises: string[]; plan_bundle: PlanBundle }> {
   const res = await fetch("/api/me/exercises", {
     method: "PUT",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ preferred_exercises }),
   });
   return handleJson(res);
@@ -444,7 +454,7 @@ export async function savePreferredExercises(
 
 export async function fetchConstraintPromotions(): Promise<{ items: ConstraintPromotion[] }> {
   const res = await fetch("/api/constraints/promotions", {
-    headers: { "X-User-Id": getSavedUserId() },
+    headers: authHeaders(),
   });
   return handleJson(res);
 }
@@ -456,7 +466,7 @@ export async function respondConstraintPromotion(payload: {
 }): Promise<{ promoted: boolean; plan_bundle?: PlanBundle; promotions: ConstraintPromotion[] }> {
   const res = await fetch("/api/constraints/promote", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
   return handleJson(res);

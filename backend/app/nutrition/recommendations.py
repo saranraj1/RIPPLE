@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from sqlalchemy import select
@@ -35,6 +36,19 @@ def suggest_budget_meals(
     diet = (diet_type or "").lower().strip()
     allergen_set = {a.lower().strip() for a in (allergens or []) if a}
     priorities = priority_nutrients or ["protein_g"]
+
+    if not math.isfinite(budget_inr) or budget_inr <= 0:
+        return {
+            "items": [],
+            "approx_price_inr": 0.0,
+            "budget_inr": 0.0 if not math.isfinite(budget_inr) else round(budget_inr, 1),
+            "budget_shortfall": True,
+            "incomplete_macros": False,
+            "macros": {"kcal": None, "protein_g": None, "carbs_g": None, "fat_g": None},
+            "price_note": "Budget must be a positive finite amount.",
+        }
+
+    unknown_diet = diet not in KNOWN_DIET_TYPES
 
     foods = db.scalars(select(Food)).all()
     nutrients: dict[str, dict[str, float | None]] = {}
@@ -149,18 +163,24 @@ def suggest_budget_meals(
         _add_food(f)
 
     shortfall = total_cost == 0.0 or total_cost > budget_inr
-    all_macros_known = protein_known and carbs_known and fat_known
+    all_macros_known = protein_known and carbs_known and fat_known and not incomplete_macros
+    price_note = (
+        f"Unrecognized diet_type '{diet_type}' — no meals matched."
+        if unknown_diet
+        else "Approximate price — user editable."
+    )
     return {
         "items": chosen,
         "approx_price_inr": round(total_cost, 1),
         "budget_inr": round(budget_inr, 1),
         "budget_shortfall": shortfall,
         "incomplete_macros": incomplete_macros,
+        "unknown_diet_type": unknown_diet,
         "macros": {
             "kcal": round(total_kcal) if all_macros_known else None,
             "protein_g": round(total_protein, 1) if protein_known else None,
             "carbs_g": round(total_carbs, 1) if carbs_known else None,
             "fat_g": round(total_fat, 1) if fat_known else None,
         },
-        "price_note": "Approximate price — user editable.",
+        "price_note": price_note,
     }

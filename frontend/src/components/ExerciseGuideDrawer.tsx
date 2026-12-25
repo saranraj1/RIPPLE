@@ -58,6 +58,7 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
   const [ttsError, setTtsError] = useState<string | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsReqIdRef = useRef(0);
 
   useEffect(() => {
     if (!exercise) return;
@@ -73,6 +74,7 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      ttsReqIdRef.current += 1;
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -99,9 +101,10 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
       return;
     }
     if (sarvamMode === "degraded_manual") {
-      setTtsError("Tamil voice playback is unavailable in Manual Fallback mode.");
+      setTtsError(`${preferredLanguageLabel} voice playback is unavailable in Manual Fallback mode.`);
       return;
     }
+    const reqId = ++ttsReqIdRef.current;
     setTtsBusy(true);
     setTtsError(null);
     try {
@@ -110,19 +113,27 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
         languageCode: preferredLanguage,
         translate: preferredLanguage !== "en-IN",
       });
+      if (reqId !== ttsReqIdRef.current) return;
       if (audioRef.current) {
         audioRef.current.pause();
       }
       const audio = new Audio(`data:audio/${res.codec || "wav"};base64,${res.audio_base64}`);
       audioRef.current = audio;
       await audio.play();
+      if (reqId !== ttsReqIdRef.current) return;
       onNotify?.(
-        res.cached ? "Playing cached Tamil form cue (Bulbul v3)." : "Playing Tamil form cue (Bulbul v3)."
+        res.cached
+          ? `Playing cached ${preferredLanguageLabel} form cue (Bulbul v3).`
+          : `Playing ${preferredLanguageLabel} form cue (Bulbul v3).`
       );
     } catch (e) {
-      setTtsError(e instanceof Error ? e.message : "Could not play Tamil audio cue.");
+      if (reqId === ttsReqIdRef.current) {
+        setTtsError(e instanceof Error ? e.message : `Could not play ${preferredLanguageLabel} audio cue.`);
+      }
     } finally {
-      setTtsBusy(false);
+      if (reqId === ttsReqIdRef.current) {
+        setTtsBusy(false);
+      }
     }
   };
 

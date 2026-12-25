@@ -65,18 +65,18 @@ def plan_day(
 
     # --- Stage 2: Cross-domain Readiness, Equipment, Schedule ---
     priority_nutrients = ["protein_g"]
+    r2_entry: TraceEntry | None = None
     if r_level in {"amber", "red"}:
         reason_str = ", ".join(readiness["reasons"])
-        trace.add(
-            TraceEntry(
-                rule_id="R2",
-                domain="cross_domain",
-                trigger=f"{reason_str} -> readiness={r_level}",
-                effect="Reduced workout volume/fatigue load AND prioritized affordable high-protein recovery dinner.",
-                provenance=snapshot.provenance.get("readiness", "user_stated"),
-                assumption="Amber: sleep <6.0h or soreness >=3; Red: sleep <4.5h or pain flag.",
-            )
+        r2_entry = TraceEntry(
+            rule_id="R2",
+            domain="cross_domain",
+            trigger=f"{reason_str} -> readiness={r_level}",
+            effect="Reduced workout volume/fatigue load AND prioritized affordable high-protein recovery dinner.",
+            provenance=snapshot.provenance.get("readiness", "user_stated"),
+            assumption="Amber: sleep <6.0h or soreness >=3; Red: sleep <4.5h or pain flag.",
         )
+        trace.add(r2_entry)
         priority_nutrients = ["protein_g", "calcium_mg"]
 
     if not snapshot.constraints.gym_ok:
@@ -144,16 +144,23 @@ def plan_day(
             )
         )
 
-    if snapshot.constraints.time_min < DEFAULT_TIME_MIN:
+    if snapshot.constraints.time_min < DEFAULT_TIME_MIN and r_level != "red":
+        if workout.get("time_overrun"):
+            r1_effect = (
+                f"Trimmed workout to minimum floor ({workout['estimated_min']} min), "
+                f"still slightly above {snapshot.constraints.time_min} min budget."
+            )
+        else:
+            r1_effect = (
+                f"Compressed workout to {workout['estimated_min']} min"
+                + (" using antagonist superset pairing." if workout["superset_applied"] else " by trimming sets/accessories.")
+            )
         trace.add(
             TraceEntry(
                 rule_id="R1",
                 domain="exercise",
                 trigger=f"available_time_min={snapshot.constraints.time_min} (< {DEFAULT_TIME_MIN} min baseline)",
-                effect=(
-                    f"Compressed workout to {workout['estimated_min']} min"
-                    + (" using antagonist superset pairing." if workout["superset_applied"] else " by trimming sets/accessories.")
-                ),
+                effect=r1_effect,
                 provenance=snapshot.provenance.get("time_min", "user_stated"),
                 assumption="Superset savings ~30% rest time heuristic when <=30 min.",
             )
@@ -209,6 +216,9 @@ def plan_day(
             )
         )
 
+    if r2_entry is not None and not dinner.get("items"):
+        r2_entry.effect = "Reduced workout volume/fatigue load (no affordable dinner combo matched current budget/filters)."
+
     is_rest_day = r_level == "red" or len(workout["items"]) == 0
     if is_rest_day:
         trace.add(
@@ -220,7 +230,7 @@ def plan_day(
                 provenance="system_inferred",
             )
         )
-    else:
+    elif dinner.get("items"):
         trace.add(
             TraceEntry(
                 rule_id="R5",
@@ -231,8 +241,9 @@ def plan_day(
             )
         )
 
+    diet_label = snapshot.diet_type.replace("_", "-").capitalize()
     preserved = [
-        snapshot.diet_type.capitalize(),
+        diet_label,
         *[f"No {a}" for a in snapshot.allergens],
         "No compensatory volume",
     ]

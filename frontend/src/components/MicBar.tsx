@@ -35,6 +35,7 @@ export const MicBar: React.FC<Props> = ({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const mountedRef = useRef(true);
+  const startingRef = useRef(false);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -101,8 +102,11 @@ export const MicBar: React.FC<Props> = ({
 
   const startRecording = async () => {
     if (!ensureConsent()) return;
+    if (startingRef.current || recording) return;
+    startingRef.current = true;
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia) {
+      startingRef.current = false;
       setError("Microphone API unavailable in this browser. Type or tap a sample chip.");
       return;
     }
@@ -117,6 +121,7 @@ export const MicBar: React.FC<Props> = ({
         },
       });
     } catch {
+      startingRef.current = false;
       if (mountedRef.current) {
         setError("Microphone permission denied. Type your update or tap a sample chip.");
       }
@@ -124,6 +129,7 @@ export const MicBar: React.FC<Props> = ({
     }
 
     if (!mountedRef.current) {
+      startingRef.current = false;
       stream.getTracks().forEach((tr) => tr.stop());
       return;
     }
@@ -216,6 +222,7 @@ export const MicBar: React.FC<Props> = ({
 
       // 250ms timeslice flushes Opus frames reliably across Chromium / embedded browsers
       recorder.start(250);
+      startingRef.current = false;
       setRecording(true);
       setSeconds(0);
       let elapsed = 0;
@@ -229,6 +236,7 @@ export const MicBar: React.FC<Props> = ({
         if (mountedRef.current) setSeconds(elapsed);
       }, 1000);
     } catch {
+      startingRef.current = false;
       cleanupMeter();
       stopStream();
       if (mountedRef.current) {

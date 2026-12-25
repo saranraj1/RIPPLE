@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ExerciseMotion } from "./ExerciseMotion";
 import manifestRaw from "../data/exerciseMediaManifest.json";
 
@@ -80,18 +80,20 @@ export const ExerciseVisual: React.FC<Props> = ({
   }, [exerciseId]);
 
   const showHero = Boolean(heroSrc && !heroError && (!preferPhoto || frames.length === 0));
+  const onFrameChangeRef = useRef(onFrameChange);
+  onFrameChangeRef.current = onFrameChange;
 
   useEffect(() => {
     if (showHero || !autoPlay || frames.length < 2 || imgError || prefersReducedMotion()) return;
     const t = window.setInterval(() => {
       setInternalFrame((prev) => {
         const next: 0 | 1 = prev === 0 ? 1 : 0;
-        onFrameChange?.(next);
+        onFrameChangeRef.current?.(next);
         return next;
       });
     }, 1350);
     return () => window.clearInterval(t);
-  }, [showHero, autoPlay, frames.length, imgError, onFrameChange]);
+  }, [showHero, autoPlay, frames.length, imgError]);
 
   const boxCls =
     size === "sm"

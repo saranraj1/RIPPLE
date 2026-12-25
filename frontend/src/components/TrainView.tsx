@@ -68,12 +68,14 @@ export const TrainView: React.FC<Props> = ({
   const [savingPref, setSavingPref] = useState(false);
   const onNotifyRef = useRef(onNotify);
   const catalogFetchAttemptedRef = useRef(false);
+  const activePlanIdRef = useRef(planBundle?.plan_id);
 
   useEffect(() => {
     onNotifyRef.current = onNotify;
   }, [onNotify]);
 
   useEffect(() => {
+    activePlanIdRef.current = planBundle?.plan_id;
     setDoneSets({});
     setPendingSets({});
     setSwaps({});
@@ -193,20 +195,23 @@ export const TrainView: React.FC<Props> = ({
 
   const handleToggleSet = async (exId: string, setNum: number, repsStr: string) => {
     const key = `${exId}:${setNum}`;
+    const submittedPlanId = planBundle.plan_id;
     if (pendingSets[key] || doneSets[key]) return;
     setPendingSets((prev) => ({ ...prev, [key]: true }));
     setDoneSets((prev) => ({ ...prev, [key]: true }));
     const reps = parseInt(repsStr.split("-")[0], 10) || 10;
     try {
-      await logWorkoutSet(planBundle.plan_id, {
+      await logWorkoutSet(submittedPlanId, {
         exercise_id: exId,
         set_num: setNum,
         reps,
         completed: true,
       });
+      if (activePlanIdRef.current !== submittedPlanId) return;
       setRestSec(60);
       onNotify(`Logged set ${setNum} — rest timer started (60s).`);
     } catch (e) {
+      if (activePlanIdRef.current !== submittedPlanId) return;
       setDoneSets((prev) => {
         const copy = { ...prev };
         delete copy[key];
@@ -214,11 +219,13 @@ export const TrainView: React.FC<Props> = ({
       });
       onNotify(e instanceof Error ? e.message : "Could not log set.");
     } finally {
-      setPendingSets((prev) => {
-        const copy = { ...prev };
-        delete copy[key];
-        return copy;
-      });
+      if (activePlanIdRef.current === submittedPlanId) {
+        setPendingSets((prev) => {
+          const copy = { ...prev };
+          delete copy[key];
+          return copy;
+        });
+      }
     }
   };
 

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -67,6 +67,28 @@ export const OnboardingModal: React.FC<Props> = ({
   const [painInput, setPainInput] = useState("");
   const [consentSarvam, setConsentSarvam] = useState(true);
 
+  const startingRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.onstop = null;
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
+
   if (!open) return null;
 
   const handleToggleDictate = async () => {
@@ -75,18 +97,28 @@ export const OnboardingModal: React.FC<Props> = ({
       setDictating(false);
       return;
     }
+    if (startingRef.current) return;
+    startingRef.current = true;
     setError(null);
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
-      const recorder = new MediaRecorder(stream);
+      const preferredTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+      const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
+        stream?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
+        if (!mountedRef.current) return;
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         if (blob.size < 100) return;
         setParsing(true);
@@ -96,18 +128,30 @@ export const OnboardingModal: React.FC<Props> = ({
             preferredLanguage,
             "First-time fitness onboarding intro: name, diet, dinner budget, workout time, gym access, injuries."
           );
-          if (res.text) setIntroText((prev) => (prev ? `${prev} ${res.text}` : res.text));
+          if (mountedRef.current && res.text) {
+            setIntroText((prev) => (prev ? `${prev} ${res.text}` : res.text));
+          }
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Voice dictation failed.");
+          if (mountedRef.current) {
+            setError(err instanceof Error ? err.message : "Voice dictation failed.");
+          }
         } finally {
-          setParsing(false);
+          if (mountedRef.current) setParsing(false);
         }
       };
       recorderRef.current = recorder;
       recorder.start();
       setDictating(true);
     } catch {
-      setError("Microphone permission denied or unavailable.");
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      if (mountedRef.current) {
+        setError("Microphone permission denied or unavailable.");
+      }
+    } finally {
+      startingRef.current = false;
     }
   };
 

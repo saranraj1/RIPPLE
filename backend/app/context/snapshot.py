@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -58,7 +59,8 @@ def _is_within_recent_window(occurred_at: str, now_utc: datetime) -> bool:
         dt = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        return (now_utc - dt) <= RECENT_MUSCLE_WINDOW
+        delta = now_utc - dt
+        return timedelta(0) <= delta <= RECENT_MUSCLE_WINDOW
     except ValueError:
         return False
 
@@ -112,6 +114,16 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
         "budget_inr": {},
         "gym_ok": {},
     }
+    # Seed explicit profile standing values at scope="standing" so inferred events cannot override them
+    if "time_min" in standing and standing["time_min"] is not None:
+        scoped_values["time_min"]["standing"] = (int(standing["time_min"]), "standing")
+        provenance["time_min"] = "standing"
+    if "dinner_budget_inr" in standing and standing["dinner_budget_inr"] is not None:
+        scoped_values["budget_inr"]["standing"] = (float(standing["dinner_budget_inr"]), "standing")
+        provenance["budget_inr"] = "standing"
+    if "gym_ok" in standing and standing["gym_ok"] is not None:
+        scoped_values["gym_ok"]["standing"] = (bool(standing["gym_ok"]), "standing")
+        provenance["gym_ok"] = "standing"
     recent_muscles: list[str] = []
     safety_flags: dict[str, dict[str, Any]] = {}
     now_utc = datetime.now(timezone.utc)
@@ -134,9 +146,21 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
             # Expire yesterday's/older 'today' overrides so they don't stick forever
             if scope == "today" and not _is_today_utc(ev.occurred_at, today_iso):
                 continue
-            if ctype == "time_min" and not isinstance(val, bool) and isinstance(val, (int, float)):
+            if (
+                ctype == "time_min"
+                and not isinstance(val, bool)
+                and isinstance(val, (int, float))
+                and math.isfinite(float(val))
+                and int(val) > 0
+            ):
                 scoped_values["time_min"][scope] = (int(val), ev.provenance)
-            elif ctype == "budget_inr" and not isinstance(val, bool) and isinstance(val, (int, float)):
+            elif (
+                ctype == "budget_inr"
+                and not isinstance(val, bool)
+                and isinstance(val, (int, float))
+                and math.isfinite(float(val))
+                and float(val) >= 0.0
+            ):
                 scoped_values["budget_inr"][scope] = (float(val), ev.provenance)
             elif ctype == "gym_ok" and isinstance(val, bool):
                 scoped_values["gym_ok"][scope] = (val, ev.provenance)

@@ -119,11 +119,12 @@ async def synthesize_speech_cached(
 
     audios = data.get("audios") or []
     if not isinstance(audios, list) or not audios:
-        raise RuntimeError("Sarvam TTS returned empty audios array.")
+        raise SarvamUnavailableError("Sarvam TTS returned empty audios array.")
 
-    audio_b64 = str(audios[0]).strip()
-    if not audio_b64:
-        raise RuntimeError("Sarvam TTS returned empty audio content.")
+    raw_audio = audios[0]
+    if not isinstance(raw_audio, str) or not raw_audio.strip():
+        raise SarvamUnavailableError("Sarvam TTS returned empty audio content.")
+    audio_b64 = raw_audio.strip()
     try:
         audio_bytes = base64.b64decode(audio_b64, validate=True)
     except (binascii.Error, ValueError) as exc:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -44,7 +45,14 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
 
     day_items: list[dict[str, Any]] = []
     for ev in events:
-        if ev.occurred_at[:10] != date_str:
+        try:
+            dt = datetime.fromisoformat(ev.occurred_at.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ev_date_str = dt.astimezone(timezone.utc).date().isoformat()
+        except ValueError:
+            ev_date_str = ev.occurred_at[:10]
+        if ev_date_str != date_str:
             continue
         payload = json.loads(ev.payload_json)
         for item in payload.get("items", []):

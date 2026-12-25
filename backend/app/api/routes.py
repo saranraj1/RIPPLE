@@ -6,13 +6,16 @@ import json
 import math
 import re
 import secrets
+import threading
+import time
 import uuid
+from collections import defaultdict, deque
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Cookie, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile
-from pydantic import BaseModel, Field, model_validator
+from fastapi import APIRouter, Cookie, Depends, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -61,14 +64,43 @@ router = APIRouter(prefix="/api")
 
 
 class ConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     accepted: bool
 
 
 class InterpretRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=2000)
 
 
 SESSION_COOKIE_NAME = "ripple_session"
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_DUMMY_SCRYPT_HASH = f"scrypt${'0' * 32}${'0' * 64}"
+
+
+def _check_rate_limit(bucket: str, key: str, max_requests: int, window_seconds: float) -> None:
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    full_key = f"{bucket}:{key}"
+    with _RATE_LIMIT_LOCK:
+        dq = _RATE_LIMIT_BUCKETS[full_key]
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= max_requests:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Please wait a moment and try again.",
+            )
+        dq.append(now)
+
+
+def _client_ip(request: Request | None) -> str:
+    if request is None:
+        return "unknown"
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
 AUDIO_READ_CHUNK_BYTES = 65536  # 64 KB
 ALLOWED_AUDIO_MIME_TYPES = {
     "audio/webm",
@@ -84,6 +116,7 @@ ALLOWED_AUDIO_MIME_TYPES = {
 
 
 class ResolvedMealItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     name_as_said: str = Field(min_length=1, max_length=200)
     food_id: str | None = Field(default=None, max_length=64)
     food_name: str | None = Field(default=None, max_length=200)
@@ -92,39 +125,45 @@ class ResolvedMealItemRequest(BaseModel):
     slot: str | None = Field(default=None, max_length=32)
     status: str | None = Field(default=None, max_length=32)
     confidence: float | None = Field(default=None, ge=0, le=100)
-    candidates: list[dict[str, Any]] | None = None
+    candidates: list[dict[str, Any]] | None = Field(default=None, max_length=10)
 
 
 class ConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     edited_proposal: RippleExtractionProposal
-    resolved_meals: list[ResolvedMealItemRequest] | None = None
+    resolved_meals: list[ResolvedMealItemRequest] | None = Field(default=None, max_length=30)
 
 
 class MealLogItemRequest(BaseModel):
-    food_id: str
+    model_config = ConfigDict(extra="forbid")
+    food_id: str = Field(min_length=1, max_length=64)
     qty: float = Field(gt=0, le=50)
-    unit: str | None = None
+    unit: str | None = Field(default=None, max_length=40)
 
 
 class MealLogRequest(BaseModel):
-    slot: str = "snack"
-    items: list[MealLogItemRequest] = Field(min_length=1)
-    date: str | None = None
+    model_config = ConfigDict(extra="forbid")
+    slot: str = Field(default="snack", max_length=32)
+    items: list[MealLogItemRequest] = Field(min_length=1, max_length=30)
+    date: str | None = Field(default=None, max_length=32)
 
 
 class DayCompleteRequest(BaseModel):
-    date: str
+    model_config = ConfigDict(extra="forbid")
+    date: str = Field(min_length=8, max_length=32)
     is_complete: bool
 
 
 class ReadinessInputRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     sleep_hours: float | None = Field(default=None, ge=0, le=24)
     fatigue: int | None = Field(default=None, ge=0, le=10)
-    soreness: list[dict[str, Any]] = Field(default_factory=list)
-    pain: list[dict[str, Any]] = Field(default_factory=list)
+    soreness: list[dict[str, Any]] = Field(default_factory=list, max_length=15)
+    pain: list[dict[str, Any]] = Field(default_factory=list, max_length=15)
 
 
 class ReplanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     gym_ok: bool | None = None
     time_min: int | None = Field(default=None, ge=10, le=180)
     budget_inr: float | None = Field(default=None, ge=10, le=5000)
@@ -132,7 +171,8 @@ class ReplanRequest(BaseModel):
 
 
 class SetLogRequest(BaseModel):
-    exercise_id: str
+    model_config = ConfigDict(extra="forbid")
+    exercise_id: str = Field(min_length=1, max_length=64)
     set_num: int = Field(ge=1, le=10)
     reps: int = Field(ge=1, le=100)
     weight_kg: float | None = Field(default=None, ge=0, le=500)
@@ -141,19 +181,22 @@ class SetLogRequest(BaseModel):
 
 
 class FeedbackRequest(BaseModel):
-    plan_id: str
-    target_type: str
-    target_id: str
-    action: str
-    reason: str | None = None
+    model_config = ConfigDict(extra="forbid")
+    plan_id: str = Field(min_length=1, max_length=64)
+    target_type: str = Field(min_length=1, max_length=32)
+    target_id: str = Field(min_length=1, max_length=64)
+    action: str = Field(pattern="^(accept|reject|swap|skip)$")
+    reason: str | None = Field(default=None, max_length=300)
 
 
 class ExercisePreferencesRequest(BaseModel):
-    preferred_exercises: list[str] = Field(default_factory=list)
+    model_config = ConfigDict(extra="forbid")
+    preferred_exercises: list[str] = Field(default_factory=list, max_length=30)
 
 
 class ConstraintPromotionRequest(BaseModel):
-    type: str
+    model_config = ConfigDict(extra="forbid")
+    type: str = Field(min_length=1, max_length=32)
     value: int | float | bool
     action: str = Field(pattern="^(accept|dismiss)$")
 
@@ -179,23 +222,27 @@ class ConstraintPromotionRequest(BaseModel):
 
 
 class FoodPriceUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     approx_price_inr: float = Field(gt=0, le=5000)
 
 
 class TTSRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=2500)
-    language_code: str = "ta-IN"
-    speaker: str = "ratan"
+    language_code: str = Field(default="ta-IN", max_length=16)
+    speaker: str = Field(default="ratan", max_length=32)
     pace: float = Field(default=1.0, ge=0.5, le=2.0)
     translate: bool = False
 
 
 class AuthLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.@-]+$")
     password: str = Field(min_length=4, max_length=128)
 
 
 class AuthRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.@-]+$")
     password: str = Field(min_length=4, max_length=128)
     label: str = Field(default="", max_length=80)
@@ -216,15 +263,18 @@ class AuthRegisterRequest(BaseModel):
 
 
 class OnboardingParseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=3, max_length=1200)
     preferred_language: str | None = Field(default=None, max_length=16)
 
 
 class LanguageUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     preferred_language: str = Field(min_length=2, max_length=16)
 
 
 class SafetyClearRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     region: str | None = Field(default=None, max_length=40)
 
 
@@ -261,6 +311,7 @@ def _build_session_payload(
         httponly=True,
         samesite="lax",
         secure=settings.is_production,
+        max_age=settings.session_ttl_seconds,
     )
     return {
         "user_id": user.id,
@@ -291,23 +342,31 @@ def _utc_today_iso() -> str:
 
 
 def _sign_session_token(user_id: str) -> str:
+    exp = int(time.time()) + settings.session_ttl_seconds
+    payload = f"{user_id}.{exp}"
     sig = hmac.new(
         settings.session_secret.encode("utf-8"),
-        user_id.encode("utf-8"),
+        payload.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
-    return f"{user_id}.{sig}"
+    return f"{payload}.{sig}"
 
 
 def _verify_session_token(token: str) -> str | None:
-    if not token or "." not in token:
+    if not token or token.count(".") < 2:
         return None
-    user_id, supplied_sig = token.rsplit(".", 1)
-    if not user_id or not supplied_sig:
+    parts = token.rsplit(".", 2)
+    if len(parts) != 3:
         return None
+    user_id, exp_str, supplied_sig = parts
+    if not user_id or not exp_str.isdigit() or not supplied_sig:
+        return None
+    if int(exp_str) < int(time.time()):
+        return None
+    payload = f"{user_id}.{exp_str}"
     expected_sig = hmac.new(
         settings.session_secret.encode("utf-8"),
-        user_id.encode("utf-8"),
+        payload.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
     if hmac.compare_digest(supplied_sig, expected_sig):
@@ -426,6 +485,8 @@ def health() -> dict[str, str]:
 
 @router.post("/session/demo")
 def start_demo_session(response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    if not settings.enable_demo:
+        raise HTTPException(status_code=403, detail="Demo session is disabled in this environment.")
     user = db.get(User, DEMO_USER_ID)
     profile = db.get(Profile, DEMO_USER_ID)
     if user is None or profile is None:
@@ -438,14 +499,27 @@ def start_demo_session(response: Response, db: Session = Depends(get_db)) -> dic
     return _build_session_payload(db, user, profile, response)
 
 
+@router.get("/session/me")
+def get_current_session(
+    response: Response,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    return _build_session_payload(db, user, profile, response)
+
+
 @router.get("/languages")
 def list_languages() -> dict[str, Any]:
     return {"items": SUPPORTED_LANGUAGES}
 
 
 @router.post("/onboarding/parse")
-async def parse_onboarding(body: OnboardingParseRequest) -> dict[str, Any]:
+async def parse_onboarding(body: OnboardingParseRequest, request: Request) -> dict[str, Any]:
     """Extract structured first-time onboarding details using Sarvam 105B (never mutates DB)."""
+    _check_rate_limit("onboarding_parse", _client_ip(request), max_requests=10, window_seconds=60.0)
     if settings.sarvam_mode() != "live":
         return {
             "ok": False,
@@ -458,11 +532,11 @@ async def parse_onboarding(body: OnboardingParseRequest) -> dict[str, Any]:
             body.text,
             preferred_language=body.preferred_language,
         )
-    except (SarvamQuotaError, SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError, RuntimeError) as exc:
+    except (SarvamQuotaError, SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError, RuntimeError):
         return {
             "ok": False,
             "fallback": "manual",
-            "error": str(exc),
+            "error": "Could not parse automatically right now. Please fill in the quick form below.",
             "proposal": None,
         }
 
@@ -546,12 +620,17 @@ def register_user(
 @router.post("/auth/login")
 def login_user(
     body: AuthLoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    _check_rate_limit("auth_login", _client_ip(request), max_requests=15, window_seconds=60.0)
     uname = body.username.strip().lower()
     user = db.scalar(select(User).where(User.username == uname))
-    if user is None or not _verify_password(body.password, user.password_hash):
+    if user is None:
+        _verify_password(body.password, _DUMMY_SCRYPT_HASH)
+        raise HTTPException(status_code=401, detail="Invalid username or passcode.")
+    if not _verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid username or passcode.")
     profile = db.get(Profile, user.id)
     if profile is None:
@@ -649,6 +728,8 @@ def delete_me(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    if user.id == DEMO_USER_ID and settings.is_production:
+        raise HTTPException(status_code=403, detail="The shared demo account cannot be deleted in production.")
     db.delete(user)
     db.commit()
     return {"deleted": True, "user_id": user.id}
@@ -839,6 +920,8 @@ def confirm_interpretation(
                         resolved_entry["food_name"] = None
                         resolved_entry["status"] = "unresolved"
                         resolved_entry["confidence"] = 0.0
+            else:
+                meal_payload_items = [m.model_dump() for m in p.meal_items]
         else:
             meal_payload_items = [m.model_dump() for m in p.meal_items]
         ev = append_event(
@@ -1034,16 +1117,16 @@ def mark_day_complete(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
-    _validate_iso_date(body.date)
-    ds = db.get(DayStatus, (user.id, body.date))
+    norm_date = _validate_iso_date(body.date)
+    ds = db.get(DayStatus, (user.id, norm_date))
     if ds is None:
-        ds = DayStatus(user_id=user.id, date=body.date, is_complete=body.is_complete, marked_by="user")
+        ds = DayStatus(user_id=user.id, date=norm_date, is_complete=body.is_complete, marked_by="user")
         db.add(ds)
     else:
         ds.is_complete = body.is_complete
         ds.marked_by = "user"
     db.commit()
-    return {"date": body.date, "is_complete": body.is_complete}
+    return {"date": norm_date, "is_complete": body.is_complete}
 
 
 @router.get("/nutrition/day")
@@ -1090,12 +1173,13 @@ def report_readiness(
         provenance="user_stated",
     )
     for pain_item in body.pain:
-        if pain_item.get("region"):
+        raw_region = pain_item.get("region")
+        if isinstance(raw_region, str) and raw_region.strip():
             append_event(
                 db,
                 user_id=user.id,
                 event_type="safety_flag_raised",
-                payload={"region": pain_item["region"]},
+                payload={"region": raw_region.strip()[:40]},
                 provenance="user_stated",
             )
     db.flush()
@@ -1393,9 +1477,12 @@ async def text_to_speech(
     text_to_speak = body.text
     was_translated = False
     if body.translate and lang != "en-IN":
-        text_to_speak, was_translated = await translate_text(
-            body.text, source_language_code="en-IN", target_language_code=lang
-        )
+        try:
+            text_to_speak, was_translated = await translate_text(
+                body.text, source_language_code="en-IN", target_language_code=lang
+            )
+        except SarvamError:
+            text_to_speak, was_translated = body.text, False
     try:
         res = await synthesize_speech_cached(
             db,
@@ -1410,20 +1497,22 @@ async def text_to_speech(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SarvamQuotaError as exc:
-        raise HTTPException(status_code=402, detail=str(exc)) from exc
+        raise HTTPException(status_code=402, detail="Voice synthesis quota exhausted.") from exc
     except SarvamRequestError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail="Invalid voice synthesis request.") from exc
     except (SarvamRateLimitError, SarvamUnavailableError, RuntimeError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail="Voice synthesis is temporarily unavailable.") from exc
 
 
 # --- Extended Sarvam Suite: Dictate, Document AI, Prism, Token Factory ---
 
 class PrismTriageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=1500)
 
 
 class ProgressRecapRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     language_code: str | None = Field(default=None, max_length=16)
 
 
@@ -1530,7 +1619,18 @@ async def parse_document(
         raise HTTPException(status_code=503, detail={"message": str(exc), "fallback": "manual"}) from exc
 
     extracted_text = doc_res["text"][:2000]
-    ext = await extract_proposal(extracted_text)
+    try:
+        ext = await extract_proposal(extracted_text)
+    except SarvamQuotaError as exc:
+        raise HTTPException(
+            status_code=402,
+            detail={"message": "Sarvam quota exhausted during meal extraction.", "fallback": "manual"},
+        ) from exc
+    except (SarvamError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Could not extract meal items right now.", "fallback": "manual"},
+        ) from exc
     if not ext["ok"] or ext["proposal"] is None:
         return {
             "status": "parsed_only",
@@ -1545,9 +1645,8 @@ async def parse_document(
         id=f"int_{uuid.uuid4().hex[:16]}",
         user_id=user.id,
         raw_text=extracted_text,
-        model="sarvam-doc-ai+105b",
         proposal_json=json.dumps(proposal.model_dump(), ensure_ascii=False),
-        resolved_json=json.dumps(resolved, ensure_ascii=False),
+        resolved_json=json.dumps({"meal_items": resolved}, ensure_ascii=False),
         status="pending",
         latency_ms=ext["latency_ms"],
         created_at=utc_now_iso(),
@@ -1613,13 +1712,24 @@ async def progress_weekly_recap(
             "latency_ms": 0.0,
             "stats": stats,
         }
-    res = await generate_weekly_recap(stats)
+    try:
+        res = await generate_weekly_recap(stats)
+    except (SarvamError, RuntimeError):
+        res = {
+            "recap": deterministic_weekly_recap(stats),
+            "model": "deterministic",
+            "source": "deterministic_fallback",
+            "latency_ms": 0.0,
+        }
     recap_text = res["recap"]
     was_translated = False
     if lang != "en-IN":
-        recap_text, was_translated = await translate_text(
-            recap_text, source_language_code="en-IN", target_language_code=lang
-        )
+        try:
+            recap_text, was_translated = await translate_text(
+                recap_text, source_language_code="en-IN", target_language_code=lang
+            )
+        except (SarvamError, RuntimeError):
+            was_translated = False
     res["recap"] = recap_text
     res["language_code"] = lang
     res["translated"] = was_translated

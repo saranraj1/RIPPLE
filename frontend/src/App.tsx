@@ -37,9 +37,11 @@ import {
   confirmInterpretation,
   deleteAllData,
   fetchConstraintPromotions,
+  fetchCurrentSession,
   fetchHealth,
   fetchLanguages,
   fetchPlanToday,
+  getSavedSessionToken,
   interpretText,
   logoutAccount,
   replanToday,
@@ -156,10 +158,14 @@ export default function App() {
     setErrorMsg(null);
     setSessionState("loading");
     try {
+      const hasSavedToken = Boolean(getSavedSessionToken());
+      const restorePromise = hasSavedToken
+        ? fetchCurrentSession().catch(() => startDemoSession())
+        : fetchCurrentSession().catch(() => startDemoSession());
       const [h, langsRes, s] = await Promise.all([
         fetchHealth(),
         fetchLanguages().catch(() => ({ items: [] as LanguageOption[] })),
-        startDemoSession(),
+        restorePromise,
       ]);
       if (langsRes.items.length > 0) {
         languagesRef.current = langsRes.items;
@@ -175,7 +181,7 @@ export default function App() {
 
   const refreshSessionMetadata = useCallback(async () => {
     try {
-      const s = await startDemoSession();
+      const s = await fetchCurrentSession();
       setSnapshotHash(s.snapshot_hash);
       setEvents(s.events);
     } catch {
@@ -371,7 +377,10 @@ export default function App() {
       }
       const audio = new Audio(`data:audio/${res.codec};base64,${res.audio_base64}`);
       audioRef.current = audio;
-      audio.onended = () => setTtsLabel(res.cached ? "Listen · தமிழ் (cached)" : "Listen · தமிழ்");
+      const activeLangNative =
+        languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
+      const idleLabel = `Listen · ${activeLangNative}`;
+      audio.onended = () => setTtsLabel(res.cached ? `${idleLabel} (cached)` : idleLabel);
       setTtsLabel(res.cached ? "Playing (cached)…" : "Playing…");
       await audio.play();
       if (reqId !== ttsReqIdRef.current) return;
@@ -380,7 +389,9 @@ export default function App() {
       );
     } catch (e) {
       if (reqId !== ttsReqIdRef.current) return;
-      setTtsLabel("Listen · தமிழ்");
+      const activeLangNative =
+        languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
+      setTtsLabel(`Listen · ${activeLangNative}`);
       setErrorMsg(e instanceof Error ? e.message : "TTS playback unavailable — text explanation remains visible.");
     } finally {
       if (reqId === ttsReqIdRef.current) {
@@ -423,7 +434,9 @@ export default function App() {
       audioRef.current = null;
     }
     setTtsBusy(false);
-    setTtsLabel("Listen · தமிழ்");
+    const activeLangNative =
+      languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
+    setTtsLabel(`Listen · ${activeLangNative}`);
     try {
       await deleteAllData();
       setEvents([]);
@@ -618,10 +631,6 @@ export default function App() {
               <>
                 {/* Hero Heading */}
                 <div>
-                  <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
-                    <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
-                    Daily Adaptive Plan
-                  </p>
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">

@@ -57,8 +57,8 @@ export const ConfirmCard: React.FC<Props> = ({
         setFormError(`Meal item #${i + 1} name cannot be empty.`);
         return;
       }
-      if (m.qty !== null && (!Number.isFinite(m.qty) || m.qty < 0 || m.qty > 50)) {
-        setFormError(`Quantity for "${m.name_as_said}" must be between 0 and 50.`);
+      if (m.qty !== null && (!Number.isFinite(m.qty) || m.qty <= 0 || m.qty > 50)) {
+        setFormError(`Quantity for "${m.name_as_said}" must be greater than 0 and at most 50.`);
         return;
       }
     }
@@ -185,18 +185,23 @@ export const ConfirmCard: React.FC<Props> = ({
                   const next = [...edited.meal_items];
                   next[idx] = { ...item, name_as_said: newName };
                   setEdited({ ...edited, meal_items: next });
-                  // Clear stale resolved food_id if the user rewrites the food name
-                  if (resolvedState[idx] && newName.trim() !== (resolvedMeals?.[idx]?.name_as_said ?? "").trim()) {
+                  // Clear stale resolved food_id if the user rewrites the food name; restore if reverted
+                  if (resolvedState[idx]) {
+                    const orig = resolvedMeals?.[idx];
                     const nextRes = [...resolvedState];
-                    nextRes[idx] = {
-                      ...resolvedState[idx],
-                      name_as_said: newName,
-                      status: "unresolved",
-                      food_id: null,
-                      food_name: null,
-                      confidence: 0,
-                      candidates: [],
-                    };
+                    if (orig && newName.trim() === orig.name_as_said.trim()) {
+                      nextRes[idx] = { ...orig };
+                    } else {
+                      nextRes[idx] = {
+                        ...resolvedState[idx],
+                        name_as_said: newName,
+                        status: "unresolved",
+                        food_id: null,
+                        food_name: null,
+                        confidence: 0,
+                        candidates: [],
+                      };
+                    }
                     setResolvedState(nextRes);
                   }
                 }}

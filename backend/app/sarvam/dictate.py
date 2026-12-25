@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import re
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -47,9 +49,11 @@ async def dictate_audio(
     if not audio_bytes:
         raise ValueError("Audio clip is empty.")
     if len(audio_bytes) > settings.max_audio_bytes:
-        raise ValueError("Audio clip exceeds maximum allowed size (10 MB).")
+        limit_mb = round(settings.max_audio_bytes / (1024 * 1024), 1)
+        raise ValueError(f"Audio clip exceeds maximum allowed size ({limit_mb} MB).")
 
-    mime = (content_type or "audio/webm").split(";", 1)[0].strip().lower()
+    mime = (content_type or "audio/webm").split(";", 1)[0].strip().lower() or "audio/webm"
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(filename or "dictate.webm").name)[:80] or "dictate.webm"
     lang = normalize_language_code(language_code)
     context_payload = {
         "text": (context_text or "Indian fitness, hostel meals, workout sets, and daily soreness check-in.")[:1500]
@@ -57,7 +61,7 @@ async def dictate_audio(
     style_payload = {"preset": "clean"}
 
     files: list[tuple[str, Any]] = [
-        ("file", (filename, audio_bytes, mime)),
+        ("file", (safe_name, audio_bytes, mime)),
         ("language_code", (None, lang)),
         ("mode", (None, mode)),
         ("vocabulary", (None, json.dumps(RIPPLE_VOCABULARY, ensure_ascii=False))),

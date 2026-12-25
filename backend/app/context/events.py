@@ -33,13 +33,23 @@ def append_event(
     if event_type not in VALID_EVENT_TYPES:
         raise ValueError(f"Unsupported event_type: {event_type}")
     now_iso = datetime.now(timezone.utc).isoformat()
+    if occurred_at is not None:
+        try:
+            dt = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            normalized_occurred_at = dt.astimezone(timezone.utc).isoformat()
+        except ValueError as exc:
+            raise ValueError(f"Invalid occurred_at ISO-8601 timestamp: {occurred_at}") from exc
+    else:
+        normalized_occurred_at = now_iso
     ev = Event(
         id=f"ev_{uuid.uuid4().hex[:16]}",
         user_id=user_id,
         event_type=event_type,
         payload_json=json.dumps(payload, ensure_ascii=False),
         provenance=provenance,
-        occurred_at=occurred_at or now_iso,
+        occurred_at=normalized_occurred_at,
         created_at=now_iso,
     )
     db.add(ev)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -105,15 +106,21 @@ async def triage_input_with_prism(
     # - score:  {"type": "score",  "score": float, "legend": {"0": "...", ...}}
     pain_entry = answers.get("pain_risk")
     if isinstance(pain_entry, dict) and "noul" in pain_entry:
-        pain_prob = float(pain_entry["noul"])
-        pain_bool = pain_prob >= 0.5
+        try:
+            parsed_prob = float(pain_entry["noul"])
+            if not math.isfinite(parsed_prob):
+                raise ValueError("non-finite noul")
+            pain_prob = max(0.0, min(1.0, parsed_prob))
+            pain_bool = pain_prob >= 0.5
+        except (TypeError, ValueError):
+            return deterministic_triage_fallback(cleaned)
     elif isinstance(pain_entry, dict):
         raw_p = pain_entry.get("value", pain_entry.get("answer", False))
-        pain_prob = 1.0 if raw_p is True else 0.0
         pain_bool = bool(raw_p) if isinstance(raw_p, bool) else str(raw_p).lower() in {"yes", "true", "1"}
+        pain_prob = 1.0 if pain_bool else 0.0
     else:
-        pain_prob = 1.0 if pain_entry else 0.0
         pain_bool = bool(pain_entry)
+        pain_prob = 1.0 if pain_bool else 0.0
 
     domain_entry = answers.get("intent_domain")
     if isinstance(domain_entry, dict):
@@ -129,7 +136,13 @@ async def triage_input_with_prism(
     urgency_entry = answers.get("urgency")
     urgency_score: float | None = None
     if isinstance(urgency_entry, dict) and "score" in urgency_entry:
-        urgency_score = round(float(urgency_entry["score"]), 2)
+        try:
+            parsed_score = float(urgency_entry["score"])
+            if not math.isfinite(parsed_score):
+                raise ValueError("non-finite score")
+            urgency_score = round(parsed_score, 2)
+        except (TypeError, ValueError):
+            return deterministic_triage_fallback(cleaned)
         legend = urgency_entry.get("legend") if isinstance(urgency_entry.get("legend"), dict) else {}
         bucket = str(max(0, min(4, int(round(urgency_score)))))
         urgency_val = str(legend.get(bucket, bucket)).lower()

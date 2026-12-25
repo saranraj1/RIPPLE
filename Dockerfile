@@ -15,7 +15,14 @@ RUN groupadd --system ripple && useradd --system --gid ripple --home-dir /app ri
 
 COPY backend/pyproject.toml /app/backend/
 RUN pip install --no-cache-dir \
-    fastapi "uvicorn[standard]" pydantic httpx sqlalchemy python-multipart python-dotenv rapidfuzz
+    "fastapi>=0.115.0,<1.0.0" \
+    "uvicorn[standard]>=0.30.0,<1.0.0" \
+    "pydantic>=2.10.0,<3.0.0" \
+    "httpx>=0.28.0,<1.0.0" \
+    "sqlalchemy>=2.0.35,<3.0.0" \
+    "python-multipart>=0.0.12,<1.0.0" \
+    "python-dotenv>=1.0.1,<2.0.0" \
+    "rapidfuzz>=3.9.0,<4.0.0"
 
 COPY backend/app /app/backend/app
 COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist

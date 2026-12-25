@@ -104,7 +104,9 @@ def _match_single(
 
     # Use stricter token-aware scoring for short queries to avoid substring false positives
     scorer = fuzz.ratio if len(norm) <= SHORT_QUERY_MAX_LEN else fuzz.WRatio
-    raw_matches = process.extract(norm, keys, scorer=scorer, limit=10)
+    raw_matches = process.extract(
+        norm, keys, scorer=scorer, limit=max(50, len(keys)), score_cutoff=AMBIGUOUS_FLOOR
+    )
     # Deduplicate by food_id keeping best score
     by_food: dict[str, tuple[Food, float]] = {}
     for alias_key, score, _ in raw_matches:

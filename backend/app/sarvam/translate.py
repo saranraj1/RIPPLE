@@ -26,7 +26,7 @@ async def translate_text(
     """
     src = normalize_language_code(source_language_code)
     tgt = normalize_language_code(target_language_code)
-    cleaned = (text or "").strip()
+    cleaned = (text or "").strip()[:1000]
     if not cleaned or src == tgt:
         return cleaned, False
 
@@ -37,7 +37,7 @@ async def translate_text(
         return cached, True
 
     payload = {
-        "input": cleaned[:1000],
+        "input": cleaned,
         "source_language_code": src,
         "target_language_code": tgt,
         "speaker_gender": "Male",

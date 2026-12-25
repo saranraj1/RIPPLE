@@ -54,8 +54,10 @@ async def chat_json(
         raise SarvamUnavailableError("Sarvam LLM response was truncated (max_tokens reached).")
 
     content = message.get("content")
+    if not isinstance(content, str):
+        raise SarvamUnavailableError("Sarvam LLM returned non-string content.")
     return {
-        "content": content if isinstance(content, str) else "",
+        "content": content,
         "latency_ms": latency_ms,
         "model": model,
     }

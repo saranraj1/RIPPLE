@@ -24,12 +24,20 @@ export const ProgressView: React.FC<Props> = ({
   const [recapBusy, setRecapBusy] = useState(false);
   const [ttsBusy, setTtsBusy] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsReqIdRef = useRef(0);
 
   useEffect(() => {
+    let cancelled = false;
     fetchProgressWeek()
-      .then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load progress."));
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load progress.");
+      });
     return () => {
+      cancelled = true;
+      ttsReqIdRef.current += 1;
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -56,20 +64,27 @@ export const ProgressView: React.FC<Props> = ({
       onRequireConsent?.();
       return;
     }
+    const reqId = ++ttsReqIdRef.current;
+    setError(null);
     setTtsBusy(true);
     try {
       const res = await synthesizeTts(recap.text, {
         languageCode: preferredLanguage,
         translate: false,
       });
+      if (reqId !== ttsReqIdRef.current) return;
       if (audioRef.current) audioRef.current.pause();
       const audio = new Audio(`data:audio/${res.codec || "wav"};base64,${res.audio_base64}`);
       audioRef.current = audio;
       await audio.play();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not play recap audio.");
+      if (reqId === ttsReqIdRef.current) {
+        setError(e instanceof Error ? e.message : "Could not play recap audio.");
+      }
     } finally {
-      setTtsBusy(false);
+      if (reqId === ttsReqIdRef.current) {
+        setTtsBusy(false);
+      }
     }
   };
 

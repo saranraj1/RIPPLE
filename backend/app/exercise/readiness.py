@@ -30,7 +30,10 @@ def assess_readiness(snapshot: ContextSnapshot) -> dict[str, Any]:
     reasons: list[str] = []
 
     if r.pain:
-        regions = ", ".join(str(p.get("region", "joint")) for p in r.pain)
+        regions = ", ".join(
+            (str(p.get("region")).strip() if p.get("region") is not None and str(p.get("region")).strip() else "joint")
+            for p in r.pain
+        )
         reasons.append(f"pain flag ({regions})")
         return {"level": "red", "reasons": reasons, "note": "Heuristic planning signal, not a medical assessment."}
 
@@ -55,7 +58,24 @@ def assess_readiness(snapshot: ContextSnapshot) -> dict[str, Any]:
         reasons.append(f"{r.sleep_hours:g}h sleep (< {AMBER_SLEEP_THRESHOLD_H}h)")
     if fatigue_valid and float(r.fatigue) >= AMBER_FATIGUE_THRESHOLD:
         reasons.append(f"fatigue {r.fatigue}/10")
-    sore_high = [s for s in r.soreness if _safe_int_level(s.get("level", 0)) >= AMBER_SORENESS_LEVEL]
+    invalid_sore = False
+    sore_high = []
+    for s in r.soreness:
+        raw_lvl = s.get("level")
+        if raw_lvl is None:
+            continue
+        try:
+            f_lvl = float(raw_lvl)
+            if not math.isfinite(f_lvl):
+                invalid_sore = True
+                continue
+        except (TypeError, ValueError):
+            invalid_sore = True
+            continue
+        if int(f_lvl) >= AMBER_SORENESS_LEVEL:
+            sore_high.append(s)
+    if invalid_sore:
+        reasons.append("invalid soreness value (conservative amber)")
     if sore_high:
         regs = ", ".join(str(s.get("region", "muscle")) for s in sore_high)
         reasons.append(f"{regs} sore")

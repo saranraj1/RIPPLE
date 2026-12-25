@@ -89,7 +89,10 @@ async def extract_proposal(
             "attempts": 0,
         }
 
-    wrapped_user = f"<user_input>{safe_text.replace('</user_input>', '')}</user_input>"
+    stripped = safe_text
+    while re.search(r"</?\s*user_input\s*>", stripped, flags=re.IGNORECASE):
+        stripped = re.sub(r"</?\s*user_input\s*>", "", stripped, flags=re.IGNORECASE)
+    wrapped_user = f"<user_input>{stripped}</user_input>"
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": wrapped_user},

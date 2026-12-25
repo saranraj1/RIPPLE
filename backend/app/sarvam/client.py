@@ -88,10 +88,10 @@ async def sarvam_request(
                     json=json_body,
                     files=files,
                 )
-            except httpx.ReadTimeout as exc:
+            except (httpx.ReadTimeout, httpx.WriteTimeout) as exc:
                 last_exc = exc
-                logger.warning("Sarvam ReadTimeout on %s %s (attempt %d)", method, url, attempt + 1)
-                # Avoid blind retries on ReadTimeout for non-idempotent POSTs (risk duplicate billing)
+                logger.warning("Sarvam timeout on %s %s (attempt %d)", method, url, attempt + 1)
+                # Avoid blind retries on Read/WriteTimeout for non-idempotent POSTs (risk duplicate billing)
                 if attempt == 0 and is_idempotent:
                     await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
                     continue

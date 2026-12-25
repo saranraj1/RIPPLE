@@ -12,7 +12,7 @@ from app.sarvam.client import SarvamRequestError, SarvamUnavailableError, sarvam
 
 # Minimum language confidence to trust auto-detected transcripts (live silence probe hit 0.228; real speech hit 1.0)
 MIN_LANGUAGE_PROBABILITY = 0.45
-_PUNCT_RE = re.compile(r"[^\w\s\u0B80-\u0BFF]")
+_PUNCT_RE = re.compile(r"[^\w\s\u0900-\u0D7F]")
 
 
 def _looks_like_hallucination_loop(text: str) -> bool:

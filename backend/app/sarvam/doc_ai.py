@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import re
+import time
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -19,6 +22,8 @@ ALLOWED_DOC_MIME_TYPES = {
 
 MAX_DOC_POLL_ATTEMPTS = 12
 DOC_POLL_INTERVAL_S = 1.5
+DOC_POLL_DEADLINE_S = 45.0
+_JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
 def _extract_markdown_text(payload: Any) -> str:
@@ -62,7 +67,8 @@ async def parse_document_with_sarvam(
     if not file_bytes:
         raise ValueError("Uploaded document is empty.")
     if len(file_bytes) > settings.max_audio_bytes:
-        raise ValueError("Document exceeds maximum allowed size (10 MB).")
+        limit_mb = round(settings.max_audio_bytes / (1024 * 1024), 1)
+        raise ValueError(f"Document exceeds maximum allowed size ({limit_mb} MB).")
 
     mime = (content_type or "application/octet-stream").split(";", 1)[0].strip().lower()
     if mime not in ALLOWED_DOC_MIME_TYPES:
@@ -90,20 +96,30 @@ async def parse_document_with_sarvam(
     if not isinstance(submit_json, dict):
         raise SarvamUnavailableError("Document AI returned unexpected submit payload.")
 
-    # Handle immediate inline result if returned synchronously
-    inline_text = _extract_markdown_text(submit_json)
+    # Handle immediate inline result only when explicitly completed or containing markdown/pages
+    submit_status = str(submit_json.get("status") or submit_json.get("job_state") or "").lower()
+    has_structured_inline = any(
+        k in submit_json for k in ("markdown", "md", "pages", "results")
+    )
+    inline_text = _extract_markdown_text(submit_json) if (has_structured_inline or submit_status in {"completed", "succeeded", "success", "done"}) else ""
     job_id = str(submit_json.get("job_id") or submit_json.get("id") or "").strip()
     if inline_text and not job_id:
         return {"job_id": None, "status": "completed", "text": inline_text[:6000]}
     if not job_id:
         raise SarvamUnavailableError("Document AI did not return a job_id.")
+    if not _JOB_ID_RE.match(job_id):
+        raise SarvamUnavailableError("Document AI returned an invalid job_id.")
+    safe_job_id = quote(job_id, safe="")
 
-    # Poll job status
+    # Poll job status with a bounded wall-clock deadline
     last_status = "pending"
+    deadline = time.monotonic() + DOC_POLL_DEADLINE_S
     for _ in range(MAX_DOC_POLL_ATTEMPTS):
+        if time.monotonic() >= deadline:
+            raise SarvamUnavailableError("Document AI job timed out. Please paste the text manually.")
         status_resp = await sarvam_request(
             "GET",
-            f"{settings.sarvam_base_url}/doc-ai/v1/job/{job_id}/status",
+            f"{settings.sarvam_base_url}/doc-ai/v1/job/{safe_job_id}/status",
             timeout_s=10.0,
             transport=transport,
         )
@@ -122,7 +138,7 @@ async def parse_document_with_sarvam(
 
     res_resp = await sarvam_request(
         "GET",
-        f"{settings.sarvam_base_url}/doc-ai/v1/job/{job_id}/results",
+        f"{settings.sarvam_base_url}/doc-ai/v1/job/{safe_job_id}/results",
         timeout_s=15.0,
         transport=transport,
     )

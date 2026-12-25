@@ -12,12 +12,21 @@ from app.sarvam.client import SarvamError, SarvamUnavailableError, sarvam_reques
 DEFAULT_TOKEN_FACTORY_MODEL = os.getenv("RIPPLE_TOKEN_FACTORY_MODEL", "glm5.3-flash")
 
 
+def _safe_int(value: Any, default: int = 0) -> int:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def deterministic_weekly_recap(stats: dict[str, Any]) -> str:
     """Honest deterministic recap built strictly from real SQLite progress counts."""
-    food_days = int(stats.get("complete_food_days", 0))
-    window = int(stats.get("window_days", 7))
-    sets = int(stats.get("sets_logged", 0))
-    plans = int(stats.get("plans_generated", 0))
+    food_days = _safe_int(stats.get("complete_food_days"), 0)
+    window = _safe_int(stats.get("window_days"), 7)
+    sets = _safe_int(stats.get("sets_logged"), 0)
+    plans = _safe_int(stats.get("plans_generated"), 0)
     return (
         f"This week you completed {food_days}/{window} full food logs, "
         f"logged {sets} workout sets, and generated {plans} adaptive plan(s). "
@@ -68,6 +77,13 @@ async def generate_weekly_recap(
         data = resp.json()
         choices = data.get("choices") if isinstance(data, dict) else None
         choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
+        if choice.get("finish_reason") == "length":
+            return {
+                "recap": baseline,
+                "model": chosen_model,
+                "source": "deterministic_fallback",
+                "latency_ms": latency_ms,
+            }
         content = (choice.get("message") or {}).get("content") if isinstance(choice.get("message"), dict) else ""
         recap = str(content or "").strip()
         if not recap:

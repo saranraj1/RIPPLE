@@ -116,6 +116,7 @@ def assess_nutrition_window(
             "status": status,
             "avg_lower_bound": round(avg_val, 1) if avg_val is not None else None,
             "avg_coverage_pct": round(avg_cov, 1),
+            "days_with_data": len(vals),
             "reference": ref,
             "note": note,
         }

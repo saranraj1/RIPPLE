@@ -79,7 +79,7 @@ def build_workout_session(
     preferred_exercises: set[str] | None = None,
 ) -> dict[str, Any]:
     """Deterministic compound-first workout builder with safety exclusion, R2/R3 adaptation, and R1 compression."""
-    all_ex = list(db.scalars(select(Exercise)).all())
+    all_ex = list(db.scalars(select(Exercise).order_by(Exercise.id.asc())).all())
     excluded_tags, pain_regions = active_risk_exclusions(pain_items)
     unmapped_regions = unmapped_pain_regions(pain_items)
     user_eq = {e.lower() for e in equipment}
@@ -90,48 +90,56 @@ def build_workout_session(
     safe_pool = [ex for ex in all_ex if is_exercise_safe(ex, excluded_tags)]
     excluded_by_pain = [ex.name for ex in all_ex if not is_exercise_safe(ex, excluded_tags)]
 
-    # Light recovery session on RED readiness
+    # Light recovery session on RED readiness (NEVER fall through to compound workout)
     if readiness_level == "red":
         mob = next((e for e in safe_pool if e.id == "mobility_flow"), None)
+        pref_active_red = len({p for p in (preferred_exercises or set()) if p}) > 0
+        removed_red = [e.name for e in all_ex if e.is_compound][:2]
         if mob is not None:
-            est = min(float(available_time_min), 15.0)
-            return {
-                "focus": "Active Recovery (Conservative)",
-                "items": [
-                    {
-                        "id": mob.id,
-                        "name": mob.name,
-                        "movement_pattern": mob.movement_pattern,
-                        "equipment": json.loads(mob.equipment_json),
-                        "primary_muscles": json.loads(mob.primary_muscles_json),
-                        "secondary_muscles": json.loads(mob.secondary_muscles_json),
-                        "sets": 2,
-                        "reps": "5 min easy",
-                        "rir": "N/A",
-                        "is_compound": False,
-                        "est_min": est,
-                        "cues": mob.cues,
-                        "direct_sets": 0.5,
-                    }
-                ],
-                "estimated_min": round(est, 1),
-                "superset_applied": False,
-                "volume_accounting": {"core": 0.5},
-                "excluded_by_pain": excluded_by_pain,
-                "pain_regions": pain_regions,
-                "unmapped_pain_regions": unmapped_regions,
-                "time_overrun": est > available_time_min,
-                "removed_for_recovery": [e.name for e in all_ex if e.is_compound][:2],
-                "preferred_active": len({p for p in (preferred_exercises or set()) if p}) > 0,
-                "override_items": [],
-                "heuristic_note": "S(e) is an experimental engineering heuristic, not validated physiology.",
-            }
+            est = max(5.0, min(float(max(available_time_min, 0)), 15.0)) if available_time_min > 0 else 15.0
+            items_red = [
+                {
+                    "id": mob.id,
+                    "name": mob.name,
+                    "movement_pattern": mob.movement_pattern,
+                    "equipment": json.loads(mob.equipment_json),
+                    "primary_muscles": json.loads(mob.primary_muscles_json),
+                    "secondary_muscles": json.loads(mob.secondary_muscles_json),
+                    "sets": 2,
+                    "reps": "5 min easy",
+                    "rir": "N/A",
+                    "is_compound": False,
+                    "est_min": est,
+                    "cues": mob.cues,
+                    "direct_sets": 0.5,
+                }
+            ]
+            vol_red: dict[str, float] = {"core": 0.5}
+        else:
+            est = 0.0
+            items_red = []
+            vol_red = {}
+        return {
+            "focus": "Rest / Active Recovery (Conservative)",
+            "items": items_red,
+            "estimated_min": round(est, 1),
+            "superset_applied": False,
+            "volume_accounting": vol_red,
+            "excluded_by_pain": excluded_by_pain,
+            "pain_regions": pain_regions,
+            "unmapped_pain_regions": unmapped_regions,
+            "time_overrun": est > available_time_min,
+            "removed_for_recovery": removed_red,
+            "preferred_active": pref_active_red,
+            "override_items": [],
+            "heuristic_note": "S(e) is an experimental engineering heuristic, not validated physiology.",
+        }
 
     eligible = [ex for ex in safe_pool if ex.movement_pattern != "recovery" and _equipment_ok(ex, gym_ok, user_eq)]
 
     # Avoid heavy lower-body compound on sore legs under AMBER readiness
     removed_for_recovery: list[str] = []
-    if readiness_level == "amber" and ("legs" in sore_regions or "quads" in sore_regions):
+    if readiness_level == "amber" and (sore_regions & {"legs", "quads", "hamstrings", "glutes", "calves"}):
         heavy_lower = [ex for ex in eligible if ex.id in {"bb_squat", "bb_rdl", "leg_press"}]
         for ex in heavy_lower:
             removed_for_recovery.append(ex.name)
@@ -170,6 +178,10 @@ def build_workout_session(
                 if any(not is_exercise_safe(ex, excluded_tags) for ex in pref_in_pat):
                     override_reason = (
                         "Your preferred exercise in this pattern was excluded by your pain flag (R8)."
+                    )
+                elif any(ex.name in removed_for_recovery for ex in pref_in_pat):
+                    override_reason = (
+                        "Your preferred exercise in this pattern was removed for AMBER lower-body recovery (R2)."
                     )
                 elif pref_in_pat:
                     override_reason = (
@@ -218,6 +230,7 @@ def build_workout_session(
         acc_trim = next((i for i in reversed(selected) if not i["is_compound"] and i["sets"] > 2), None)
         if acc_trim:
             acc_trim["sets"] -= 1
+            acc_trim["direct_sets"] = float(acc_trim["sets"])
             acc_trim["est_min"] = round(estimate_exercise_minutes(acc_trim["_ex"], acc_trim["sets"]), 1)
             acc_trim["rest_min"] = round(_estimate_rest_minutes(acc_trim["_ex"], acc_trim["sets"]), 2)
             continue
@@ -230,6 +243,7 @@ def build_workout_session(
         comp_trim = next((i for i in reversed(selected) if i["sets"] > 2), None)
         if comp_trim:
             comp_trim["sets"] -= 1
+            comp_trim["direct_sets"] = float(comp_trim["sets"])
             comp_trim["est_min"] = round(estimate_exercise_minutes(comp_trim["_ex"], comp_trim["sets"]), 1)
             comp_trim["rest_min"] = round(_estimate_rest_minutes(comp_trim["_ex"], comp_trim["sets"]), 2)
             continue

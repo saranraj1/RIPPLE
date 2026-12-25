@@ -10,7 +10,11 @@ services:
       - key: SARVAM_API_KEY
         sync: false
       - key: RIPPLE_ENV
-        value: demo
+        value: production
+      # Note: Render free tier has no persistent disk; SQLite resets on deploy/restart.
+      # Enable explicit demo session button without disabling auth/X-User-Id protection.
+      - key: RIPPLE_ENABLE_DEMO
+        value: "true"
       - key: RIPPLE_SESSION_SECRET
         generateValue: true
       - key: RIPPLE_MAX_AUDIO_BYTES

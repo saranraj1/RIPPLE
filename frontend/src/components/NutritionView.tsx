@@ -78,6 +78,7 @@ export const NutritionView: React.FC<Props> = ({
   onMealLogged,
 }) => {
   const docInputRef = useRef<HTMLInputElement | null>(null);
+  const loadIdRef = useRef(0);
   const [docBusy, setDocBusy] = useState(false);
   const [docNote, setDocNote] = useState<string | null>(null);
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
@@ -94,13 +95,17 @@ export const NutritionView: React.FC<Props> = ({
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
+    const loadId = ++loadIdRef.current;
     try {
       setError(null);
       const [d, a] = await Promise.all([fetchNutritionDay(), fetchNutritionAssessment(7)]);
+      if (loadId !== loadIdRef.current) return;
       setDay(d);
       setAssess(a);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load nutrition data.");
+      if (loadId === loadIdRef.current) {
+        setError(e instanceof Error ? e.message : "Failed to load nutrition data.");
+      }
     }
   };
 
@@ -408,6 +413,10 @@ export const NutritionView: React.FC<Props> = ({
                 if (!file) return;
                 if (!hasConsent) {
                   onRequireConsent?.();
+                  return;
+                }
+                if (file.size > 10 * 1024 * 1024) {
+                  setDocNote("File exceeds 10 MB limit. Upload a smaller PDF or image.");
                   return;
                 }
                 setDocBusy(true);

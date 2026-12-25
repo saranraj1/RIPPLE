@@ -47,11 +47,16 @@ def build_tamil_summary(
         ex_word = "exercise" if n_ex == 1 else "exercises"
         parts.append(f"Workout {round(float(w_to))} minutes, {n_ex} {ex_word}.")
 
-    # Dinner cost & items (diff when changed, concrete summary otherwise)
+    # Dinner cost & items (diff when changed, concrete summary otherwise; handle shortfall honestly)
     d_from = d_price.get("from")
     d_to = d_price.get("to")
-    dinner_names = [str(i.get("name", "")) for i in (dinner.get("items") or [])[:2] if i.get("name")]
-    if d_from is not None and d_to is not None and round(float(d_from)) != round(float(d_to)):
+    dinner_items = dinner.get("items") or []
+    dinner_names = [str(i.get("name", "")) for i in dinner_items[:2] if i.get("name")]
+    if dinner.get("budget_shortfall") and not dinner_items:
+        budget = dinner.get("budget_inr")
+        b_txt = f"₹{round(float(budget))}" if budget is not None else "இந்த budget"
+        parts.append(f"{b_txt}-க்குள்ள dinner match ஆகல; budget கொஞ்சம் adjust பண்ணலாம்.")
+    elif d_from is not None and d_to is not None and round(float(d_from)) != round(float(d_to)):
         parts.append(f"Dinner {round(float(d_to))} rupees-க்குள்ள மாத்திருக்கோம்.")
     elif d_to is not None:
         item_txt = f" ({', '.join(dinner_names)})" if dinner_names else ""

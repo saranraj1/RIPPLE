@@ -41,9 +41,23 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const mountedRef = useRef(true);
+  const startingRef = useRef(false);
+  const reqIdRef = useRef(0);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      reqIdRef.current += 1;
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.onstop = null;
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
@@ -56,10 +70,12 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
   }, []);
 
   const runTriage = async (utterance: string) => {
+    const reqId = ++reqIdRef.current;
     setBusy(true);
     setError(null);
     try {
       const res = await triageWithPrism(utterance);
+      if (!mountedRef.current || reqId !== reqIdRef.current) return;
       setTriage(res);
       const reply = res.pain_risk
         ? "Safety flag detected by Prism triage. Stop the current exercise, switch to a safer alternative, or clear pain in Train."
@@ -71,6 +87,7 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
             languageCode: preferredLanguage,
             translate: preferredLanguage !== "en-IN",
           });
+          if (!mountedRef.current || reqId !== reqIdRef.current) return;
           if (audioRef.current) audioRef.current.pause();
           const audio = new Audio(`data:audio/${tts.codec || "wav"};base64,${tts.audio_base64}`);
           audioRef.current = audio;
@@ -80,9 +97,13 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not run Prism triage.");
+      if (mountedRef.current && reqId === reqIdRef.current) {
+        setError(e instanceof Error ? e.message : "Could not run Prism triage.");
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current && reqId === reqIdRef.current) {
+        setBusy(false);
+      }
     }
   };
 
@@ -100,18 +121,28 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
       setError("Voice dictation is unavailable in Manual Fallback mode.");
       return;
     }
+    if (startingRef.current) return;
+    startingRef.current = true;
     setError(null);
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
-      const recorder = new MediaRecorder(stream);
+      const preferredTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+      const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
+        stream?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
+        if (!mountedRef.current) return;
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         if (blob.size < 100) return;
         setBusy(true);
@@ -121,19 +152,30 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
             preferredLanguage,
             "Mid-workout check-in: completed set, fatigue, pain, or gym equipment swap."
           );
+          if (!mountedRef.current) return;
           setText(d.text);
           if (d.text) await runTriage(d.text);
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Dictation failed.");
+          if (mountedRef.current) {
+            setError(err instanceof Error ? err.message : "Dictation failed.");
+          }
         } finally {
-          setBusy(false);
+          if (mountedRef.current) setBusy(false);
         }
       };
       recorderRef.current = recorder;
       recorder.start();
       setRecording(true);
     } catch {
-      setError("Microphone permission denied or unavailable.");
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      if (mountedRef.current) {
+        setError("Microphone permission denied or unavailable.");
+      }
+    } finally {
+      startingRef.current = false;
     }
   };
 

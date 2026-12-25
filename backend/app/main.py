@@ -6,7 +6,6 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
 from app.core.config import REPO_ROOT, settings
@@ -64,5 +63,3 @@ if _frontend_dist.exists():
         if index_file.is_file():
             return FileResponse(str(index_file))
         raise HTTPException(status_code=404, detail="Not Found")
-
-    app.mount("/", StaticFiles(directory=str(_frontend_dist), html=True), name="frontend")
