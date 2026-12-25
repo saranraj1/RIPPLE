@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { ExerciseGuideDrawer, type GuideExerciseInput } from "./ExerciseGuideDrawer";
 import { ExerciseVisual } from "./ExerciseVisual";
-import { fetchExercises, logWorkoutSet, savePreferredExercises, submitFeedback } from "../services/api";
+import { clearSafetyFlag, fetchExercises, logWorkoutSet, savePreferredExercises, submitFeedback } from "../services/api";
 import type { ExerciseCatalogItem, ExerciseSubstitute, PlanBundle, WorkoutItem } from "../types/api";
 
 interface Props {
@@ -30,6 +30,7 @@ interface Props {
   preferredLanguageLabel?: string;
   onRequireConsent?: () => void;
   onPreferredSaved: (ids: string[], nextPlan: PlanBundle) => void;
+  onPlanUpdated?: (nextPlan: PlanBundle) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -44,6 +45,7 @@ export const TrainView: React.FC<Props> = ({
   preferredLanguageLabel = "தமிழ்",
   onRequireConsent,
   onPreferredSaved,
+  onPlanUpdated,
   onNotify,
 }) => {
   const [doneSets, setDoneSets] = useState<Record<string, boolean>>({});
@@ -248,6 +250,24 @@ export const TrainView: React.FC<Props> = ({
             {preferredExercises.length > 0 ? ` · ${preferredExercises.length} preferred active` : ""}
           </p>
         </div>
+        {(workout.pain_regions?.length ?? 0) > 0 && (
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const next = await clearSafetyFlag();
+                onPlanUpdated?.(next);
+                onNotify("Pain flag cleared — workout recalculated.");
+              } catch (e) {
+                onNotify(e instanceof Error ? e.message : "Could not clear pain flag.");
+              }
+            }}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-danger/45 bg-danger/10 px-3.5 text-xs font-semibold text-danger hover:bg-danger/20"
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+            Pain resolved — clear ({workout.pain_regions?.join(", ")})
+          </button>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"

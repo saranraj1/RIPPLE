@@ -50,8 +50,20 @@ async function handleJson<T>(res: Response): Promise<T> {
     let msg = `Request failed (${res.status})`;
     try {
       const data = await res.json();
-      if (typeof data?.detail === "string") msg = data.detail;
-      else if (data?.detail?.message) msg = data.detail.message;
+      if (typeof data?.detail === "string") {
+        msg = data.detail;
+      } else if (Array.isArray(data?.detail)) {
+        const parts = data.detail
+          .map((item: { loc?: unknown[]; msg?: string }) => {
+            const field = Array.isArray(item?.loc) ? String(item.loc[item.loc.length - 1] ?? "") : "";
+            const text = item?.msg || "invalid value";
+            return field ? `${field}: ${text}` : text;
+          })
+          .filter(Boolean);
+        if (parts.length > 0) msg = parts.join(" · ");
+      } else if (data?.detail?.message) {
+        msg = data.detail.message;
+      }
     } catch {
       // ignore non-json error body
     }
@@ -143,6 +155,15 @@ export async function updatePreferredLanguage(
     method: "PUT",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ preferred_language }),
+  });
+  return handleJson(res);
+}
+
+export async function clearSafetyFlag(region?: string): Promise<PlanBundle> {
+  const res = await fetch("/api/safety/clear", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ region: region || null }),
   });
   return handleJson(res);
 }

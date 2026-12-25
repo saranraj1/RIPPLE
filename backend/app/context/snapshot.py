@@ -170,9 +170,16 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
                 safety_flags[region] = {"region": payload.get("region", region)}
             provenance["safety"] = ev.provenance
         elif ev.event_type == "safety_flag_cleared":
-            region = str(payload.get("region") or "").strip().lower()
-            if region:
-                safety_flags.pop(region, None)
+            if payload.get("clear_all"):
+                safety_flags.clear()
+                readiness.pain = []
+            else:
+                region = str(payload.get("region") or "").strip().lower()
+                if region:
+                    safety_flags.pop(region, None)
+                    readiness.pain = [
+                        p for p in readiness.pain if str(p.get("region") or "").strip().lower() != region
+                    ]
             provenance["safety"] = ev.provenance
 
     # Merge persistent safety flags so later readiness_reported events never erase them

@@ -1019,6 +1019,10 @@ export default function App() {
                   setPlanBundle(nextPlan);
                   setSnapshotHash(nextPlan.snapshot_hash);
                 }}
+                onPlanUpdated={(nextPlan) => {
+                  setPlanBundle(nextPlan);
+                  setSnapshotHash(nextPlan.snapshot_hash);
+                }}
                 onNotify={handleNotify}
               />
             )}

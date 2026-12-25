@@ -186,12 +186,12 @@ class TTSRequest(BaseModel):
 
 
 class AuthLoginRequest(BaseModel):
-    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9_.-]+$")
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.@-]+$")
     password: str = Field(min_length=4, max_length=128)
 
 
 class AuthRegisterRequest(BaseModel):
-    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9_.-]+$")
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.@-]+$")
     password: str = Field(min_length=4, max_length=128)
     label: str = Field(default="", max_length=80)
     preferred_language: str = Field(default="ta-IN", max_length=16)
@@ -217,6 +217,10 @@ class OnboardingParseRequest(BaseModel):
 
 class LanguageUpdateRequest(BaseModel):
     preferred_language: str = Field(min_length=2, max_length=16)
+
+
+class SafetyClearRequest(BaseModel):
+    region: str | None = Field(default=None, max_length=40)
 
 
 def _hash_password(password: str) -> str:
@@ -569,6 +573,28 @@ def update_preferred_language(
     profile.preferred_language = lang
     db.commit()
     return {"preferred_language": lang}
+
+
+@router.post("/safety/clear")
+def clear_safety_flag(
+    body: SafetyClearRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Explicitly clear active pain/safety flags and recalculate today's plan."""
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    payload: dict[str, Any] = {"region": body.region.strip().lower()} if body.region and body.region.strip() else {"clear_all": True}
+    append_event(
+        db,
+        user_id=user.id,
+        event_type="safety_flag_cleared",
+        payload=payload,
+        provenance="user_stated",
+    )
+    db.flush()
+    return _persist_new_plan(db, user.id)
 
 
 @router.get("/me/profile")

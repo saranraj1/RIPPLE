@@ -236,14 +236,14 @@ export const OnboardingModal: React.FC<Props> = ({
         {mode === "login" && (
           <form onSubmit={handleLogin} className="space-y-3.5">
             <div>
-              <label className="mb-1 block text-xs text-ink-muted">Username</label>
+              <label className="mb-1 block text-xs text-ink-muted">Username or Email</label>
               <input
                 type="text"
                 required
                 minLength={3}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. saran_fit"
+                placeholder="e.g. saran_fit or you@email.com"
                 className="min-h-[42px] w-full rounded-xl border border-hairline bg-surface-inner px-3 text-sm text-ink focus:border-ember focus:outline-none"
               />
             </div>
@@ -341,7 +341,8 @@ export const OnboardingModal: React.FC<Props> = ({
                 minLength={3}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Username*"
+                placeholder="Username or email*"
+                title="Letters, numbers, _, ., -, or @ (no spaces)"
                 aria-label="Username"
                 className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember focus:outline-none"
               />
