@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import logging
 import math
 import re
 import time
@@ -21,8 +22,10 @@ from app.planner.templates import tts_text_normalizer
 from app.sarvam.client import SarvamRequestError, SarvamUnavailableError, sarvam_request
 
 MAX_TTS_CACHE_ROWS = 500
+MAX_CLONE_TEXT_CHARS = 1000
 ALLOWED_TTS_SPEAKERS = frozenset({"ratan", "ishita"})
 _BCP47_RE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+logger = logging.getLogger(__name__)
 
 
 def make_tts_cache_key(
@@ -33,8 +36,13 @@ def make_tts_cache_key(
     language_code: str = "ta-IN",
     pace: float = 1.0,
     output_audio_codec: str = "wav",
+    voice_id: str = "",
 ) -> str:
-    raw = f"{model}|{speaker}|{language_code}|{pace:.2f}|{output_audio_codec}|{text}"
+    clean_voice = str(voice_id or "").strip()
+    if clean_voice:
+        raw = f"clone|{clean_voice}|{language_code}|{output_audio_codec}|{text}"
+    else:
+        raw = f"{model}|{speaker}|{language_code}|{pace:.2f}|{output_audio_codec}|{text}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -70,6 +78,35 @@ def _store_tts_cache(db: Session, cache_key: str, audio_bytes: bytes, codec: str
         return None
 
 
+async def _extract_and_validate_wav(resp: httpx.Response, *, source_label: str) -> tuple[str, bytes]:
+    try:
+        data = resp.json()
+        if not isinstance(data, dict):
+            raise ValueError(f"{source_label} response JSON is not an object.")
+    except (ValueError, TypeError) as exc:
+        raise SarvamUnavailableError(f"Sarvam {source_label} returned an invalid JSON payload.") from exc
+
+    raw_audio: Any = None
+    audios = data.get("audios")
+    if isinstance(audios, list) and audios:
+        raw_audio = audios[0]
+    elif isinstance(data.get("audio"), str):
+        raw_audio = data.get("audio")
+    elif isinstance(data.get("audio_base64"), str):
+        raw_audio = data.get("audio_base64")
+
+    if not isinstance(raw_audio, str) or not raw_audio.strip():
+        raise SarvamUnavailableError(f"Sarvam {source_label} returned empty audio content.")
+    audio_b64 = raw_audio.strip()
+    try:
+        audio_bytes = base64.b64decode(audio_b64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise SarvamUnavailableError(f"Sarvam {source_label} returned invalid base64 audio.") from exc
+    if not _is_valid_wav(audio_bytes):
+        raise SarvamUnavailableError(f"Sarvam {source_label} returned corrupted or non-WAV audio.")
+    return audio_b64, audio_bytes
+
+
 async def synthesize_speech_cached(
     db: Session,
     text: str,
@@ -78,11 +115,13 @@ async def synthesize_speech_cached(
     speaker: str = "ratan",
     language_code: str = "ta-IN",
     pace: float = 1.0,
+    voice_id: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
-    """Call POST https://api.sarvam.ai/text-to-speech with SQLite SHA-256 caching.
+    """Call Sarvam Instant Voice Cloning (/voices/clone) when configured, else /text-to-speech (bulbul:v3).
 
-    Live-verified 2026-12-24: returns {"request_id": ..., "audios": ["<base64>"]}.
+    Includes SQLite SHA-256 caching and graceful fallback to bulbul:v3 (ratan/ishita) if cloning
+    is unset, text exceeds 1,000 chars, or the clone endpoint fails.
     """
     codec = "wav"
     normalized = tts_text_normalizer(text)
@@ -105,6 +144,61 @@ async def synthesize_speech_cached(
     if not (0.5 <= clean_pace <= 2.0):
         raise ValueError("pace must be between 0.5 and 2.0.")
 
+    t0 = time.perf_counter()
+    active_voice_id = (settings.sarvam_cloned_voice_id if voice_id is None else voice_id).strip()
+    if active_voice_id and len(normalized) <= MAX_CLONE_TEXT_CHARS:
+        clone_key = make_tts_cache_key(
+            normalized,
+            language_code=clean_lang,
+            output_audio_codec=codec,
+            voice_id=active_voice_id,
+        )
+        clone_hit = await run_in_threadpool(db.get, TTSCache, clone_key)
+        if clone_hit is not None:
+            ms = round((time.perf_counter() - t0) * 1000, 1)
+            return {
+                "audio_base64": base64.b64encode(clone_hit.audio_bytes).decode("ascii"),
+                "codec": clone_hit.codec,
+                "cached": True,
+                "latency_ms": ms,
+                "normalized_text": normalized,
+                "voice_source": "cloned",
+            }
+        try:
+            clone_resp = await sarvam_request(
+                "POST",
+                f"{settings.sarvam_base_url}/voices/clone",
+                timeout_s=settings.tts_timeout_s,
+                json_body={
+                    "voice_id": active_voice_id,
+                    "text": normalized,
+                    "language_code": clean_lang,
+                },
+                transport=transport,
+            )
+            ms = round((time.perf_counter() - t0) * 1000, 1)
+            audio_b64, audio_bytes = await _extract_and_validate_wav(clone_resp, source_label="Voice Clone")
+            existing_b64 = await run_in_threadpool(_store_tts_cache, db, clone_key, audio_bytes, codec)
+            if existing_b64 is not None:
+                return {
+                    "audio_base64": existing_b64,
+                    "codec": codec,
+                    "cached": True,
+                    "latency_ms": ms,
+                    "normalized_text": normalized,
+                    "voice_source": "cloned",
+                }
+            return {
+                "audio_base64": audio_b64,
+                "codec": codec,
+                "cached": False,
+                "latency_ms": ms,
+                "normalized_text": normalized,
+                "voice_source": "cloned",
+            }
+        except (SarvamRequestError, SarvamUnavailableError) as exc:
+            logger.warning("Cloned voice synthesis failed (%s); falling back to bulbul:v3.", type(exc).__name__)
+
     cache_key = make_tts_cache_key(
         normalized,
         model=model,
@@ -113,7 +207,6 @@ async def synthesize_speech_cached(
         pace=clean_pace,
         output_audio_codec=codec,
     )
-    t0 = time.perf_counter()
     hit = await run_in_threadpool(db.get, TTSCache, cache_key)
     if hit is not None:
         ms = round((time.perf_counter() - t0) * 1000, 1)
@@ -142,27 +235,7 @@ async def synthesize_speech_cached(
         transport=transport,
     )
     ms = round((time.perf_counter() - t0) * 1000, 1)
-    try:
-        data = resp.json()
-        if not isinstance(data, dict):
-            raise ValueError("TTS response JSON is not an object.")
-    except (ValueError, TypeError) as exc:
-        raise SarvamUnavailableError("Sarvam TTS returned an invalid JSON payload.") from exc
-
-    audios = data.get("audios") or []
-    if not isinstance(audios, list) or not audios:
-        raise SarvamUnavailableError("Sarvam TTS returned empty audios array.")
-
-    raw_audio = audios[0]
-    if not isinstance(raw_audio, str) or not raw_audio.strip():
-        raise SarvamUnavailableError("Sarvam TTS returned empty audio content.")
-    audio_b64 = raw_audio.strip()
-    try:
-        audio_bytes = base64.b64decode(audio_b64, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise SarvamUnavailableError("Sarvam TTS returned invalid base64 audio.") from exc
-    if not _is_valid_wav(audio_bytes):
-        raise SarvamUnavailableError("Sarvam TTS returned corrupted or non-WAV audio.")
+    audio_b64, audio_bytes = await _extract_and_validate_wav(resp, source_label="TTS")
 
     existing_b64 = await run_in_threadpool(_store_tts_cache, db, cache_key, audio_bytes, codec)
     if existing_b64 is not None:

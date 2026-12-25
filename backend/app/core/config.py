@@ -69,6 +69,9 @@ class Settings:
     session_ttl_seconds: int = 7 * 24 * 3600  # 7 days
     cors_origins: list[str] = field(default_factory=_parse_cors_origins)
     sarvam_api_key: str = field(default_factory=lambda: os.environ.get("SARVAM_API_KEY", "").strip())
+    sarvam_cloned_voice_id: str = field(
+        default_factory=lambda: os.environ.get("SARVAM_CLONED_VOICE_ID", "").strip()
+    )
     sarvam_base_url: str = "https://api.sarvam.ai"
     sarvam_v2_base_url: str = "https://api.sarvam.ai/v2"
     max_audio_bytes: int = field(default_factory=_parse_max_audio_bytes)

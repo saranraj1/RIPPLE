@@ -395,3 +395,65 @@ async def test_doc_ai_filename_sanitization():
     assert "\r" not in sent_name
     assert "\n" not in sent_name
     assert '"' not in sent_name
+
+
+@pytest.mark.asyncio
+async def test_tts_cloned_voice_uses_clone_endpoint_and_falls_back(reg_ctx, monkeypatch):
+    import base64
+
+    from app.sarvam.client import SarvamUnavailableError
+    from app.sarvam.tts import make_tts_cache_key, synthesize_speech_cached
+
+    fake_wav_b64 = base64.b64encode(b"RIFF\x24\x00\x00\x00WAVEfmt ").decode("ascii")
+    assert make_tts_cache_key("hi", voice_id="svc-123") != make_tts_cache_key("hi")
+
+    calls = []
+
+    async def _ok_clone(method, url, **kwargs):
+        calls.append((url, kwargs.get("json_body")))
+        return type("Resp", (), {"json": lambda self: {"audios": [fake_wav_b64]}})()
+
+    monkeypatch.setattr(settings, "sarvam_cloned_voice_id", "svc-test-voice")
+    _, Session = reg_ctx
+    with Session() as db:
+        with patch("app.sarvam.tts.sarvam_request", side_effect=_ok_clone):
+            res = await synthesize_speech_cached(db, "Vanakkam RIPPLE", language_code="ta-IN")
+            assert res["voice_source"] == "cloned"
+            assert res["cached"] is False
+            assert calls[0][0].endswith("/voices/clone")
+            assert calls[0][1]["voice_id"] == "svc-test-voice"
+            # Cache hit avoids second upstream call
+            res_hit = await synthesize_speech_cached(db, "Vanakkam RIPPLE", language_code="ta-IN")
+            assert res_hit["cached"] is True
+            assert res_hit["voice_source"] == "cloned"
+            assert len(calls) == 1
+
+    # Fallback to bulbul:v3 when /voices/clone fails
+    fb_calls = []
+
+    async def _fail_clone_then_ok_tts(method, url, **kwargs):
+        fb_calls.append(url)
+        if url.endswith("/voices/clone"):
+            raise SarvamUnavailableError("clone down")
+        return type("Resp", (), {"json": lambda self: {"audios": [fake_wav_b64]}})()
+
+    with Session() as db:
+        with patch("app.sarvam.tts.sarvam_request", side_effect=_fail_clone_then_ok_tts):
+            fb = await synthesize_speech_cached(db, "Fallback check", language_code="ta-IN")
+            assert fb["cached"] is False
+            assert "voice_source" not in fb
+            assert any(u.endswith("/voices/clone") for u in fb_calls)
+            assert any(u.endswith("/text-to-speech") for u in fb_calls)
+
+    # Text > 1000 chars skips /voices/clone and goes straight to /text-to-speech
+    long_calls = []
+
+    async def _track_long(method, url, **kwargs):
+        long_calls.append(url)
+        return type("Resp", (), {"json": lambda self: {"audios": [fake_wav_b64]}})()
+
+    with Session() as db:
+        with patch("app.sarvam.tts.sarvam_request", side_effect=_track_long):
+            await synthesize_speech_cached(db, "a" * 1050, language_code="ta-IN")
+            assert len(long_calls) == 1
+            assert long_calls[0].endswith("/text-to-speech")
