@@ -727,7 +727,11 @@ export default function App() {
               </div>
             )}
             {statusMsg && (
-              <div className="rounded-xl border border-sage/35 bg-sage-soft px-4 py-2.5 text-xs font-medium text-sage">
+              <div
+                role="status"
+                aria-live="polite"
+                className="fixed right-4 top-16 z-40 max-w-sm rounded-md bg-sage-soft px-4 py-2.5 text-xs font-medium text-sage shadow-lg sm:right-6"
+              >
                 {statusMsg}
               </div>
             )}

@@ -259,9 +259,9 @@ export const MicBar: React.FC<Props> = ({
               type="button"
               disabled={disabled}
               onClick={() => onTranscriptChange(text)}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-surface-inner px-3 py-1.5 text-xs text-ink transition hover:bg-surface disabled:opacity-40"
+              className="inline-flex min-h-[34px] shrink-0 flex-nowrap items-center gap-2 rounded-md bg-surface-inner px-3 py-1.5 text-xs leading-normal text-ink transition hover:bg-surface disabled:opacity-40"
             >
-              <Icon className="h-3.5 w-3.5 shrink-0 text-ember" />
+              <Icon className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
               <span className="whitespace-nowrap">{text}</span>
             </button>
           ))}

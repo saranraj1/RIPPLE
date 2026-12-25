@@ -82,11 +82,10 @@ body {
   display: none;
 }
 
-/* Vertically center native <select> text reliably on desktop/Windows */
+/* Keep native select typography crisp */
 select {
-  line-height: normal;
-  padding-top: 0;
-  padding-bottom: 0;
+  background-color: #22221f;
+  color: #f2f0ec;
 }
 
 /* Lightweight GPU-friendly exercise motion previews (respects reduced motion) */

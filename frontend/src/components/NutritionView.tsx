@@ -488,13 +488,14 @@ export const NutritionView: React.FC<Props> = ({
             </span>
           </div>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative shrink-0">
             <select
               aria-label="Meal slot"
               value={slot}
               onChange={(e) => setSlot(e.target.value)}
-              className="h-[42px] w-full appearance-none rounded-md bg-surface-inner pl-3 pr-9 text-xs font-medium text-ink focus:outline-none focus:ring-1 focus:ring-ember sm:w-auto"
+              className="h-[42px] w-full appearance-none rounded-md bg-surface-inner pl-3 pr-9 text-xs font-medium leading-[42px] text-ink focus:outline-none focus:ring-1 focus:ring-ember sm:w-auto"
+              style={{ WebkitAppearance: "none", MozAppearance: "none", appearance: "none" }}
             >
               <option value="breakfast">Breakfast</option>
               <option value="lunch">Lunch</option>
@@ -513,9 +514,9 @@ export const NutritionView: React.FC<Props> = ({
             onChange={(e) => setQtyDraft(e.target.value)}
             placeholder="Qty"
             title="Serving quantity"
-            className="min-h-[42px] w-20 rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink tabular-nums focus:border-ember/50 focus:outline-none"
+            className="h-[42px] w-20 rounded-md bg-surface-inner px-3 text-xs text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-ember"
           />
-          <div className="flex min-h-[42px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-surface-inner px-3">
+          <div className="flex h-[42px] flex-1 items-center gap-2 rounded-md bg-surface-inner px-3">
             <Search className="h-4 w-4 shrink-0 text-ink-muted" />
             <input
               type="text"
