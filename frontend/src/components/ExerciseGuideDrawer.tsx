@@ -59,6 +59,8 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsReqIdRef = useRef(0);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!exercise) return;
@@ -69,7 +71,7 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
     closeBtnRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
@@ -80,7 +82,7 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
         audioRef.current = null;
       }
     };
-  }, [exercise, onClose]);
+  }, [exercise]);
 
   const steps = useMemo(() => (exercise ? splitCuesToSteps(exercise.cues) : []), [exercise]);
 

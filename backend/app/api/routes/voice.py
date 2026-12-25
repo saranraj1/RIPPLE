@@ -67,6 +67,8 @@ async def voice_transcribe(
         )
     except SarvamQuotaError as exc:
         raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except SarvamAuthError as exc:
+        raise HTTPException(status_code=503, detail="Sarvam AI authentication is misconfigured.") from exc
     except SarvamRequestError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (SarvamRateLimitError, SarvamUnavailableError) as exc:
@@ -96,6 +98,11 @@ async def interpret_text(
         raise HTTPException(
             status_code=402,
             detail={"message": str(exc), "fallback": "manual"},
+        ) from exc
+    except SarvamAuthError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Sarvam AI authentication is misconfigured.", "fallback": "manual"},
         ) from exc
     except (SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError) as exc:
         raise HTTPException(
@@ -199,6 +206,12 @@ def confirm_interpretation(
     if p.meal_items:
         stored_resolved = json.loads(interp.resolved_json or "{}").get("meal_items", [])
         if body.resolved_meals is not None:
+            if not body.resolved_meals:
+                db.rollback()
+                raise HTTPException(
+                    status_code=422,
+                    detail="resolved_meals cannot be empty when meal_items is non-empty.",
+                )
             meal_payload_items = []
             for rm in body.resolved_meals:
                 rm_dict = rm.model_dump(exclude_none=True)
@@ -397,12 +410,14 @@ async def voice_dictate(
 @router.post("/triage/prism")
 async def prism_triage(
     body: PrismTriageRequest,
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("triage_prism", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     if settings.sarvam_mode() != "live" or not profile.consent_sarvam_at:
         return deterministic_triage_fallback(body.text)
     try:

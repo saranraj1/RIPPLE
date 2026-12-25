@@ -73,6 +73,8 @@ def suggest_budget_meals(
         for f in foods:
             if f.id in excluded:
                 continue
+            if f.approx_price_inr is None or not math.isfinite(f.approx_price_inr) or f.approx_price_inr < 0:
+                continue
             if meal_slot == "dinner" and f.id in BREAKFAST_ONLY_FOR_DINNER:
                 continue
             tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
@@ -187,7 +189,7 @@ def suggest_budget_meals(
             continue
         _add_food(f)
 
-    shortfall = total_cost == 0.0 or total_cost > budget_inr
+    shortfall = len(chosen) == 0 or total_cost > budget_inr
     all_macros_known = protein_known and carbs_known and fat_known and not incomplete_macros
     price_note = (
         f"Unrecognized diet_type '{diet_type}' — no meals matched."
@@ -291,12 +293,19 @@ def suggest_day_meals(
     daily_cost = round(sum(float(s.get("approx_price_inr") or 0.0) for s in slots.values()), 1)
 
     incomplete = any(bool(s.get("incomplete_macros")) for s in slots.values())
+    daily_shortfall = any(
+        bool(s.get("budget_shortfall")) or not s.get("items") for s in slots.values()
+    )
     macro_totals: dict[str, float] = {"protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0}
     macro_known = {"protein_g": False, "carbs_g": False, "fat_g": False}
     macro_all_known = {"protein_g": True, "carbs_g": True, "fat_g": True}
     kcal_total = 0.0
     slots_with_items = [s for s in slots.values() if s.get("items")]
-    kcal_all_known = not incomplete and all((s.get("macros") or {}).get("kcal") is not None for s in slots_with_items)
+    kcal_all_known = (
+        not incomplete
+        and not daily_shortfall
+        and all((s.get("macros") or {}).get("kcal") is not None for s in slots_with_items)
+    )
 
     for s in slots_with_items:
         m = s.get("macros") or {}
@@ -317,22 +326,23 @@ def suggest_day_meals(
         "dinner": dinner,
         "daily_budget_inr": daily_budget,
         "daily_approx_cost_inr": daily_cost,
+        "daily_budget_shortfall": daily_shortfall,
         "daily_incomplete_macros": incomplete,
         "daily_macros": {
-            "kcal": round(kcal_total) if (has_any_item and kcal_all_known) else None,
+            "kcal": round(kcal_total) if (has_any_item and kcal_all_known and not daily_shortfall) else None,
             "protein_g": (
                 round(macro_totals["protein_g"], 1)
-                if (macro_known["protein_g"] and macro_all_known["protein_g"])
+                if (macro_known["protein_g"] and macro_all_known["protein_g"] and not daily_shortfall)
                 else None
             ),
             "carbs_g": (
                 round(macro_totals["carbs_g"], 1)
-                if (macro_known["carbs_g"] and macro_all_known["carbs_g"])
+                if (macro_known["carbs_g"] and macro_all_known["carbs_g"] and not daily_shortfall)
                 else None
             ),
             "fat_g": (
                 round(macro_totals["fat_g"], 1)
-                if (macro_known["fat_g"] and macro_all_known["fat_g"])
+                if (macro_known["fat_g"] and macro_all_known["fat_g"] and not daily_shortfall)
                 else None
             ),
         },

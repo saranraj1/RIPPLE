@@ -287,17 +287,77 @@ def test_assessment_ignores_low_coverage_day_dragging_average(reg_ctx):
     _, Session = reg_ctx
     end = date(2026, 12, 25)
     with Session() as db:
+        f_full = Food(
+            id="test_full_cov_food",
+            name="Test Full Coverage Food",
+            category="staple",
+            diet_tags_json=json.dumps(["veg"]),
+            serving_unit="serving",
+            grams_per_unit=100.0,
+            approx_price_inr=20.0,
+            source_name="test",
+            source_version="test",
+        )
+        f_null_p = Food(
+            id="test_missing_prot_food",
+            name="Test Missing Protein Food",
+            category="staple",
+            diet_tags_json=json.dumps(["veg"]),
+            serving_unit="serving",
+            grams_per_unit=500.0,
+            approx_price_inr=20.0,
+            source_name="test",
+            source_version="test",
+        )
+        db.add_all([f_full, f_null_p])
+        db.flush()
+        db.add(
+            FoodNutrient(
+                food_id=f_full.id,
+                nutrient_code="protein_g",
+                per_100g=1.0,
+                source_name="test",
+                source_version="test",
+            )
+        )
+        db.add(
+            FoodNutrient(
+                food_id=f_null_p.id,
+                nutrient_code="protein_g",
+                per_100g=None,
+                source_name="test",
+                source_version="test",
+            )
+        )
         # 3 complete 100%-coverage days + 1 complete low-coverage day should NOT hit 4 valid days
         for i in range(4):
             d = end - timedelta(days=i)
             db.add(DayStatus(user_id=DEMO_USER_ID, date=d.isoformat(), is_complete=True))
+            items = [{"food_id": f_full.id, "qty": 1, "unit": "serving", "status": "resolved", "slot": "lunch"}]
+            if i == 0:
+                items.append(
+                    {"food_id": f_null_p.id, "qty": 1, "unit": "serving", "status": "resolved", "slot": "dinner"}
+                )
+            append_event(
+                db,
+                user_id=DEMO_USER_ID,
+                event_type="meal_logged",
+                payload={"items": items},
+                provenance="user_explicit",
+                occurred_at=f"{d.isoformat()}T13:00:00+05:30",
+            )
         db.commit()
         res = assess_nutrition_window(db, DEMO_USER_ID, end_date=end, days=7)
+        assert res["complete_days"] == 4
+        assert res["patterns"]["protein_g"]["days_with_data"] == 3
+        assert res["patterns"]["protein_g"]["status"] == "insufficient_data"
         for info in res["patterns"].values():
             assert info["status"] != "consistently_low"
 
 
 def test_recommendations_inf_budget_and_strict_null_macros(reg_ctx):
+    from sqlalchemy import select
+
     from app.nutrition.recommendations import suggest_day_meals
 
     _, Session = reg_ctx
@@ -305,10 +365,11 @@ def test_recommendations_inf_budget_and_strict_null_macros(reg_ctx):
         res = suggest_day_meals(db, dinner_budget_inr=float("inf"))
         assert math.isfinite(res["daily_budget_inr"])
 
+        existing_ids = {f.id for f in db.scalars(select(Food)).all()}
         f_null = Food(
             id="test_null_macro_food",
             name="Test Null Macro",
-            category="side",
+            category="legume",
             diet_tags_json=json.dumps(["veg", "eggetarian", "non_veg"]),
             serving_unit="piece",
             grams_per_unit=100.0,
@@ -328,8 +389,55 @@ def test_recommendations_inf_budget_and_strict_null_macros(reg_ctx):
             )
         )
         db.commit()
-        combo = suggest_budget_meals(db, budget_inr=50.0, diet_type="veg")
-        assert combo is not None
+        combo = suggest_budget_meals(
+            db,
+            budget_inr=50.0,
+            diet_type="eggetarian",
+            meal_slot="dinner",
+            exclude_ids=existing_ids,
+        )
+        assert any(item["food_id"] == f_null.id for item in combo["items"])
+        assert combo["incomplete_macros"] is True
+        assert combo["macros"]["protein_g"] is None
+        assert combo["macros"]["kcal"] is None
+
+
+def test_malformed_later_readiness_preserves_prior_red(reg_ctx):
+    _, Session = reg_ctx
+    with Session() as db:
+        append_event(
+            db,
+            user_id=DEMO_USER_ID,
+            event_type="readiness_reported",
+            payload={
+                "sleep_hours": 4.0,
+                "fatigue": 5,
+                "soreness": [{"region": "legs", "level": 4}],
+                "pain": [{"region": "knee"}],
+            },
+            provenance="user_explicit",
+            occurred_at="2026-12-25T08:00:00+05:30",
+        )
+        append_event(
+            db,
+            user_id=DEMO_USER_ID,
+            event_type="readiness_reported",
+            payload={
+                "sleep_hours": "bad",
+                "fatigue": float("inf"),
+                "soreness": "invalid",
+                "pain": "invalid",
+            },
+            provenance="user_explicit",
+            occurred_at="2026-12-25T09:00:00+05:30",
+        )
+        db.commit()
+        snap = build_snapshot(db, DEMO_USER_ID)
+        assert snap.readiness.sleep_hours == 4.0
+        assert snap.readiness.fatigue == 5
+        assert snap.readiness.soreness == [{"region": "legs", "level": 4}]
+        assert snap.readiness.pain == [{"region": "knee"}]
+        assert assess_readiness(snap)["level"] == "red"
 
 
 def test_production_requires_session_secret(monkeypatch):

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 from typing import Any, Literal
 
 from app.core.config import settings
 from app.core.languages import normalize_language_code
 from app.sarvam.prism import deterministic_triage_fallback, triage_input_with_prism
 from app.sarvam.translate import translate_text
+
+logger = logging.getLogger(__name__)
 
 CheckInStep = Literal["readiness", "safety", "constraints", "done"]
 
@@ -84,7 +87,8 @@ async def run_checkin_turn(
     if settings.sarvam_mode() == "live" and has_consent:
         try:
             triage = await triage_input_with_prism(cleaned)
-        except Exception:
+        except Exception as exc:
+            logger.warning("Check-in Prism triage failed (%s); using deterministic fallback.", type(exc).__name__)
             triage = deterministic_triage_fallback(cleaned)
     else:
         triage = deterministic_triage_fallback(cleaned)

@@ -114,8 +114,9 @@ export const ConfirmCard: React.FC<Props> = ({
         <button
           type="button"
           onClick={onCancel}
+          disabled={busy}
           aria-label="Cancel proposal"
-          className="rounded-full border border-hairline p-1.5 text-ink-muted hover:text-ink"
+          className="rounded-full border border-hairline p-1.5 text-ink-muted hover:text-ink disabled:opacity-40"
         >
           <X className="h-4 w-4" />
         </button>
@@ -205,7 +206,7 @@ export const ConfirmCard: React.FC<Props> = ({
                     setResolvedState(nextRes);
                   }
                 }}
-                className="flex-1 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-sm text-ink focus:border-ember/50 focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-sm text-ink focus:border-ember/50 focus:outline-none"
               />
               <input
                 type="number"
@@ -250,7 +251,7 @@ export const ConfirmCard: React.FC<Props> = ({
                     aria-label={`Choose match for ${item.name_as_said}`}
                     value={resolvedState[idx].food_id ?? ""}
                     onChange={(e) => handlePickCandidate(idx, e.target.value)}
-                    className={`rounded-lg border px-2 py-1 text-xs font-medium focus:border-ember focus:outline-none ${
+                    className={`max-w-full rounded-lg border px-2 py-1 text-xs font-medium focus:border-ember focus:outline-none ${
                       resolvedState[idx].status === "resolved"
                         ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
                         : "border-ember/50 bg-canvas text-ember"
@@ -363,7 +364,8 @@ export const ConfirmCard: React.FC<Props> = ({
         <button
           type="button"
           onClick={onCancel}
-          className="min-h-[44px] rounded-full border border-hairline bg-surface-inner px-8 py-2.5 text-sm font-medium text-ink-muted hover:text-ink"
+          disabled={busy}
+          className="min-h-[44px] rounded-full border border-hairline bg-surface-inner px-8 py-2.5 text-sm font-medium text-ink-muted hover:text-ink disabled:opacity-40"
         >
           Cancel
         </button>

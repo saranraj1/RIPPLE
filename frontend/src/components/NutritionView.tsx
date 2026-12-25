@@ -112,12 +112,16 @@ export const NutritionView: React.FC<Props> = ({
   };
 
   useEffect(() => {
+    let cancelled = false;
     load();
     searchFoodsApi("")
       .then((res) => {
-        if (typeof res.total === "number") setFoodTotal(res.total);
+        if (!cancelled && typeof res.total === "number") setFoodTotal(res.total);
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [refreshToken]);
 
   useEffect(() => {
@@ -432,6 +436,13 @@ export const NutritionView: React.FC<Props> = ({
                   if (res.status === "pending" && res.proposal) {
                     setDocNote(null);
                     onDocumentParsed?.(res);
+                  } else if (res.status === "parsed_only") {
+                    const snippet = (res.raw_text || "").trim().slice(0, 180);
+                    setDocNote(
+                      snippet
+                        ? `Document AI extracted text ("${snippet}${res.raw_text.trim().length > 180 ? "…" : ""}"), but automatic meal extraction failed. Please log these items using Quick Food Log below or paste them into the chat bar.`
+                        : "Document AI read the document, but automatic meal extraction failed. Please log items manually using Quick Food Log below."
+                    );
                   } else {
                     setDocNote(
                       res.error ||

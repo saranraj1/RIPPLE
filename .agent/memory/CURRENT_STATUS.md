@@ -1,7 +1,7 @@
 # RIPPLE — Current Status (Single Source of Truth)
 
 - **Last Verified:** `2026-12-25`
-- **Release Tag:** `v1.0` (on `main` at `5166524`; stabilization commits `331d426` / `9fa1f0c`; active branch `fix/full-bug-hunt-remediation`)
+- **Release Tag:** `v1.0` (on `main` at `97b69bc`; stabilization commits `331d426` / `9fa1f0c`, hardening `93d898d`, voice cloning `f867d2c`)
 - **UI Theme:** Forest-Obsidian Editorial (FROZEN — approved by product owner)
 - **Architecture:** Solo modular monolith — FastAPI + Pydantic v2 + SQLite (WAL) + React 18 / TypeScript / Vite / Tailwind
 
@@ -17,7 +17,7 @@
 ## Verified Test & Build Results
 | Check | Command | Result |
 | :--- | :--- | :--- |
-| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **57 passed, 0 failed** (55 baseline + 2 new E2E Arun scenario tests; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`) |
+| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **70+ passed, 0 failed** (57 baseline + 13+ bug-hunt & voice-cloning regression tests; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`) |
 | Frontend TypeScript + Vite build | `cd frontend && npx tsc -b && npm run build` | **Passed** (`0` TS errors, clean `dist/` single-origin bundle) |
 | Backend API routes | `backend/app/api/routes/` | Modularized into domain routers (`331d426` / `9fa1f0c`) with `run_in_threadpool` offload for sync DB calls |
 | Logging privacy scan | `Select-String logger.\|print(` in `backend/app/` | **Clean** — no API keys, full voice transcripts, or body metrics logged |
@@ -62,7 +62,7 @@
 ---
 
 ## Unverified / Deferred External Dependencies
-- [ ] Live `docker build` + HTTPS deploy on Render (note: Render free tier SQLite is **ephemeral**; resets on restart/deploy)
+- [ ] Live `docker build` + HTTPS deploy on Render (managed PostgreSQL `ripple-db` wired to `DATABASE_URL` in `render.yaml`)
 - [ ] Real device iOS Safari `.mp4` / mobile Chrome `.webm` `MediaRecorder` live voice test
 - [ ] Human ear-check of Tamil TTS playback (`bulbul:v3`) across all 10 languages
 - [ ] Live `Sarvam Samvaad` PSTN/WhatsApp outbound telephony (intentionally deferred; in-app voice agent covers the workflow without extra credentials)

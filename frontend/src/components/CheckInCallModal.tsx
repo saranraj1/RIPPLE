@@ -293,12 +293,13 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
           setError("Recording was too short or silent. Speak clearly for 2+ seconds or type your reply.");
           return;
         }
+        const reqId = reqIdRef.current;
         busyRef.current = true;
         setBusy(true);
         try {
           // Use live-verified Saaras v4 codemix STT (avoids /v2/dictate silence hallucinations like "ஆமாம்.")
           const res = await transcribeAudioBlob(blob, `checkin.${ext}`);
-          if (!mountedRef.current) return;
+          if (!mountedRef.current || reqId !== reqIdRef.current) return;
           busyRef.current = false;
           setBusy(false);
           const transcriptText = (res.transcript || "").trim();
@@ -308,7 +309,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
             setError("Didn't catch clear speech — try speaking closer or typing your reply.");
           }
         } catch (err) {
-          if (mountedRef.current) {
+          if (mountedRef.current && reqId === reqIdRef.current) {
             busyRef.current = false;
             setBusy(false);
             setError(err instanceof Error ? err.message : "Voice transcription failed.");
@@ -439,7 +440,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
           </div>
           <p className="text-[11px] font-medium text-ink-muted">{orbState}</p>
 
-          <div className="mt-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider">
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-wider">
             {STEP_META.map((s, idx) => (
               <span
                 key={s.id}

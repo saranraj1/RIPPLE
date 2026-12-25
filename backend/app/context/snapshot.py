@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -69,6 +69,15 @@ def _is_within_recent_window(occurred_at: str, now_utc: datetime) -> bool:
 def _is_today_ist(occurred_at: str, today_iso: str) -> bool:
     try:
         return to_local_date(occurred_at).isoformat() == today_iso
+    except ValueError:
+        return False
+
+
+def _is_within_this_week_ist(occurred_at: str, today_iso: str) -> bool:
+    try:
+        ev_date = to_local_date(occurred_at)
+        today = date.fromisoformat(today_iso)
+        return 0 <= (today - ev_date).days <= 6
     except ValueError:
         return False
 
@@ -171,6 +180,8 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
             # Expire yesterday's/older 'today' overrides so they don't stick forever
             if scope == "today" and not _is_today_ist(ev.occurred_at, today_iso):
                 continue
+            if scope == "this_week" and not _is_within_this_week_ist(ev.occurred_at, today_iso):
+                continue
             if ctype == "time_min":
                 parsed_time = _parse_positive_int(val)
                 if parsed_time is not None:
@@ -181,9 +192,10 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
                     scoped_values["budget_inr"][scope] = (parsed_budget, ev.provenance)
             elif ctype == "gym_ok" and isinstance(val, bool):
                 scoped_values["gym_ok"][scope] = (val, ev.provenance)
-            elif ctype == "equipment" and isinstance(val, str):
-                if val not in constraints.equipment:
-                    constraints.equipment.append(val)
+            elif ctype == "equipment" and isinstance(val, str) and val.strip():
+                eq_val = val.strip()
+                if eq_val not in constraints.equipment:
+                    constraints.equipment.append(eq_val)
                 provenance["equipment"] = ev.provenance
         elif ev.event_type == "workout_logged":
             muscle = payload.get("muscle")
@@ -197,24 +209,25 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
                     recent_muscles.append(m_norm)
         elif ev.event_type == "readiness_reported":
             if payload.get("sleep_hours") is not None:
-                readiness.sleep_hours = _parse_finite_float(payload["sleep_hours"])
+                parsed_sleep = _parse_finite_float(payload["sleep_hours"])
+                if parsed_sleep is not None:
+                    readiness.sleep_hours = parsed_sleep
             if payload.get("fatigue") is not None:
                 fatigue_val = _parse_finite_float(payload["fatigue"])
-                readiness.fatigue = int(fatigue_val) if fatigue_val is not None else None
+                if fatigue_val is not None:
+                    readiness.fatigue = int(fatigue_val)
             if "soreness" in payload and payload["soreness"] is not None:
                 raw_sore = payload["soreness"]
-                readiness.soreness = (
-                    [item for item in raw_sore if isinstance(item, dict)]
-                    if isinstance(raw_sore, list)
-                    else []
-                )
+                if isinstance(raw_sore, list):
+                    parsed_sore = [item for item in raw_sore if isinstance(item, dict)]
+                    if not raw_sore or parsed_sore:
+                        readiness.soreness = parsed_sore
             if "pain" in payload and payload["pain"] is not None:
                 raw_pain = payload["pain"]
-                readiness.pain = (
-                    [item for item in raw_pain if isinstance(item, dict)]
-                    if isinstance(raw_pain, list)
-                    else []
-                )
+                if isinstance(raw_pain, list):
+                    parsed_pain = [item for item in raw_pain if isinstance(item, dict)]
+                    if not raw_pain or parsed_pain:
+                        readiness.pain = parsed_pain
             provenance["readiness"] = ev.provenance
         elif ev.event_type == "safety_flag_raised":
             raw_region = payload.get("region")

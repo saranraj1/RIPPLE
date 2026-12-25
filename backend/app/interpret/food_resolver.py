@@ -9,6 +9,7 @@ import httpx
 from rapidfuzz import fuzz, process
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.db.models import Food, FoodAlias
 from app.sarvam.transliterate import has_tamil_script, transliterate_to_latin
@@ -156,15 +157,15 @@ async def resolve_meal_items(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> list[dict[str, Any]]:
     """Deterministic 6-step pipeline: normalize -> exact -> compound split -> RapidFuzz -> cached transliterate -> unresolved."""
-    _, exact_map, keys = _load_alias_index(db)
+    _, exact_map, keys = await run_in_threadpool(_load_alias_index, db)
     resolved_out: list[dict[str, Any]] = []
 
-    for item in meal_items:
-        raw_name = str(item.get("name_as_said") or "").strip()
-        qty = item.get("qty")
-        unit = item.get("unit")
-        slot = item.get("slot")
-
+    def _resolve_initial(
+        raw_name: str,
+        qty: Any,
+        unit: Any,
+        slot: Any,
+    ) -> tuple[bool, list[dict[str, Any]] | tuple[str, Food | None, float, list[dict[str, Any]]]]:
         norm = normalize_food_text(raw_name)
         status, food, score, cands = _match_single(raw_name, exact_map, keys)
 
@@ -185,9 +186,10 @@ async def resolve_meal_items(
                     if had_qty_or_unit
                     else None
                 )
+                split_items: list[dict[str, Any]] = []
                 for tok in split_tokens:
                     s_status, s_food, s_score, s_cands = _match_single(tok, exact_map, keys)
-                    resolved_out.append(
+                    split_items.append(
                         ResolvedMealItem(
                             name_as_said=tok,
                             qty=None,
@@ -202,13 +204,29 @@ async def resolve_meal_items(
                             clarification_note=note,
                         ).__dict__
                     )
-                continue
+                return True, split_items
+        return False, (status, food, score, cands)
+
+    for item in meal_items:
+        raw_name = str(item.get("name_as_said") or "").strip()
+        qty = item.get("qty")
+        unit = item.get("unit")
+        slot = item.get("slot")
+
+        was_split, payload = await run_in_threadpool(_resolve_initial, raw_name, qty, unit, slot)
+        if was_split:
+            assert isinstance(payload, list)
+            resolved_out.extend(payload)
+            continue
+
+        assert isinstance(payload, tuple)
+        status, food, score, cands = payload
 
         # Lazy cached Tamil -> Latin transliteration fallback (only if < AMBIGUOUS_FLOOR)
         if status == "unresolved" and allow_transliterate and has_tamil_script(raw_name):
             latin = await transliterate_to_latin(raw_name, transport=transport)
             if latin:
-                t_status, t_food, t_score, t_cands = _match_single(latin, exact_map, keys)
+                t_status, t_food, t_score, t_cands = await run_in_threadpool(_match_single, latin, exact_map, keys)
                 if t_status != "unresolved":
                     status, food, score, cands = t_status, t_food, t_score, t_cands
 

@@ -48,6 +48,7 @@ from app.nutrition.assessment import assess_nutrition_window
 from app.nutrition.calculator import calculate_day_nutrition
 from app.planner.ripple import plan_day
 from app.sarvam.client import (
+    SarvamAuthError,
     SarvamError,
     SarvamQuotaError,
     SarvamRateLimitError,
@@ -122,13 +123,13 @@ def _check_rate_limit(bucket: str, key: str, max_requests: int, window_seconds: 
 def _client_ip(request: Request | None) -> str:
     if request is None:
         return "unknown"
-    xff = request.headers.get("x-forwarded-for", "")
-    if xff:
-        first = xff.split(",", 1)[0].strip()
-        if first:
-            return first
     if request.client and request.client.host:
         return request.client.host
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            return parts[-1]
     return "unknown"
 AUDIO_READ_CHUNK_BYTES = 65536  # 64 KB
 ALLOWED_AUDIO_MIME_TYPES = {
@@ -137,10 +138,14 @@ ALLOWED_AUDIO_MIME_TYPES = {
     "audio/wav",
     "audio/x-wav",
     "audio/mpeg",
+    "audio/mp3",
     "audio/ogg",
     "audio/flac",
     "audio/m4a",
+    "audio/x-m4a",
     "audio/aac",
+    "audio/opus",
+    "video/webm",
 }
 
 

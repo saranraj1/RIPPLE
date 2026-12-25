@@ -71,7 +71,7 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
         raw_qty = item.get("qty")
         food = foods.get(fid) if fid else None
         try:
-            qty = float(raw_qty) if raw_qty is not None else 0.0
+            qty = float(raw_qty) if (raw_qty is not None and not isinstance(raw_qty, bool)) else 0.0
         except (TypeError, ValueError):
             qty = 0.0
         if food is None or not math.isfinite(qty) or qty <= 0:

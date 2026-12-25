@@ -20,10 +20,46 @@ def _get_shared_client() -> httpx.AsyncClient:
     """Return a lazily initialized module-level AsyncClient bound to the active event loop."""
     global _shared_client, _shared_client_loop
     loop = asyncio.get_running_loop()
-    if _shared_client is None or _shared_client.is_closed or _shared_client_loop is not loop:
+    if _shared_client is None or _shared_client.is_closed:
         _shared_client = httpx.AsyncClient()
         _shared_client_loop = loop
+    elif _shared_client_loop is not loop:
+        old_client = _shared_client
+        old_loop = _shared_client_loop
+        _shared_client = httpx.AsyncClient()
+        _shared_client_loop = loop
+        if old_loop is not None and old_loop.is_running():
+            try:
+                old_loop.call_soon_threadsafe(lambda c=old_client: old_loop.create_task(c.aclose()))
+            except RuntimeError:
+                pass
+        else:
+            logger.debug("Cleared shared Sarvam client created on an inactive event loop.")
     return _shared_client
+
+
+async def close_shared_client() -> None:
+    """Close the shared Sarvam AsyncClient during shutdown."""
+    global _shared_client, _shared_client_loop
+    client = _shared_client
+    client_loop = _shared_client_loop
+    _shared_client = None
+    _shared_client_loop = None
+    if client is None or client.is_closed:
+        return
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+    if client_loop is None or client_loop is current_loop:
+        await client.aclose()
+    elif client_loop.is_running():
+        try:
+            client_loop.call_soon_threadsafe(lambda c=client: client_loop.create_task(c.aclose()))
+        except RuntimeError:
+            pass
+    else:
+        logger.debug("Skipped closing shared Sarvam client from an inactive event loop.")
 
 
 class SarvamError(RuntimeError):

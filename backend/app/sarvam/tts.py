@@ -19,7 +19,12 @@ from app.core.config import settings
 from app.db.models import TTSCache
 from app.db.seed import utc_now_iso
 from app.planner.templates import tts_text_normalizer
-from app.sarvam.client import SarvamRequestError, SarvamUnavailableError, sarvam_request
+from app.sarvam.client import (
+    SarvamAuthError,
+    SarvamRequestError,
+    SarvamUnavailableError,
+    sarvam_request,
+)
 
 MAX_TTS_CACHE_ROWS = 500
 MAX_CLONE_TEXT_CHARS = 1000
@@ -196,7 +201,7 @@ async def synthesize_speech_cached(
                 "normalized_text": normalized,
                 "voice_source": "cloned",
             }
-        except (SarvamRequestError, SarvamUnavailableError) as exc:
+        except (SarvamRequestError, SarvamUnavailableError, SarvamAuthError) as exc:
             logger.warning("Cloned voice synthesis failed (%s); falling back to bulbul:v3.", type(exc).__name__)
 
     cache_key = make_tts_cache_key(

@@ -64,24 +64,25 @@ def seed_foods(db: Session) -> int:
         existing = db.get(Food, fid)
         if existing is None:
             try:
-                db.add(
-                    Food(
-                        id=fid,
-                        name=item["name"],
-                        category=item["category"],
-                        diet_tags_json=json.dumps(item.get("diet_tags", [])),
-                        serving_unit=item["serving_unit"],
-                        grams_per_unit=float(item["grams_per_unit"]),
-                        approx_price_inr=float(item["approx_price_inr"]),
-                        price_source="manual_estimate",
-                        source_name=item.get("source_name", "IFCT_2017_USDA_cooked_est"),
-                        source_version=item.get("source_version", "2026.12-mvp"),
+                with db.begin_nested():
+                    db.add(
+                        Food(
+                            id=fid,
+                            name=item["name"],
+                            category=item["category"],
+                            diet_tags_json=json.dumps(item.get("diet_tags", [])),
+                            serving_unit=item["serving_unit"],
+                            grams_per_unit=float(item["grams_per_unit"]),
+                            approx_price_inr=float(item["approx_price_inr"]),
+                            price_source="manual_estimate",
+                            source_name=item.get("source_name", "IFCT_2017_USDA_cooked_est"),
+                            source_version=item.get("source_version", "2026.12-mvp"),
+                        )
                     )
-                )
-                db.flush()
+                    db.flush()
                 count += 1
             except IntegrityError:
-                db.rollback()
+                pass
 
         # Ensure aliases exist idempotently
         existing_aliases = {
@@ -93,28 +94,30 @@ def seed_foods(db: Session) -> int:
             if norm and norm not in existing_aliases:
                 script = "taml" if any("\u0B80" <= ch <= "\u0BFF" for ch in al) else "latn"
                 try:
-                    db.add(FoodAlias(food_id=fid, alias_normalized=norm, script=script, source="seed"))
-                    db.flush()
+                    with db.begin_nested():
+                        db.add(FoodAlias(food_id=fid, alias_normalized=norm, script=script, source="seed"))
+                        db.flush()
                     existing_aliases.add(norm)
                 except IntegrityError:
-                    db.rollback()
+                    pass
 
         # Ensure nutrient rows exist (preserving explicit NULLs!)
         for code, val in item.get("nutrients", {}).items():
             if db.get(FoodNutrient, (fid, code)) is None:
                 try:
-                    db.add(
-                        FoodNutrient(
-                            food_id=fid,
-                            nutrient_code=code,
-                            per_100g=None if val is None else float(val),
-                            source_name=item.get("source_name", "IFCT_2017_USDA_cooked_est"),
-                            source_version=item.get("source_version", "2026.12-mvp"),
+                    with db.begin_nested():
+                        db.add(
+                            FoodNutrient(
+                                food_id=fid,
+                                nutrient_code=code,
+                                per_100g=None if val is None else float(val),
+                                source_name=item.get("source_name", "IFCT_2017_USDA_cooked_est"),
+                                source_version=item.get("source_version", "2026.12-mvp"),
+                            )
                         )
-                    )
-                    db.flush()
+                        db.flush()
                 except IntegrityError:
-                    db.rollback()
+                    pass
     try:
         db.commit()
     except IntegrityError:
@@ -131,30 +134,31 @@ def seed_exercises(db: Session) -> int:
     for ex in raw_ex:
         if db.get(Exercise, ex["id"]) is None:
             try:
-                db.add(
-                    Exercise(
-                        id=ex["id"],
-                        name=ex["name"],
-                        primary_muscles_json=json.dumps(ex["primary_muscles"]),
-                        secondary_muscles_json=json.dumps(ex.get("secondary_muscles", [])),
-                        direct_ratio=float(ex.get("direct_ratio", 0.5)),
-                        movement_pattern=ex["movement_pattern"],
-                        equipment_json=json.dumps(ex.get("equipment", [])),
-                        is_compound=bool(ex.get("is_compound", True)),
-                        difficulty=ex.get("difficulty", "beginner"),
-                        risk_tags_json=json.dumps(ex.get("risk_tags", [])),
-                        home_suitable=bool(ex.get("home_suitable", False)),
-                        substitution_group=ex["substitution_group"],
-                        setup_min=float(ex.get("setup_min", 1.0)),
-                        work_min_per_set=float(ex.get("work_min_per_set", 0.75)),
-                        rest_sec=int(ex.get("rest_sec", 90)),
-                        cues=ex.get("cues", ""),
+                with db.begin_nested():
+                    db.add(
+                        Exercise(
+                            id=ex["id"],
+                            name=ex["name"],
+                            primary_muscles_json=json.dumps(ex["primary_muscles"]),
+                            secondary_muscles_json=json.dumps(ex.get("secondary_muscles", [])),
+                            direct_ratio=float(ex.get("direct_ratio", 0.5)),
+                            movement_pattern=ex["movement_pattern"],
+                            equipment_json=json.dumps(ex.get("equipment", [])),
+                            is_compound=bool(ex.get("is_compound", True)),
+                            difficulty=ex.get("difficulty", "beginner"),
+                            risk_tags_json=json.dumps(ex.get("risk_tags", [])),
+                            home_suitable=bool(ex.get("home_suitable", False)),
+                            substitution_group=ex["substitution_group"],
+                            setup_min=float(ex.get("setup_min", 1.0)),
+                            work_min_per_set=float(ex.get("work_min_per_set", 0.75)),
+                            rest_sec=int(ex.get("rest_sec", 90)),
+                            cues=ex.get("cues", ""),
+                        )
                     )
-                )
-                db.flush()
+                    db.flush()
                 count += 1
             except IntegrityError:
-                db.rollback()
+                pass
     try:
         db.commit()
     except IntegrityError:

@@ -10,12 +10,16 @@ from fastapi.responses import FileResponse
 from app.api.routes import router as api_router
 from app.core.config import REPO_ROOT, settings
 from app.db.session import init_db
+from app.sarvam.client import close_shared_client
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    yield
+    try:
+        yield
+    finally:
+        await close_shared_client()
 
 
 app = FastAPI(

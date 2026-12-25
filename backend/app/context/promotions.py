@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -85,9 +86,21 @@ def detect_standing_promotions(db: Session, user_id: str) -> list[dict[str, Any]
         ctype = str(payload.get("type") or "")
         val = payload.get("value")
         normalized_val: Any = None
-        if ctype == "time_min" and not isinstance(val, bool) and isinstance(val, (int, float)):
+        if (
+            ctype == "time_min"
+            and not isinstance(val, bool)
+            and isinstance(val, (int, float))
+            and math.isfinite(val)
+            and int(val) > 0
+        ):
             normalized_val = int(val)
-        elif ctype == "budget_inr" and not isinstance(val, bool) and isinstance(val, (int, float)):
+        elif (
+            ctype == "budget_inr"
+            and not isinstance(val, bool)
+            and isinstance(val, (int, float))
+            and math.isfinite(val)
+            and float(val) >= 0.0
+        ):
             normalized_val = float(val)
         elif ctype == "gym_ok" and isinstance(val, bool):
             normalized_val = val

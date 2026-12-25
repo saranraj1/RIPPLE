@@ -27,7 +27,7 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 | Typical Fitness AI / Tracker | RIPPLE |
 | :--- | :--- |
 | Separate **Workout** & **Diet** tabs that don't talk to each other | **Cross-domain causal rippling:** one sentence (*"5h sleep, legs sore, 30 min, ₹70 dinner"*) bends **both** workout and meal plan from one `ContextSnapshot` SHA-256 hash |
-| LLM writes calories, workouts & DB state directly (hallucinations, unsafe swaps) | **AI understands, deterministic Python decides:** 9 Sarvam products handle voice, OCR, triage & speech; Pydantic v2 (`extra="forbid"`), `ConfirmCard` (`Explicit` / `Interpreted` / `Clarify`), and rules **`R1–R11`** control every mutation — **pain (`R8`) always overrides preferences (`R11`)** |
+| LLM writes calories, workouts & DB state directly (hallucinations, unsafe swaps) | **AI understands, deterministic Python decides:** 10 Sarvam products handle voice, OCR, transliteration, triage & speech; Pydantic v2 (`extra="forbid"`), `ConfirmCard` (`Explicit` / `Interpreted` / `Clarify`), and rules **`R1–R11`** control every mutation — **pain (`R8`) always overrides preferences (`R11`)** |
 | Treats missing logs/nutrients as `0` and assumes Western meal prices | **Epistemic honesty + India reality:** `NULL ≠ 0` (today's mass coverage % kept separate from 7d logging completeness), B12/Vit D never falsely diagnosed, and **`₹180/day` (`₹45 / ₹65 / ₹70`) hostel/mess optimization** with editable local prices |
 
 ---
@@ -64,6 +64,7 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 | **Saaras v4** | Live | `sarvam/stt.py` · `POST /api/voice/transcribe` | Sticky `MicBar` push-to-talk | Text input |
 | **Bulbul v3** | Live | `sarvam/tts.py` · `POST /api/tts` | Plan Diff `Listen`, Exercise Guide & Coach cues (optional **Instant Voice Cloning** via `SARVAM_CLONED_VOICE_ID` → `/voices/clone`) | On-screen text / `bulbul:v3` fallback |
 | **Mayura Translate** | Live | `sarvam/translate.py` · `POST /api/tts`, `/api/progress/recap` | Settings 10-language selector | Original English/Tamil text |
+| **Transliterate** | Live | `sarvam/transliterate.py` · `POST /api/interpret` (food-match fallback) | Tanglish / Tamil meal logging & food resolution | Exact + RapidFuzz catalog match |
 | **Document AI** | Live | `sarvam/doc_ai.py` · `POST /api/document/parse` | Nutrition → **Scan Menu / Label** | Quick food search / paste |
 | **Dictate** | Live | `sarvam/dictate.py` · `POST /api/voice/dictate` | Onboarding **Dictate** & Train **Mid-Workout Coach** | Text input |
 | **Sarvam Prism** | Live | `sarvam/prism.py` · `POST /api/triage/prism` | Train → **Mid-Workout Voice Coach** triage | Deterministic keyword triage |

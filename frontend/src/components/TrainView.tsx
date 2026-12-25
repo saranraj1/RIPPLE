@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -69,6 +69,8 @@ export const TrainView: React.FC<Props> = ({
   const onNotifyRef = useRef(onNotify);
   const catalogFetchAttemptedRef = useRef(false);
   const activePlanIdRef = useRef(planBundle?.plan_id);
+
+  const handleCloseGuide = useCallback(() => setGuideExercise(null), []);
 
   useEffect(() => {
     onNotifyRef.current = onNotify;
@@ -726,7 +728,7 @@ export const TrainView: React.FC<Props> = ({
         preferredLanguage={preferredLanguage}
         preferredLanguageLabel={preferredLanguageLabel}
         onRequireConsent={onRequireConsent}
-        onClose={() => setGuideExercise(null)}
+        onClose={handleCloseGuide}
         onNotify={onNotify}
       />
     </div>

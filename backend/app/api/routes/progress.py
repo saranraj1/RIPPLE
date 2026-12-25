@@ -67,13 +67,14 @@ def get_progress_week(
 @router.post("/progress/recap")
 async def progress_weekly_recap(
     body: ProgressRecapRequest,
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Generate a grounded 2-sentence weekly recap via Sarvam Token Factory (+ optional translation)."""
-    def _load_recap_stats() -> tuple[Any, dict[str, Any]]:
+    def _load_recap_stats() -> tuple[Any, Any, dict[str, Any]]:
         u, prof = _require_user(db, x_user_id, authorization, ripple_session)
         nutr = assess_nutrition_window(db, u.id, days=7)
         sets_logged = int(
@@ -92,7 +93,7 @@ async def progress_weekly_recap(
             .group_by(RecommendationFeedback.action)
         ).all()
         fb_counts = {action: int(cnt) for action, cnt in fb_rows}
-        return prof, {
+        return u, prof, {
             "complete_food_days": nutr["complete_days"],
             "window_days": nutr["days"],
             "sets_logged": sets_logged,
@@ -101,7 +102,8 @@ async def progress_weekly_recap(
             "feedback_reject": fb_counts.get("reject", 0),
         }
 
-    profile, stats = await run_in_threadpool(_load_recap_stats)
+    user, profile, stats = await run_in_threadpool(_load_recap_stats)
+    _check_rate_limit("progress_recap", f"{user.id}:{_client_ip(request)}", max_requests=20, window_seconds=60.0)
     lang = normalize_language_code(body.language_code or profile.preferred_language)
     if settings.sarvam_mode() != "live" or not profile.consent_sarvam_at:
         return {

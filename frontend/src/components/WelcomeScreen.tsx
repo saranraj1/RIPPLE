@@ -5,6 +5,7 @@ import { RippleWaves } from "./RippleWaves";
 interface Props {
   onEnterDemo: () => void;
   onStartOnboarding: () => void;
+  onClose?: () => void;
 }
 
 interface Vec3 {
@@ -80,12 +81,16 @@ const MACRO_ARCS = [
   { start: 4.44, end: 6.10, color: "rgba(230, 164, 76, 0.95)", glow: "rgba(230, 164, 76, 0.38)", label: "FAT" },
 ];
 
-export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding }) => {
+export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding, onClose }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pointerRef = useRef({ tx: 0, ty: 0, x: 0, y: 0 });
   const exitingRef = useRef(false);
   const exitStartRef = useRef(0);
   const exitTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onEnterDemoRef = useRef(onEnterDemo);
+  onEnterDemoRef.current = onEnterDemo;
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
@@ -100,15 +105,17 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding 
     };
   }, []);
 
+  const triggerExitRef = useRef<(cb: () => void) => void>(() => {});
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        triggerExit(onEnterDemo);
+        triggerExitRef.current(onCloseRef.current ?? onEnterDemoRef.current);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -423,6 +430,7 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding 
       cb();
     }, 480);
   };
+  triggerExitRef.current = triggerExit;
 
   return (
     <div

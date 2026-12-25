@@ -137,12 +137,18 @@ export default function App() {
       return false;
     }
   });
-  const [onboardingOpen, setOnboardingOpen] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      localStorage.getItem("ripple_welcome_seen") === "1" &&
-      localStorage.getItem("ripple_onboarded") !== "1"
-  );
+  const [welcomeReopened, setWelcomeReopened] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return (
+        localStorage.getItem("ripple_welcome_seen") === "1" &&
+        localStorage.getItem("ripple_onboarded") !== "1"
+      );
+    } catch {
+      return false;
+    }
+  });
   const [highlightRippleStrip, setHighlightRippleStrip] = useState(false);
   const highlightTimerRef = useRef<number | null>(null);
 
@@ -156,6 +162,7 @@ export default function App() {
       // Ignore storage errors in private/restricted browsers
     }
     setWelcomeOpen(false);
+    setWelcomeReopened(false);
     if (mode === "onboarding") {
       setOnboardingOpen(true);
       return;
@@ -180,6 +187,8 @@ export default function App() {
   const ttsReqIdRef = useRef(0);
   const languagesRef = useRef<LanguageOption[]>(languages);
   languagesRef.current = languages;
+  const preferredLanguageRef = useRef(preferredLanguage);
+  preferredLanguageRef.current = preferredLanguage;
 
   const activeLangMeta = languages.find((l) => l.code === preferredLanguage) || languages[0];
 
@@ -380,6 +389,8 @@ export default function App() {
   };
 
   const handleLanguageChange = async (code: string) => {
+    stopTts();
+    preferredLanguageRef.current = code;
     setPreferredLanguage(code);
     const meta = languages.find((l) => l.code === code);
     setTtsLabel(`Listen · ${meta ? meta.native : code}`);
@@ -393,7 +404,11 @@ export default function App() {
 
   const handleTryDemo = async () => {
     const s = await startDemoSession();
-    localStorage.setItem("ripple_onboarded", "1");
+    try {
+      localStorage.setItem("ripple_onboarded", "1");
+    } catch {
+      // Ignore storage errors in private/restricted browsers
+    }
     await applySessionData(s);
     setOnboardingOpen(false);
     setStatusMsg("Switched to Live Demo (Arun).");
@@ -414,7 +429,7 @@ export default function App() {
     setTtsBusy(false);
     setTtsPlaying(false);
     const activeLangNative =
-      languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
+      languagesRef.current.find((l) => l.code === preferredLanguageRef.current)?.native || "தமிழ்";
     setTtsLabel(`Listen · ${activeLangNative}`);
   };
 
@@ -443,14 +458,17 @@ export default function App() {
       if (reqId !== ttsReqIdRef.current) return;
       const audio = new Audio(`data:audio/${res.codec};base64,${res.audio_base64}`);
       audioRef.current = audio;
-      const activeLangNative =
-        languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
-      const idleLabel = `Listen · ${activeLangNative}`;
+      const getIdleLabel = () => {
+        const native =
+          languagesRef.current.find((l) => l.code === preferredLanguageRef.current)?.native || "தமிழ்";
+        return `Listen · ${native}`;
+      };
       audio.onended = () => {
         if (reqId !== ttsReqIdRef.current) return;
         audioRef.current = null;
         setTtsBusy(false);
         setTtsPlaying(false);
+        const idleLabel = getIdleLabel();
         setTtsLabel(res.cached ? `${idleLabel} (cached)` : idleLabel);
       };
       audio.onerror = () => {
@@ -458,7 +476,7 @@ export default function App() {
         audioRef.current = null;
         setTtsBusy(false);
         setTtsPlaying(false);
-        setTtsLabel(idleLabel);
+        setTtsLabel(getIdleLabel());
       };
       setTtsPlaying(true);
       setTtsLabel(res.cached ? "Stop · Playing (cached)…" : "Stop · Playing…");
@@ -472,7 +490,7 @@ export default function App() {
       audioRef.current = null;
       setTtsPlaying(false);
       const activeLangNative =
-        languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
+        languagesRef.current.find((l) => l.code === preferredLanguageRef.current)?.native || "தமிழ்";
       setTtsLabel(`Listen · ${activeLangNative}`);
       setErrorMsg(e instanceof Error ? e.message : "TTS playback unavailable — text explanation remains visible.");
     } finally {
@@ -510,18 +528,9 @@ export default function App() {
 
   const handleDeleteAll = async () => {
     setErrorMsg(null);
-    ttsReqIdRef.current += 1;
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    setTtsBusy(false);
-    setTtsPlaying(false);
-    const activeLangNative =
-      languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
-    setTtsLabel(`Listen · ${activeLangNative}`);
     try {
       await deleteAllData();
+      stopTts();
       setEvents([]);
       setPending(null);
       setPromotions([]);
@@ -579,7 +588,10 @@ export default function App() {
           <div className="mt-auto space-y-2.5">
             <button
               type="button"
-              onClick={() => setWelcomeOpen(true)}
+              onClick={() => {
+                setWelcomeReopened(true);
+                setWelcomeOpen(true);
+              }}
               className="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border border-transparent px-3.5 py-2 text-xs font-medium text-ink-muted transition hover:border-hairline hover:bg-white/5 hover:text-champagne"
             >
               <Info className="h-3.5 w-3.5 shrink-0" />
@@ -650,7 +662,10 @@ export default function App() {
               </span>
               <button
                 type="button"
-                onClick={() => setWelcomeOpen(true)}
+                onClick={() => {
+                  setWelcomeReopened(true);
+                  setWelcomeOpen(true);
+                }}
                 aria-label="Welcome & About RIPPLE"
                 title="Welcome / About"
                 className="flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface-inner text-ink-muted hover:text-champagne lg:hidden"
@@ -1476,6 +1491,14 @@ export default function App() {
         <WelcomeScreen
           onEnterDemo={() => dismissWelcome("demo")}
           onStartOnboarding={() => dismissWelcome("onboarding")}
+          onClose={
+            welcomeReopened
+              ? () => {
+                  setWelcomeOpen(false);
+                  setWelcomeReopened(false);
+                }
+              : undefined
+          }
         />
       )}
 
@@ -1484,7 +1507,11 @@ export default function App() {
         languages={languages}
         sarvamMode={sarvamMode}
         onAuthenticated={async (session) => {
-          localStorage.setItem("ripple_onboarded", "1");
+          try {
+            localStorage.setItem("ripple_onboarded", "1");
+          } catch {
+            // Ignore storage errors in private/restricted browsers
+          }
           await applySessionData(session);
           setOnboardingOpen(false);
           setStatusMsg(`Welcome, ${session.label}! Your Day 1 plan is ready.`);

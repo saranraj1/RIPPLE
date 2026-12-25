@@ -29,6 +29,9 @@ _ASCII_PAIN_RE = re.compile(
     r"\b(?:pain|hurt|hurts|ache|injury|sharp|pinch|swollen|strain|tear|vali)\b"
 )
 _SCRIPT_PAIN_KEYWORDS = ("வலி", "दर्द")
+_NUTRITION_DOMAIN_RE = re.compile(
+    r"\b(?:meal|ate|eat|idli|dosa|egg|dinner|lunch|breakfast)\b"
+)
 _WORKOUT_DOMAIN_RE = re.compile(
     r"\b(?:workout|gym|set|sets|squat|bench|press|row|pain|sore|vali|knee|shoulder|back)\b"
 )
@@ -38,7 +41,7 @@ def deterministic_triage_fallback(user_text: str) -> dict[str, Any]:
     """Safe offline/manual fallback for safety triage when Sarvam Prism is unavailable."""
     low = (user_text or "").lower()
     has_pain = any(kw in low for kw in _SCRIPT_PAIN_KEYWORDS) or bool(_ASCII_PAIN_RE.search(low))
-    if any(k in low for k in ("meal", "ate", "eat", "idli", "dosa", "egg", "dinner", "lunch", "breakfast")):
+    if _NUTRITION_DOMAIN_RE.search(low):
         domain = "nutrition"
     elif has_pain or _WORKOUT_DOMAIN_RE.search(low):
         domain = "workout"

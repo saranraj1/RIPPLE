@@ -257,8 +257,9 @@ export const MicBar: React.FC<Props> = ({
             <button
               key={text}
               type="button"
+              disabled={disabled}
               onClick={() => onTranscriptChange(text)}
-              className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs text-ink transition hover:border-ember/50 hover:bg-surface-inner"
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs text-ink transition hover:border-ember/50 hover:bg-surface-inner disabled:opacity-40 disabled:hover:border-hairline disabled:hover:bg-surface"
             >
               <Icon className="h-3.5 w-3.5 text-ember" />
               <span>{text}</span>

@@ -78,8 +78,12 @@ def test_cross_domain_recovery_and_constraint_ripple(db_session):
 def test_constraint_scope_precedence_today_beats_later_standing(db_session):
     from datetime import datetime, timedelta, timezone
 
+    from app.context.events import to_local_date
+
     now = datetime.now(timezone.utc)
-    t_early = now.replace(hour=0, minute=1, second=0, microsecond=0)
+    ist = timezone(timedelta(hours=5, minutes=30))
+    today_ist = to_local_date(now)
+    t_early = datetime(today_ist.year, today_ist.month, today_ist.day, 0, 1, 0, tzinfo=ist)
     t_late = t_early + timedelta(minutes=30)
     t_yesterday = now - timedelta(days=1)
 
