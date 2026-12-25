@@ -167,13 +167,13 @@ def seed_synthetic_arun_history(db: Session, user_id: str = DEMO_USER_ID) -> Non
     db.commit()
 
 
-def ensure_demo_user(db: Session, *, with_history: bool = True) -> tuple[User, Profile]:
+def ensure_demo_user(db: Session, *, with_history: bool = False) -> tuple[User, Profile]:
     user = db.get(User, DEMO_USER_ID)
     if user is None:
         user = User(
             id=DEMO_USER_ID,
-            label="Arun (Chennai Hostel — Synthetic Demo)",
-            is_synthetic=True,
+            label="RIPPLE User (Fresh Start)",
+            is_synthetic=False,
             created_at=utc_now_iso(),
         )
         db.add(user)
@@ -197,9 +197,9 @@ def ensure_demo_user(db: Session, *, with_history: bool = True) -> tuple[User, P
         db.flush()
 
     db.commit()
+    seed_foods(db)
+    seed_exercises(db)
     if with_history:
-        seed_foods(db)
-        seed_exercises(db)
         seed_synthetic_arun_history(db, user.id)
     db.refresh(user)
     db.refresh(profile)

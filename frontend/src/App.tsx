@@ -307,7 +307,7 @@ export default function App() {
             <div className="flex items-center gap-2.5">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-volt/50 bg-volt/10 px-3 py-1 text-xs font-medium text-volt">
                 <FlaskConical className="h-3.5 w-3.5" />
-                Synthetic demo
+                Live session
               </span>
               <button
                 type="button"

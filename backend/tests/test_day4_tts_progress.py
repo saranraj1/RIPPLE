@@ -77,6 +77,6 @@ def test_progress_week_endpoint(test_ctx):
         json={"plan_id": pb["plan_id"], "target_type": "plan", "target_id": pb["plan_id"], "action": "accept"},
     )
     prog = client.get("/api/progress/week").json()
-    assert prog["complete_food_days"] == 5
+    assert prog["complete_food_days"] == 0
     assert prog["sets_logged"] >= 1
     assert prog["feedback_summary"]["accept"] == 1
