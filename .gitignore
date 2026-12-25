@@ -6,6 +6,8 @@
 # Workspace & local artifacts
 .reentry/
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 scripts/smoke_out/
