@@ -79,6 +79,7 @@ export const NutritionView: React.FC<Props> = ({
 }) => {
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const [docBusy, setDocBusy] = useState(false);
+  const [docNote, setDocNote] = useState<string | null>(null);
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
   const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
   const [query, setQuery] = useState("");
@@ -411,15 +412,24 @@ export const NutritionView: React.FC<Props> = ({
                 }
                 setDocBusy(true);
                 setError(null);
+                setDocNote("Scanning document with Sarvam Document AI…");
                 try {
                   const res = await parseDocumentMenu(file, "en-IN");
                   if (res.status === "pending" && res.proposal) {
+                    setDocNote(null);
                     onDocumentParsed?.(res);
                   } else {
-                    setError(res.error || "Document parsed, but no meal items were extracted.");
+                    setDocNote(
+                      res.error ||
+                        "No food text found. Document AI reads printed menus, PDFs, and nutrition labels (not raw fruit/plate photos)."
+                    );
                   }
                 } catch (err) {
-                  setError(err instanceof Error ? err.message : "Could not parse document.");
+                  setDocNote(
+                    err instanceof Error
+                      ? err.message
+                      : "Could not parse document. Try a clear printed menu or PDF."
+                  );
                 } finally {
                   setDocBusy(false);
                 }
@@ -481,6 +491,12 @@ export const NutritionView: React.FC<Props> = ({
             />
           </div>
         </div>
+
+        {docNote && (
+          <div className="mt-3 rounded-xl border border-ember/35 bg-[#1D160B] px-3 py-2 text-xs text-champagne">
+            {docNote}
+          </div>
+        )}
 
         {priceNote && (
           <div className="mt-3 rounded-xl border border-sage/35 bg-sage-soft px-3 py-2 text-xs text-sage">

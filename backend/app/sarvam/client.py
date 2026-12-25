@@ -104,7 +104,7 @@ async def sarvam_request(
                     continue
                 raise SarvamUnavailableError("Sarvam network error. Please try again.") from exc
 
-            if resp.status_code == 200:
+            if 200 <= resp.status_code < 300:
                 return resp
 
             if resp.status_code in (401, 403):
