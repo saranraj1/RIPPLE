@@ -127,14 +127,17 @@ export default function App() {
     }
   };
 
+  const [nutritionRefresh, setNutritionRefresh] = useState(0);
+
   const handleConfirm = async (edited: RippleExtractionProposal) => {
     if (!pending) return;
     setErrorMsg(null);
-    const res = await confirmInterpretation(pending.interpretation_id, edited);
+    const res = await confirmInterpretation(pending.interpretation_id, edited, pending.resolved_meals);
     setSnapshotHash(res.snapshot_hash);
     setEvents(res.events);
     setPending(null);
     setTranscript("");
+    setNutritionRefresh((n) => n + 1);
     setStatusMsg(`Saved ${res.events_created.length} event(s). Context snapshot updated.`);
   };
 
@@ -560,7 +563,7 @@ export default function App() {
               </>
             )}
 
-            {tab === "nutrition" && !pending?.proposal && <NutritionView />}
+            {tab === "nutrition" && !pending?.proposal && <NutritionView refreshToken={nutritionRefresh} />}
 
             {tab === "train" && !pending?.proposal && (
               <div className="ripple-card rounded-2xl p-6 text-sm text-ink-muted">

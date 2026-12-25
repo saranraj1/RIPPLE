@@ -1,20 +1,27 @@
-import React from "react";
-import { Bone, Calendar, Check, Droplet, Info, Sun, type LucideIcon } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Bone, Calendar, Check, Droplet, Info, Plus, Search, Sun } from "lucide-react";
+import {
+  fetchNutritionAssessment,
+  fetchNutritionDay,
+  logMealApi,
+  searchFoodsApi,
+  toggleDayComplete,
+} from "../services/api";
+import type {
+  FoodSearchItem,
+  NutritionAssessmentResponse,
+  NutritionDayResponse,
+} from "../types/api";
 
-interface RadialRingProps {
-  pct: number;
-  color: string;
-  trackColor: string;
-}
-
-const RadialRing: React.FC<RadialRingProps> = ({ pct, color, trackColor }) => {
+const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) => {
   const r = 24;
   const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - pct / 100);
+  const clamped = Math.max(0, Math.min(100, pct));
+  const offset = circ * (1 - clamped / 100);
   return (
     <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
       <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60">
-        <circle cx="30" cy="30" r={r} fill="none" stroke={trackColor} strokeWidth="5" />
+        <circle cx="30" cy="30" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="5" />
         <circle
           cx="30"
           cy="30"
@@ -27,186 +34,296 @@ const RadialRing: React.FC<RadialRingProps> = ({ pct, color, trackColor }) => {
           strokeDashoffset={offset}
         />
       </svg>
-      <span className="absolute text-xs font-semibold text-ink tabular-nums">{pct}%</span>
+      <span className="absolute text-xs font-semibold text-ink tabular-nums">{Math.round(clamped)}%</span>
     </div>
   );
 };
 
-const MiniBars: React.FC<{ color: string; heights: number[] }> = ({ color, heights }) => (
-  <div className="mt-4 flex items-end gap-1.5" aria-hidden="true">
-    {heights.map((h, i) => (
-      <span
-        key={i}
-        className="w-2 rounded-full"
-        style={{ height: `${h}px`, backgroundColor: color, opacity: 0.45 + i * 0.1 }}
-      />
-    ))}
-  </div>
-);
-
-interface AssessedCard {
-  name: string;
-  value: string;
-  pct: number;
-  tone: "volt" | "amber";
-  icon: LucideIcon;
-  badge?: string;
-  bars?: number[];
+interface Props {
+  refreshToken: number;
 }
 
-const ASSESSED: AssessedCard[] = [
-  {
-    name: "Protein",
-    value: "≥ 68 g",
-    pct: 96,
-    tone: "volt",
-    icon: Droplet,
-    bars: [12, 16, 20, 22, 18, 24],
-  },
-  {
-    name: "Calcium",
-    value: "≥ 410 mg",
-    pct: 84,
-    tone: "volt",
-    icon: Bone,
-    bars: [10, 14, 18, 16, 22, 20],
-  },
-  {
-    name: "Iron",
-    value: "≥ 9.4 mg",
-    pct: 78,
-    tone: "amber",
-    icon: Droplet,
-    badge: "Insufficient data",
-  },
-];
+export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
+  const [day, setDay] = useState<NutritionDayResponse | null>(null);
+  const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<FoodSearchItem[]>([]);
+  const [slot, setSlot] = useState("lunch");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-const NON_ASSESSABLE = [
-  { name: "Vitamin B12", badge: "B12" },
-  { name: "Vitamin D", icon: Sun },
-];
+  const load = async () => {
+    try {
+      setError(null);
+      const [d, a] = await Promise.all([fetchNutritionDay(), fetchNutritionAssessment(7)]);
+      setDay(d);
+      setAssess(a);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load nutrition data.");
+    }
+  };
 
-const DAYS = [
-  { day: "Mon", done: true },
-  { day: "Tue", done: true },
-  { day: "Wed", done: true },
-  { day: "Thu", done: true },
-  { day: "Fri", done: true },
-  { day: "Sat", done: false },
-  { day: "Sun", done: false },
-];
+  useEffect(() => {
+    load();
+  }, [refreshToken]);
 
-export const NutritionView: React.FC = () => (
-  <div className="space-y-5">
-    <div>
-      <div className="flex items-center gap-3">
-        <span className="h-8 w-1 rounded-full bg-volt" aria-hidden="true" />
-        <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-          Logged intake with <span className="text-volt">honest coverage</span>
-        </h1>
-      </div>
-      <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-white/10 bg-[#111917] px-3.5 py-1.5 text-xs text-ink-muted">
-        <Calendar className="h-3.5 w-3.5 text-ink" />
-        <span className="font-medium text-ink">5 of 7 days complete</span>
-        <span>· Incomplete days are never counted as zero</span>
-        <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
-          Synthetic preview (Day 2 API)
-        </span>
-      </div>
-    </div>
+  useEffect(() => {
+    const t = window.setTimeout(async () => {
+      if (!query.trim()) {
+        setResults([]);
+        return;
+      }
+      try {
+        const res = await searchFoodsApi(query.trim());
+        setResults(res.items);
+      } catch {
+        // ignore transient search error
+      }
+    }, 180);
+    return () => window.clearTimeout(t);
+  }, [query]);
 
-    {/* 5-column nutrient honesty grid */}
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-      {ASSESSED.map((c) => {
-        const Icon = c.icon;
-        const isAmber = c.tone === "amber";
-        return (
-          <div
-            key={c.name}
-            className={`flex flex-col justify-between rounded-2xl p-4 ${
-              isAmber ? "ripple-card-amber" : "ripple-card-volt"
+  const handleAdd = async (food: FoodSearchItem) => {
+    setBusy(true);
+    try {
+      await logMealApi(food.id, 1, slot);
+      setQuery("");
+      setResults([]);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not log meal.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleComplete = async () => {
+    if (!day) return;
+    setBusy(true);
+    try {
+      await toggleDayComplete(day.date, !day.is_complete);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const featured = [
+    { code: "protein_g", icon: Droplet },
+    { code: "calcium_mg", icon: Bone },
+    { code: "iron_mg", icon: Droplet },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-3">
+            <span className="h-8 w-1 rounded-full bg-volt" aria-hidden="true" />
+            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              Logged intake with <span className="text-volt">honest coverage</span>
+            </h1>
+          </div>
+          <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-white/10 bg-[#111917] px-3.5 py-1.5 text-xs text-ink-muted">
+            <Calendar className="h-3.5 w-3.5 text-ink" />
+            <span className="font-medium text-ink tabular-nums">
+              {assess ? `${assess.complete_days} of ${assess.days} days complete` : "Loading…"}
+            </span>
+            <span>· Incomplete days are never counted as zero</span>
+            <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
+              Live SQLite
+            </span>
+          </div>
+        </div>
+
+        {day && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleToggleComplete}
+            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              day.is_complete
+                ? "border border-volt/40 bg-[#122017] text-volt"
+                : "bg-volt text-[#0A0F0D] hover:bg-volt-hover"
             }`}
           >
-            <div>
-              <Icon className={`mb-2 h-5 w-5 ${isAmber ? "text-amber" : "text-volt"}`} />
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-medium text-ink">{c.name}</p>
-                  <p className="mt-0.5 text-xl font-bold text-ink tabular-nums">{c.value}</p>
+            {day.is_complete ? "✓ Today marked complete" : "Mark today complete"}
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs text-danger">
+          {error}
+        </div>
+      )}
+
+      {/* 5-column nutrient honesty grid (live data!) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {featured.map(({ code, icon: Icon }) => {
+          const entry = day?.nutrients[code];
+          const pat = assess?.patterns[code];
+          const cov = entry?.coverage_pct ?? 0;
+          const isWarn = cov < 80 || pat?.status === "insufficient_data" || pat?.status === "insufficient_logging";
+          const displayVal =
+            entry?.lower_bound !== null && entry?.lower_bound !== undefined
+              ? `≥ ${entry.lower_bound} ${entry.unit}`
+              : "Unknown";
+          return (
+            <div
+              key={code}
+              className={`flex flex-col justify-between rounded-2xl p-4 ${
+                isWarn ? "ripple-card-amber" : "ripple-card-volt"
+              }`}
+            >
+              <div>
+                <Icon className={`mb-2 h-5 w-5 ${isWarn ? "text-amber" : "text-volt"}`} />
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium text-ink">{entry?.label || code}</p>
+                    <p className="mt-0.5 text-xl font-bold text-ink tabular-nums">{displayVal}</p>
+                  </div>
+                  <RadialRing pct={cov} color={isWarn ? "#F5B041" : "#C6F94A"} />
                 </div>
-                <RadialRing
-                  pct={c.pct}
-                  color={isAmber ? "#F5B041" : "#C6F94A"}
-                  trackColor="rgba(255,255,255,0.12)"
-                />
+              </div>
+              <div
+                className={`mt-4 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+                  isWarn
+                    ? "border-amber/35 bg-amber/10 text-amber"
+                    : "border-volt/25 bg-volt/10 text-volt"
+                }`}
+              >
+                <Info className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {pat?.status === "insufficient_data"
+                    ? "Insufficient data"
+                    : pat?.status === "insufficient_logging"
+                    ? "Insufficient logging"
+                    : `${Math.round(cov)}% mass covered`}
+                </span>
               </div>
             </div>
+          );
+        })}
 
-            {c.badge ? (
-              <div className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-amber/35 bg-amber/10 px-2.5 py-1.5 text-xs font-medium text-amber">
-                <Info className="h-3.5 w-3.5 shrink-0" />
-                <span>{c.badge}</span>
-              </div>
-            ) : (
-              c.bars && <MiniBars color="#C6F94A" heights={c.bars} />
-            )}
-          </div>
-        );
-      })}
-
-      {NON_ASSESSABLE.map((item) => (
-        <div key={item.name} className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
+        <div className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
           <div>
-            {item.badge ? (
-              <span className="mb-2 inline-flex h-6 items-center rounded border border-white/25 px-1.5 text-[10px] font-bold text-ink">
-                {item.badge}
-              </span>
-            ) : (
-              <Sun className="mb-2 h-5 w-5 text-ink" />
-            )}
-            <p className="text-sm font-semibold text-ink">{item.name}</p>
+            <span className="mb-2 inline-flex h-6 items-center rounded border border-white/25 px-1.5 text-[10px] font-bold text-ink">
+              B12
+            </span>
+            <p className="text-sm font-semibold text-ink">Vitamin B12</p>
           </div>
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-[#0D1314] p-2.5 text-xs leading-snug text-ink-muted">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted" />
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>Not assessable from food logs</span>
           </div>
         </div>
-      ))}
-    </div>
 
-    {/* 7-day completeness strip */}
-    <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5">
-      <div className="flex shrink-0 items-center gap-2.5">
-        <Calendar className="h-5 w-5 text-ink" />
-        <h2 className="text-sm font-semibold text-ink">7-Day Completeness</h2>
-      </div>
-      <div className="grid flex-1 grid-cols-4 gap-2.5 sm:grid-cols-7">
-        {DAYS.map((d) => (
-          <div
-            key={d.day}
-            className={`flex flex-col items-center gap-2 rounded-xl border py-3 ${
-              d.done
-                ? "border-volt/35 bg-[#122017]"
-                : "border-white/10 bg-[#0E1415]"
-            }`}
-          >
-            <span className="text-xs font-medium text-ink">{d.day}</span>
-            {d.done ? (
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-volt text-[#0A0F0D]">
-                <Check className="h-3.5 w-3.5 stroke-[3]" />
-              </span>
-            ) : (
-              <span className="h-6 w-6 rounded-full border-2 border-white/25" />
-            )}
+        <div className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
+          <div>
+            <Sun className="mb-2 h-5 w-5 text-ink" />
+            <p className="text-sm font-semibold text-ink">Vitamin D</p>
           </div>
-        ))}
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-[#0D1314] p-2.5 text-xs leading-snug text-ink-muted">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>Not assessable from food logs</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick manual food search & log (uses 55-food DB + Tamil aliases) */}
+      <div className="ripple-card rounded-2xl p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-ink">Quick Food Log (55 South Indian &amp; Hostel Foods)</h2>
+          <span className="text-xs text-ink-muted tabular-nums">
+            Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g
+          </span>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <select
+            value={slot}
+            onChange={(e) => setSlot(e.target.value)}
+            className="min-h-[42px] rounded-xl border border-white/10 bg-surface-inner px-3 text-xs text-ink focus:border-volt/50 focus:outline-none"
+          >
+            <option value="breakfast">Breakfast</option>
+            <option value="lunch">Lunch</option>
+            <option value="dinner">Dinner</option>
+            <option value="snack">Snack</option>
+          </select>
+          <div className="flex min-h-[42px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-surface-inner px-3">
+            <Search className="h-4 w-4 shrink-0 text-ink-muted" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search food or Tamil alias (e.g. idli, இட்லி, muttai, sambar)..."
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {results.length > 0 && (
+          <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {results.map((f) => (
+              <li
+                key={f.id}
+                className="flex items-center justify-between rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs"
+              >
+                <div>
+                  <p className="font-medium text-ink">{f.name}</p>
+                  <p className="text-ink-muted tabular-nums">
+                    1 {f.serving_unit} ({f.grams_per_unit} g) · ≈ ₹{f.approx_price_inr}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleAdd(f)}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-volt px-2.5 py-1 text-xs font-semibold text-[#0A0F0D] hover:bg-volt-hover disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* 7-day completeness strip */}
+      <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <Calendar className="h-5 w-5 text-ink" />
+          <h2 className="text-sm font-semibold text-ink">7-Day Completeness</h2>
+        </div>
+        <div className="grid flex-1 grid-cols-4 gap-2.5 sm:grid-cols-7">
+          {(assess?.day_completeness || []).map((d) => (
+            <div
+              key={d.date}
+              className={`flex flex-col items-center gap-2 rounded-xl border py-3 ${
+                d.is_complete ? "border-volt/35 bg-[#122017]" : "border-white/10 bg-[#0E1415]"
+              }`}
+            >
+              <span className="text-xs font-medium text-ink">{d.label}</span>
+              {d.is_complete ? (
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-volt text-[#0A0F0D]">
+                  <Check className="h-3.5 w-3.5 stroke-[3]" />
+                </span>
+              ) : (
+                <span className="h-6 w-6 rounded-full border-2 border-white/25" />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Bottom disclaimer */}
+      <div className="ripple-card flex items-center gap-3 rounded-2xl px-4 py-3 text-xs text-ink-muted">
+        <Info className="h-4 w-4 shrink-0 text-ink-muted" />
+        <span>
+          {assess?.disclaimer || "Describes recorded food logs, not blood levels or a medical diagnosis."} Prices are approximate and user-editable.
+        </span>
       </div>
     </div>
-
-    {/* Bottom disclaimer */}
-    <div className="ripple-card flex items-center gap-3 rounded-2xl px-4 py-3 text-xs text-ink-muted">
-      <Info className="h-4 w-4 shrink-0 text-ink-muted" />
-      <span>Describes recorded food logs, not blood levels or a medical diagnosis.</span>
-    </div>
-  </div>
-);
+  );
+};

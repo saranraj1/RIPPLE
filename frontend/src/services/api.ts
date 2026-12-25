@@ -1,7 +1,11 @@
 import type {
   ConfirmResponse,
   DemoSessionResponse,
+  FoodSearchItem,
   InterpretResponse,
+  NutritionAssessmentResponse,
+  NutritionDayResponse,
+  ResolvedMealItem,
   RippleExtractionProposal,
   TranscribeResponse,
 } from "../types/api";
@@ -81,12 +85,55 @@ export async function interpretText(text: string): Promise<InterpretResponse> {
 
 export async function confirmInterpretation(
   interpretationId: string,
-  editedProposal: RippleExtractionProposal
+  editedProposal: RippleExtractionProposal,
+  resolvedMeals?: ResolvedMealItem[]
 ): Promise<ConfirmResponse> {
   const res = await fetch(`/api/interpret/${interpretationId}/confirm`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
-    body: JSON.stringify({ edited_proposal: editedProposal }),
+    body: JSON.stringify({ edited_proposal: editedProposal, resolved_meals: resolvedMeals }),
+  });
+  return handleJson(res);
+}
+
+export async function fetchNutritionDay(dateStr?: string): Promise<NutritionDayResponse> {
+  const qs = dateStr ? `?date=${encodeURIComponent(dateStr)}` : "";
+  const res = await fetch(`/api/nutrition/day${qs}`, {
+    headers: { "X-User-Id": getSavedUserId() },
+  });
+  return handleJson(res);
+}
+
+export async function fetchNutritionAssessment(days = 7): Promise<NutritionAssessmentResponse> {
+  const res = await fetch(`/api/nutrition/assessment?days=${days}`, {
+    headers: { "X-User-Id": getSavedUserId() },
+  });
+  return handleJson(res);
+}
+
+export async function searchFoodsApi(q: string): Promise<{ items: FoodSearchItem[] }> {
+  const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&limit=10`);
+  return handleJson(res);
+}
+
+export async function logMealApi(
+  foodId: string,
+  qty: number,
+  slot: string
+): Promise<{ event_id: string; nutrition_day: NutritionDayResponse }> {
+  const res = await fetch("/api/meals", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify({ slot, items: [{ food_id: foodId, qty }] }),
+  });
+  return handleJson(res);
+}
+
+export async function toggleDayComplete(dateStr: string, isComplete: boolean): Promise<{ date: string; is_complete: boolean }> {
+  const res = await fetch("/api/day/complete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify({ date: dateStr, is_complete: isComplete }),
   });
   return handleJson(res);
 }

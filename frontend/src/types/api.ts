@@ -72,6 +72,25 @@ export interface TranscribeResponse {
   latency_ms: number;
 }
 
+export interface ResolvedMealItem {
+  name_as_said: string;
+  qty: number | null;
+  unit: string | null;
+  slot: string | null;
+  status: "resolved" | "ambiguous" | "unresolved";
+  food_id: string | null;
+  food_name: string | null;
+  confidence: number;
+  candidates: {
+    food_id: string;
+    name: string;
+    score: number;
+    serving_unit: string;
+    grams_per_unit: number;
+    approx_price_inr: number;
+  }[];
+}
+
 export interface InterpretResponse {
   interpretation_id: string;
   status: "pending" | "failed";
@@ -79,9 +98,66 @@ export interface InterpretResponse {
   error?: string;
   raw_text: string;
   proposal?: RippleExtractionProposal;
+  resolved_meals?: ResolvedMealItem[];
   needs_clarification?: string[];
   latency_ms: number;
   attempts?: number;
+}
+
+export interface NutrientDayEntry {
+  code: string;
+  label: string;
+  unit: string;
+  lower_bound: number | null;
+  coverage_pct: number;
+  known_mass_g: number;
+}
+
+export interface NutritionDayResponse {
+  date: string;
+  is_complete: boolean;
+  total_mass_g: number;
+  approx_cost_inr: number;
+  logged_item_count: number;
+  unresolved_items: string[];
+  nutrients: Record<string, NutrientDayEntry>;
+  non_assessable: { code: string; label: string; reason: string }[];
+}
+
+export interface NutritionPatternEntry {
+  code: string;
+  label: string;
+  unit: string;
+  status: string;
+  avg_lower_bound: number | null;
+  avg_coverage_pct: number;
+  reference: number;
+  note: string;
+}
+
+export interface NutritionAssessmentResponse {
+  days: number;
+  complete_days: number;
+  day_completeness: {
+    date: string;
+    label: string;
+    is_complete: boolean;
+    logged_item_count: number;
+    approx_cost_inr: number;
+  }[];
+  patterns: Record<string, NutritionPatternEntry>;
+  non_assessable: { code: string; label: string; reason: string }[];
+  disclaimer: string;
+}
+
+export interface FoodSearchItem {
+  id: string;
+  name: string;
+  category: string;
+  serving_unit: string;
+  grams_per_unit: number;
+  approx_price_inr: number;
+  score?: number;
 }
 
 export interface ConfirmResponse {

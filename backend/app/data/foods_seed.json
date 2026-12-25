@@ -1,0 +1,1740 @@
+[
+  {
+    "id": "idli",
+    "name": "Idli",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 40,
+    "approx_price_inr": 10,
+    "aliases": [
+      "idly",
+      "இட்லி",
+      "ithli"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.9,
+      "carbs_g": 28.0,
+      "fat_g": 0.4,
+      "fibre_g": 1.2,
+      "iron_mg": 0.8,
+      "calcium_mg": 12,
+      "zinc_mg": 0.4,
+      "magnesium_mg": 16,
+      "potassium_mg": 65,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": 18
+    }
+  },
+  {
+    "id": "dosa",
+    "name": "Plain Dosa",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 80,
+    "approx_price_inr": 20,
+    "aliases": [
+      "dosai",
+      "தோசை",
+      "thosai"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.5,
+      "carbs_g": 29.0,
+      "fat_g": 3.8,
+      "fibre_g": 1.0,
+      "iron_mg": 0.9,
+      "calcium_mg": 15,
+      "zinc_mg": 0.5,
+      "magnesium_mg": 18,
+      "potassium_mg": 82,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": 16
+    }
+  },
+  {
+    "id": "egg_dosa",
+    "name": "Egg Dosa",
+    "category": "tiffin",
+    "diet_tags": [
+      "egg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 120,
+    "approx_price_inr": 30,
+    "aliases": [
+      "muttai dosa",
+      "முட்டை தோசை"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 7.2,
+      "carbs_g": 20.5,
+      "fat_g": 6.2,
+      "fibre_g": 0.7,
+      "iron_mg": 1.3,
+      "calcium_mg": 30,
+      "zinc_mg": 0.8,
+      "magnesium_mg": 16,
+      "potassium_mg": 105,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 82,
+      "folate_mcg": 28
+    }
+  },
+  {
+    "id": "masala_dosa",
+    "name": "Masala Dosa",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 150,
+    "approx_price_inr": 45,
+    "aliases": [
+      "masala dosai",
+      "மசாலா தோசை"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.2,
+      "carbs_g": 26.0,
+      "fat_g": 4.5,
+      "fibre_g": 1.6,
+      "iron_mg": 1.1,
+      "calcium_mg": 18,
+      "zinc_mg": 0.5,
+      "magnesium_mg": 22,
+      "potassium_mg": 195,
+      "vit_c_mg": 4,
+      "vit_a_mcg": null,
+      "folate_mcg": 19
+    }
+  },
+  {
+    "id": "rava_dosa",
+    "name": "Rava Dosa",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 95,
+    "approx_price_inr": 35,
+    "aliases": [
+      "ரவா தோசை"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.4,
+      "carbs_g": 30.0,
+      "fat_g": 4.9,
+      "fibre_g": 1.2,
+      "iron_mg": 0.9,
+      "calcium_mg": 16,
+      "zinc_mg": null,
+      "magnesium_mg": 18,
+      "potassium_mg": 70,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "uthappam",
+    "name": "Onion Uthappam",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 120,
+    "approx_price_inr": 35,
+    "aliases": [
+      "ooththappam",
+      "ஊத்தப்பம்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.6,
+      "carbs_g": 25.0,
+      "fat_g": 3.1,
+      "fibre_g": 1.4,
+      "iron_mg": 0.8,
+      "calcium_mg": 18,
+      "zinc_mg": 0.4,
+      "magnesium_mg": 19,
+      "potassium_mg": 98,
+      "vit_c_mg": 2,
+      "vit_a_mcg": null,
+      "folate_mcg": 18
+    }
+  },
+  {
+    "id": "pongal",
+    "name": "Ven Pongal",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 200,
+    "approx_price_inr": 35,
+    "aliases": [
+      "ven pongal",
+      "வெண் பொங்கல்",
+      "khara pongal"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 4.1,
+      "carbs_g": 21.0,
+      "fat_g": 5.2,
+      "fibre_g": 1.3,
+      "iron_mg": 0.7,
+      "calcium_mg": 18,
+      "zinc_mg": 0.6,
+      "magnesium_mg": 22,
+      "potassium_mg": 92,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 38,
+      "folate_mcg": 24
+    }
+  },
+  {
+    "id": "upma",
+    "name": "Rava Upma",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 200,
+    "approx_price_inr": 25,
+    "aliases": [
+      "uppuma",
+      "உப்புமா"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.2,
+      "carbs_g": 22.5,
+      "fat_g": 3.5,
+      "fibre_g": 1.4,
+      "iron_mg": 0.8,
+      "calcium_mg": 14,
+      "zinc_mg": 0.4,
+      "magnesium_mg": 20,
+      "potassium_mg": 85,
+      "vit_c_mg": 1,
+      "vit_a_mcg": null,
+      "folate_mcg": 14
+    }
+  },
+  {
+    "id": "appam",
+    "name": "Appam",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 60,
+    "approx_price_inr": 15,
+    "aliases": [
+      "ஆப்பம்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.2,
+      "carbs_g": 24.0,
+      "fat_g": 1.2,
+      "fibre_g": 0.8,
+      "iron_mg": 0.5,
+      "calcium_mg": 8,
+      "zinc_mg": null,
+      "magnesium_mg": 12,
+      "potassium_mg": 48,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "idiappam",
+    "name": "Idiappam",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 60,
+    "approx_price_inr": 15,
+    "aliases": [
+      "string hoppers",
+      "இடியாப்பம்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.4,
+      "carbs_g": 27.0,
+      "fat_g": 0.6,
+      "fibre_g": 0.9,
+      "iron_mg": 0.4,
+      "calcium_mg": 9,
+      "zinc_mg": null,
+      "magnesium_mg": 14,
+      "potassium_mg": 42,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "poori",
+    "name": "Poori",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 50,
+    "approx_price_inr": 15,
+    "aliases": [
+      "puri",
+      "பூரி"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 4.2,
+      "carbs_g": 29.0,
+      "fat_g": 14.0,
+      "fibre_g": 2.2,
+      "iron_mg": 1.5,
+      "calcium_mg": 18,
+      "zinc_mg": 0.6,
+      "magnesium_mg": 36,
+      "potassium_mg": 98,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": 16
+    }
+  },
+  {
+    "id": "vadai",
+    "name": "Medu Vadai",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 50,
+    "approx_price_inr": 15,
+    "aliases": [
+      "vada",
+      "வடை",
+      "medu vada"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 7.8,
+      "carbs_g": 24.0,
+      "fat_g": 12.5,
+      "fibre_g": 3.6,
+      "iron_mg": 1.9,
+      "calcium_mg": 32,
+      "zinc_mg": 0.8,
+      "magnesium_mg": 45,
+      "potassium_mg": 210,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": 38
+    }
+  },
+  {
+    "id": "sambar",
+    "name": "Sambar",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 150,
+    "approx_price_inr": 15,
+    "aliases": [
+      "சாம்பார்",
+      "sambaar",
+      "champaar"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.8,
+      "carbs_g": 10.5,
+      "fat_g": 1.8,
+      "fibre_g": 2.4,
+      "iron_mg": 1.1,
+      "calcium_mg": 24,
+      "zinc_mg": 0.5,
+      "magnesium_mg": 24,
+      "potassium_mg": 175,
+      "vit_c_mg": 4,
+      "vit_a_mcg": 34,
+      "folate_mcg": 22
+    }
+  },
+  {
+    "id": "chutney_coconut",
+    "name": "Coconut Chutney",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 50,
+    "approx_price_inr": 10,
+    "aliases": [
+      "thengai chutney",
+      "தேங்காய் சட்னி"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.1,
+      "carbs_g": 6.2,
+      "fat_g": 11.5,
+      "fibre_g": 3.2,
+      "iron_mg": 0.8,
+      "calcium_mg": 12,
+      "zinc_mg": 0.4,
+      "magnesium_mg": 18,
+      "potassium_mg": 140,
+      "vit_c_mg": 1,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "chutney_tomato",
+    "name": "Tomato Chutney",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 50,
+    "approx_price_inr": 10,
+    "aliases": [
+      "thakkali chutney",
+      "தக்காளி சட்னி"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 1.3,
+      "carbs_g": 6.8,
+      "fat_g": 3.5,
+      "fibre_g": 1.5,
+      "iron_mg": 0.6,
+      "calcium_mg": 14,
+      "zinc_mg": null,
+      "magnesium_mg": 12,
+      "potassium_mg": 180,
+      "vit_c_mg": 9,
+      "vit_a_mcg": 45,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "cooked_rice",
+    "name": "Steamed White Rice",
+    "category": "rice_cereal",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "cup",
+    "grams_per_unit": 150,
+    "approx_price_inr": 15,
+    "aliases": [
+      "rice",
+      "sadham",
+      "சாதம்",
+      "chawal"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.7,
+      "carbs_g": 28.0,
+      "fat_g": 0.3,
+      "fibre_g": 0.4,
+      "iron_mg": 0.2,
+      "calcium_mg": 10,
+      "zinc_mg": 0.5,
+      "magnesium_mg": 12,
+      "potassium_mg": 35,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 0,
+      "folate_mcg": 8
+    }
+  },
+  {
+    "id": "brown_rice",
+    "name": "Cooked Brown Rice",
+    "category": "rice_cereal",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "cup",
+    "grams_per_unit": 150,
+    "approx_price_inr": 20,
+    "aliases": [
+      "brown rice",
+      "kai kuthal arisi"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.6,
+      "carbs_g": 23.0,
+      "fat_g": 0.9,
+      "fibre_g": 1.8,
+      "iron_mg": 0.4,
+      "calcium_mg": 10,
+      "zinc_mg": 0.6,
+      "magnesium_mg": 43,
+      "potassium_mg": 43,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 0,
+      "folate_mcg": 4
+    }
+  },
+  {
+    "id": "curd_rice",
+    "name": "Curd Rice",
+    "category": "hostel_meal",
+    "diet_tags": [
+      "veg",
+      "dairy"
+    ],
+    "serving_unit": "plate",
+    "grams_per_unit": 250,
+    "approx_price_inr": 35,
+    "aliases": [
+      "thayir sadham",
+      "தயிர் சாதம்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.0,
+      "carbs_g": 16.5,
+      "fat_g": 2.1,
+      "fibre_g": 0.4,
+      "iron_mg": 0.3,
+      "calcium_mg": 68,
+      "zinc_mg": 0.4,
+      "magnesium_mg": 14,
+      "potassium_mg": 92,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 18,
+      "folate_mcg": 10
+    }
+  },
+  {
+    "id": "lemon_rice",
+    "name": "Lemon Rice",
+    "category": "hostel_meal",
+    "diet_tags": [
+      "veg",
+      "nuts"
+    ],
+    "serving_unit": "plate",
+    "grams_per_unit": 220,
+    "approx_price_inr": 35,
+    "aliases": [
+      "elumichai sadham",
+      "எலுமிச்சை சாதம்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.9,
+      "carbs_g": 25.0,
+      "fat_g": 5.4,
+      "fibre_g": 1.2,
+      "iron_mg": 0.7,
+      "calcium_mg": 16,
+      "zinc_mg": 0.5,
+      "magnesium_mg": 20,
+      "potassium_mg": 75,
+      "vit_c_mg": 4,
+      "vit_a_mcg": null,
+      "folate_mcg": 12
+    }
+  },
+  {
+    "id": "tomato_rice",
+    "name": "Tomato Rice",
+    "category": "hostel_meal",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "plate",
+    "grams_per_unit": 220,
+    "approx_price_inr": 35,
+    "aliases": [
+      "thakkali sadham",
+      "தக்காளி சாதம்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.6,
+      "carbs_g": 23.5,
+      "fat_g": 3.8,
+      "fibre_g": 1.4,
+      "iron_mg": 0.6,
+      "calcium_mg": 15,
+      "zinc_mg": null,
+      "magnesium_mg": 18,
+      "potassium_mg": 110,
+      "vit_c_mg": 6,
+      "vit_a_mcg": 30,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "chapati",
+    "name": "Chapati",
+    "category": "rice_cereal",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 40,
+    "approx_price_inr": 10,
+    "aliases": [
+      "roti",
+      "சப்பாத்தி",
+      "phulka"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 8.5,
+      "carbs_g": 46.0,
+      "fat_g": 3.2,
+      "fibre_g": 5.8,
+      "iron_mg": 2.7,
+      "calcium_mg": 26,
+      "zinc_mg": 1.4,
+      "magnesium_mg": 72,
+      "potassium_mg": 195,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 0,
+      "folate_mcg": 22
+    }
+  },
+  {
+    "id": "parotta",
+    "name": "Parotta",
+    "category": "hostel_meal",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 80,
+    "approx_price_inr": 20,
+    "aliases": [
+      "porotta",
+      "பரோட்டா"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 6.4,
+      "carbs_g": 42.0,
+      "fat_g": 11.5,
+      "fibre_g": 1.8,
+      "iron_mg": 1.2,
+      "calcium_mg": 16,
+      "zinc_mg": 0.5,
+      "magnesium_mg": 22,
+      "potassium_mg": 78,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "ragi_dosa",
+    "name": "Ragi Dosa",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 80,
+    "approx_price_inr": 20,
+    "aliases": [
+      "kezhvaragu dosa",
+      "ராகி தோசை"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 4.4,
+      "carbs_g": 29.0,
+      "fat_g": 2.6,
+      "fibre_g": 3.8,
+      "iron_mg": 1.9,
+      "calcium_mg": 110,
+      "zinc_mg": 0.9,
+      "magnesium_mg": 48,
+      "potassium_mg": 145,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": 20
+    }
+  },
+  {
+    "id": "ragi_kali",
+    "name": "Ragi Kali",
+    "category": "rice_cereal",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "ball",
+    "grams_per_unit": 150,
+    "approx_price_inr": 20,
+    "aliases": [
+      "ragi mudde",
+      "ராகி களி"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.6,
+      "carbs_g": 26.0,
+      "fat_g": 0.6,
+      "fibre_g": 3.5,
+      "iron_mg": 1.8,
+      "calcium_mg": 120,
+      "zinc_mg": 0.8,
+      "magnesium_mg": 52,
+      "potassium_mg": 160,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": 18
+    }
+  },
+  {
+    "id": "oats_porridge",
+    "name": "Milk Oats",
+    "category": "rice_cereal",
+    "diet_tags": [
+      "veg",
+      "dairy"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 250,
+    "approx_price_inr": 25,
+    "aliases": [
+      "oats",
+      "ஓட்ஸ்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 4.8,
+      "carbs_g": 15.0,
+      "fat_g": 2.6,
+      "fibre_g": 1.8,
+      "iron_mg": 0.9,
+      "calcium_mg": 85,
+      "zinc_mg": 0.7,
+      "magnesium_mg": 36,
+      "potassium_mg": 130,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 22,
+      "folate_mcg": 12
+    }
+  },
+  {
+    "id": "poha",
+    "name": "Vegetable Poha",
+    "category": "tiffin",
+    "diet_tags": [
+      "veg",
+      "nuts"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 180,
+    "approx_price_inr": 25,
+    "aliases": [
+      "aval",
+      "அவல்",
+      "aval upma"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.1,
+      "carbs_g": 24.5,
+      "fat_g": 3.8,
+      "fibre_g": 1.5,
+      "iron_mg": 1.4,
+      "calcium_mg": 15,
+      "zinc_mg": 0.5,
+      "magnesium_mg": 22,
+      "potassium_mg": 95,
+      "vit_c_mg": 3,
+      "vit_a_mcg": null,
+      "folate_mcg": 12
+    }
+  },
+  {
+    "id": "dal",
+    "name": "Toor Dal Tadka",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 150,
+    "approx_price_inr": 20,
+    "aliases": [
+      "dal",
+      "paruppu",
+      "பருப்பு",
+      "daal"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 6.8,
+      "carbs_g": 15.0,
+      "fat_g": 2.5,
+      "fibre_g": 3.2,
+      "iron_mg": 1.7,
+      "calcium_mg": 22,
+      "zinc_mg": 0.8,
+      "magnesium_mg": 34,
+      "potassium_mg": 265,
+      "vit_c_mg": 1,
+      "vit_a_mcg": 16,
+      "folate_mcg": 48
+    }
+  },
+  {
+    "id": "moong_dal",
+    "name": "Moong Dal",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 150,
+    "approx_price_inr": 20,
+    "aliases": [
+      "paasi paruppu",
+      "பாசிப்பருப்பு"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 7.0,
+      "carbs_g": 14.2,
+      "fat_g": 1.6,
+      "fibre_g": 2.8,
+      "iron_mg": 1.5,
+      "calcium_mg": 26,
+      "zinc_mg": 0.8,
+      "magnesium_mg": 38,
+      "potassium_mg": 250,
+      "vit_c_mg": 1,
+      "vit_a_mcg": null,
+      "folate_mcg": 52
+    }
+  },
+  {
+    "id": "chana_masala",
+    "name": "Chana Masala",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 180,
+    "approx_price_inr": 35,
+    "aliases": [
+      "sundal",
+      "சுண்டல்",
+      "chickpeas"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 6.4,
+      "carbs_g": 17.5,
+      "fat_g": 3.8,
+      "fibre_g": 4.9,
+      "iron_mg": 2.2,
+      "calcium_mg": 38,
+      "zinc_mg": 1.1,
+      "magnesium_mg": 40,
+      "potassium_mg": 245,
+      "vit_c_mg": 5,
+      "vit_a_mcg": 20,
+      "folate_mcg": 62
+    }
+  },
+  {
+    "id": "rajma_chawal",
+    "name": "Rajma Chawal",
+    "category": "hostel_meal",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "plate",
+    "grams_per_unit": 300,
+    "approx_price_inr": 60,
+    "aliases": [
+      "rajma rice",
+      "ராஜ்மா சாதம்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 4.9,
+      "carbs_g": 21.0,
+      "fat_g": 2.1,
+      "fibre_g": 3.5,
+      "iron_mg": 1.6,
+      "calcium_mg": 28,
+      "zinc_mg": 0.7,
+      "magnesium_mg": 32,
+      "potassium_mg": 220,
+      "vit_c_mg": 3,
+      "vit_a_mcg": 18,
+      "folate_mcg": 45
+    }
+  },
+  {
+    "id": "sprouts_moong",
+    "name": "Sprouted Moong",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 100,
+    "approx_price_inr": 15,
+    "aliases": [
+      "molakattiya payaru",
+      "முளைகட்டிய பயறு"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 7.5,
+      "carbs_g": 14.0,
+      "fat_g": 0.5,
+      "fibre_g": 4.2,
+      "iron_mg": 1.8,
+      "calcium_mg": 32,
+      "zinc_mg": 1.0,
+      "magnesium_mg": 44,
+      "potassium_mg": 290,
+      "vit_c_mg": 13,
+      "vit_a_mcg": 12,
+      "folate_mcg": 61
+    }
+  },
+  {
+    "id": "roasted_chana",
+    "name": "Roasted Chana",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "handful",
+    "grams_per_unit": 30,
+    "approx_price_inr": 10,
+    "aliases": [
+      "pottukadalai",
+      "பொட்டுக்கடலை"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 22.0,
+      "carbs_g": 58.0,
+      "fat_g": 5.2,
+      "fibre_g": 12.0,
+      "iron_mg": 5.6,
+      "calcium_mg": 58,
+      "zinc_mg": 2.4,
+      "magnesium_mg": 98,
+      "potassium_mg": 650,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": 120
+    }
+  },
+  {
+    "id": "black_chana",
+    "name": "Boiled Black Chana",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 150,
+    "approx_price_inr": 20,
+    "aliases": [
+      "karuppu kondakadalai",
+      "கொண்டைக்கடலை"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 8.9,
+      "carbs_g": 27.4,
+      "fat_g": 2.6,
+      "fibre_g": 7.6,
+      "iron_mg": 2.9,
+      "calcium_mg": 49,
+      "zinc_mg": 1.5,
+      "magnesium_mg": 48,
+      "potassium_mg": 291,
+      "vit_c_mg": 1,
+      "vit_a_mcg": null,
+      "folate_mcg": 72
+    }
+  },
+  {
+    "id": "soya_chunks",
+    "name": "Soya Chunks Curry",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 150,
+    "approx_price_inr": 25,
+    "aliases": [
+      "meal maker",
+      "சோயா"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 18.0,
+      "carbs_g": 11.0,
+      "fat_g": 3.2,
+      "fibre_g": 4.5,
+      "iron_mg": 3.4,
+      "calcium_mg": 85,
+      "zinc_mg": 1.6,
+      "magnesium_mg": 95,
+      "potassium_mg": 420,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": 65
+    }
+  },
+  {
+    "id": "keerai_kootu",
+    "name": "Keerai Kootu",
+    "category": "vegetable",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 150,
+    "approx_price_inr": 20,
+    "aliases": [
+      "keerai",
+      "கீரை",
+      "spinach dal"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.8,
+      "carbs_g": 8.2,
+      "fat_g": 2.0,
+      "fibre_g": 2.9,
+      "iron_mg": 2.3,
+      "calcium_mg": 98,
+      "zinc_mg": 0.5,
+      "magnesium_mg": 58,
+      "potassium_mg": 310,
+      "vit_c_mg": 14,
+      "vit_a_mcg": 220,
+      "folate_mcg": 68
+    }
+  },
+  {
+    "id": "poriyal_beans",
+    "name": "Beans Poriyal",
+    "category": "vegetable",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 100,
+    "approx_price_inr": 15,
+    "aliases": [
+      "beans",
+      "பீன்ஸ் பொரியல்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.4,
+      "carbs_g": 7.5,
+      "fat_g": 3.4,
+      "fibre_g": 3.2,
+      "iron_mg": 1.0,
+      "calcium_mg": 42,
+      "zinc_mg": 0.3,
+      "magnesium_mg": 25,
+      "potassium_mg": 210,
+      "vit_c_mg": 8,
+      "vit_a_mcg": 32,
+      "folate_mcg": 34
+    }
+  },
+  {
+    "id": "cabbage_poriyal",
+    "name": "Cabbage Poriyal",
+    "category": "vegetable",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 100,
+    "approx_price_inr": 15,
+    "aliases": [
+      "muttaikose",
+      "முட்டைக்கோஸ்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 1.8,
+      "carbs_g": 6.2,
+      "fat_g": 3.1,
+      "fibre_g": 2.5,
+      "iron_mg": 0.6,
+      "calcium_mg": 38,
+      "zinc_mg": null,
+      "magnesium_mg": 16,
+      "potassium_mg": 175,
+      "vit_c_mg": 24,
+      "vit_a_mcg": null,
+      "folate_mcg": 28
+    }
+  },
+  {
+    "id": "mixed_veg_kurma",
+    "name": "Veg Kurma",
+    "category": "vegetable",
+    "diet_tags": [
+      "veg",
+      "nuts"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 180,
+    "approx_price_inr": 35,
+    "aliases": [
+      "kurma",
+      "குருமா"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 2.6,
+      "carbs_g": 9.8,
+      "fat_g": 5.2,
+      "fibre_g": 2.2,
+      "iron_mg": 0.8,
+      "calcium_mg": 32,
+      "zinc_mg": null,
+      "magnesium_mg": 22,
+      "potassium_mg": 195,
+      "vit_c_mg": 6,
+      "vit_a_mcg": 65,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "curd",
+    "name": "Plain Curd",
+    "category": "dairy",
+    "diet_tags": [
+      "veg",
+      "dairy"
+    ],
+    "serving_unit": "bowl",
+    "grams_per_unit": 120,
+    "approx_price_inr": 16,
+    "aliases": [
+      "curd",
+      "dahi",
+      "தயிர்",
+      "thayir",
+      "yogurt"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.6,
+      "carbs_g": 4.5,
+      "fat_g": 3.8,
+      "fibre_g": 0.0,
+      "iron_mg": 0.1,
+      "calcium_mg": 149,
+      "zinc_mg": 0.6,
+      "magnesium_mg": 15,
+      "potassium_mg": 155,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 28,
+      "folate_mcg": 9
+    }
+  },
+  {
+    "id": "buttermilk",
+    "name": "Spiced Buttermilk",
+    "category": "dairy",
+    "diet_tags": [
+      "veg",
+      "dairy"
+    ],
+    "serving_unit": "glass",
+    "grams_per_unit": 250,
+    "approx_price_inr": 12,
+    "aliases": [
+      "mor",
+      "மோர்",
+      "chaas"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 1.5,
+      "carbs_g": 2.2,
+      "fat_g": 1.2,
+      "fibre_g": 0.0,
+      "iron_mg": 0.05,
+      "calcium_mg": 62,
+      "zinc_mg": null,
+      "magnesium_mg": 8,
+      "potassium_mg": 78,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "milk",
+    "name": "Toned Milk",
+    "category": "dairy",
+    "diet_tags": [
+      "veg",
+      "dairy"
+    ],
+    "serving_unit": "glass",
+    "grams_per_unit": 250,
+    "approx_price_inr": 18,
+    "aliases": [
+      "paal",
+      "பால்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.2,
+      "carbs_g": 4.8,
+      "fat_g": 3.0,
+      "fibre_g": 0.0,
+      "iron_mg": 0.04,
+      "calcium_mg": 120,
+      "zinc_mg": 0.4,
+      "magnesium_mg": 11,
+      "potassium_mg": 145,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 35,
+      "folate_mcg": 5
+    }
+  },
+  {
+    "id": "paneer_bhurji",
+    "name": "Paneer Bhurji",
+    "category": "dairy",
+    "diet_tags": [
+      "veg",
+      "dairy"
+    ],
+    "serving_unit": "serving",
+    "grams_per_unit": 150,
+    "approx_price_inr": 65,
+    "aliases": [
+      "paneer",
+      "பன்னீர்",
+      "cottage cheese"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 14.2,
+      "carbs_g": 4.8,
+      "fat_g": 16.5,
+      "fibre_g": 0.8,
+      "iron_mg": 0.6,
+      "calcium_mg": 320,
+      "zinc_mg": 1.8,
+      "magnesium_mg": 28,
+      "potassium_mg": 110,
+      "vit_c_mg": 2,
+      "vit_a_mcg": 130,
+      "folate_mcg": 12
+    }
+  },
+  {
+    "id": "paneer_butter_masala",
+    "name": "Paneer Butter Masala",
+    "category": "hostel_meal",
+    "diet_tags": [
+      "veg",
+      "dairy",
+      "nuts"
+    ],
+    "serving_unit": "serving",
+    "grams_per_unit": 180,
+    "approx_price_inr": 90,
+    "aliases": [
+      "pbm",
+      "paneer gravy"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 9.5,
+      "carbs_g": 8.2,
+      "fat_g": 14.8,
+      "fibre_g": 1.1,
+      "iron_mg": 0.7,
+      "calcium_mg": 210,
+      "zinc_mg": null,
+      "magnesium_mg": 20,
+      "potassium_mg": 145,
+      "vit_c_mg": 3,
+      "vit_a_mcg": 115,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "egg_boiled",
+    "name": "Boiled Egg",
+    "category": "egg",
+    "diet_tags": [
+      "egg"
+    ],
+    "serving_unit": "egg",
+    "grams_per_unit": 50,
+    "approx_price_inr": 8,
+    "aliases": [
+      "egg",
+      "muttai",
+      "முட்டை",
+      "boiled eggs"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 12.6,
+      "carbs_g": 1.1,
+      "fat_g": 10.6,
+      "fibre_g": 0.0,
+      "iron_mg": 1.2,
+      "calcium_mg": 50,
+      "zinc_mg": 1.1,
+      "magnesium_mg": 10,
+      "potassium_mg": 126,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 149,
+      "folate_mcg": 44
+    }
+  },
+  {
+    "id": "egg_podimas",
+    "name": "Egg Podimas",
+    "category": "egg",
+    "diet_tags": [
+      "egg"
+    ],
+    "serving_unit": "serving",
+    "grams_per_unit": 70,
+    "approx_price_inr": 14,
+    "aliases": [
+      "egg bhurji",
+      "scrambled egg",
+      "முட்டை பொடிமாஸ்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 11.4,
+      "carbs_g": 2.5,
+      "fat_g": 11.2,
+      "fibre_g": 0.4,
+      "iron_mg": 1.3,
+      "calcium_mg": 46,
+      "zinc_mg": 1.0,
+      "magnesium_mg": 12,
+      "potassium_mg": 140,
+      "vit_c_mg": 2,
+      "vit_a_mcg": 135,
+      "folate_mcg": 38
+    }
+  },
+  {
+    "id": "egg_omelette",
+    "name": "Masala Omelette",
+    "category": "egg",
+    "diet_tags": [
+      "egg"
+    ],
+    "serving_unit": "egg",
+    "grams_per_unit": 65,
+    "approx_price_inr": 15,
+    "aliases": [
+      "omelette",
+      "ஆம்லெட்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 10.8,
+      "carbs_g": 2.8,
+      "fat_g": 12.0,
+      "fibre_g": 0.5,
+      "iron_mg": 1.2,
+      "calcium_mg": 44,
+      "zinc_mg": 0.9,
+      "magnesium_mg": 11,
+      "potassium_mg": 138,
+      "vit_c_mg": 3,
+      "vit_a_mcg": 130,
+      "folate_mcg": 36
+    }
+  },
+  {
+    "id": "chicken_curry",
+    "name": "Chicken Curry",
+    "category": "meat_fish",
+    "diet_tags": [
+      "meat"
+    ],
+    "serving_unit": "serving",
+    "grams_per_unit": 180,
+    "approx_price_inr": 85,
+    "aliases": [
+      "kozhi kuzhambu",
+      "சிக்கன் குழம்பு",
+      "chicken"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 15.5,
+      "carbs_g": 4.2,
+      "fat_g": 7.8,
+      "fibre_g": 0.8,
+      "iron_mg": 1.2,
+      "calcium_mg": 18,
+      "zinc_mg": 1.5,
+      "magnesium_mg": 22,
+      "potassium_mg": 240,
+      "vit_c_mg": 2,
+      "vit_a_mcg": 32,
+      "folate_mcg": 8
+    }
+  },
+  {
+    "id": "chicken_grilled",
+    "name": "Grilled Chicken Breast",
+    "category": "meat_fish",
+    "diet_tags": [
+      "meat"
+    ],
+    "serving_unit": "serving",
+    "grams_per_unit": 120,
+    "approx_price_inr": 75,
+    "aliases": [
+      "grilled chicken"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 29.0,
+      "carbs_g": 0.0,
+      "fat_g": 3.6,
+      "fibre_g": 0.0,
+      "iron_mg": 1.0,
+      "calcium_mg": 15,
+      "zinc_mg": 1.0,
+      "magnesium_mg": 28,
+      "potassium_mg": 256,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 9,
+      "folate_mcg": 4
+    }
+  },
+  {
+    "id": "fish_curry",
+    "name": "Fish Curry",
+    "category": "meat_fish",
+    "diet_tags": [
+      "meat"
+    ],
+    "serving_unit": "serving",
+    "grams_per_unit": 160,
+    "approx_price_inr": 75,
+    "aliases": [
+      "meen kuzhambu",
+      "மீன் குழம்பு"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 14.0,
+      "carbs_g": 3.6,
+      "fat_g": 5.2,
+      "fibre_g": 0.5,
+      "iron_mg": 0.9,
+      "calcium_mg": 65,
+      "zinc_mg": 0.7,
+      "magnesium_mg": 26,
+      "potassium_mg": 285,
+      "vit_c_mg": 2,
+      "vit_a_mcg": null,
+      "folate_mcg": 10
+    }
+  },
+  {
+    "id": "biryani",
+    "name": "Veg/Chicken Biryani",
+    "category": "hostel_meal",
+    "diet_tags": [
+      "meat"
+    ],
+    "serving_unit": "plate",
+    "grams_per_unit": 300,
+    "approx_price_inr": 110,
+    "aliases": [
+      "briyani",
+      "பிரியாணி",
+      "chicken biryani"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 7.5,
+      "carbs_g": 26.0,
+      "fat_g": 6.8,
+      "fibre_g": 1.2,
+      "iron_mg": 0.9,
+      "calcium_mg": 28,
+      "zinc_mg": null,
+      "magnesium_mg": 22,
+      "potassium_mg": 135,
+      "vit_c_mg": 2,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "banana",
+    "name": "Banana",
+    "category": "fruit",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 100,
+    "approx_price_inr": 7,
+    "aliases": [
+      "vazhaipazham",
+      "வாழைப்பழம்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 1.1,
+      "carbs_g": 22.8,
+      "fat_g": 0.3,
+      "fibre_g": 2.6,
+      "iron_mg": 0.3,
+      "calcium_mg": 5,
+      "zinc_mg": 0.2,
+      "magnesium_mg": 27,
+      "potassium_mg": 358,
+      "vit_c_mg": 8.7,
+      "vit_a_mcg": 3,
+      "folate_mcg": 20
+    }
+  },
+  {
+    "id": "apple",
+    "name": "Apple",
+    "category": "fruit",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 150,
+    "approx_price_inr": 25,
+    "aliases": [
+      "ஆப்பிள்"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 0.3,
+      "carbs_g": 13.8,
+      "fat_g": 0.2,
+      "fibre_g": 2.4,
+      "iron_mg": 0.1,
+      "calcium_mg": 6,
+      "zinc_mg": 0.04,
+      "magnesium_mg": 5,
+      "potassium_mg": 107,
+      "vit_c_mg": 4.6,
+      "vit_a_mcg": 3,
+      "folate_mcg": 3
+    }
+  },
+  {
+    "id": "orange",
+    "name": "Orange",
+    "category": "fruit",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "piece",
+    "grams_per_unit": 130,
+    "approx_price_inr": 15,
+    "aliases": [
+      "ஆரஞ்சு"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 0.9,
+      "carbs_g": 11.8,
+      "fat_g": 0.1,
+      "fibre_g": 2.4,
+      "iron_mg": 0.1,
+      "calcium_mg": 40,
+      "zinc_mg": 0.07,
+      "magnesium_mg": 10,
+      "potassium_mg": 181,
+      "vit_c_mg": 53.2,
+      "vit_a_mcg": 11,
+      "folate_mcg": 30
+    }
+  },
+  {
+    "id": "peanuts_roasted",
+    "name": "Roasted Peanuts",
+    "category": "nuts_seeds",
+    "diet_tags": [
+      "veg",
+      "nuts"
+    ],
+    "serving_unit": "handful",
+    "grams_per_unit": 30,
+    "approx_price_inr": 10,
+    "aliases": [
+      "verkadalai",
+      "வேர்க்கடலை",
+      "groundnut"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 25.8,
+      "carbs_g": 16.1,
+      "fat_g": 49.2,
+      "fibre_g": 8.5,
+      "iron_mg": 4.6,
+      "calcium_mg": 92,
+      "zinc_mg": 3.3,
+      "magnesium_mg": 168,
+      "potassium_mg": 705,
+      "vit_c_mg": 0,
+      "vit_a_mcg": 0,
+      "folate_mcg": 240
+    }
+  },
+  {
+    "id": "tea_milk",
+    "name": "Milk Tea",
+    "category": "dairy",
+    "diet_tags": [
+      "veg",
+      "dairy"
+    ],
+    "serving_unit": "cup",
+    "grams_per_unit": 150,
+    "approx_price_inr": 12,
+    "aliases": [
+      "chai",
+      "tea",
+      "டீ"
+    ],
+    "source_name": "IFCT_2017_est_seed",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 1.6,
+      "carbs_g": 6.5,
+      "fat_g": 1.4,
+      "fibre_g": 0.0,
+      "iron_mg": null,
+      "calcium_mg": 58,
+      "zinc_mg": null,
+      "magnesium_mg": 6,
+      "potassium_mg": 72,
+      "vit_c_mg": 0,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  }
+]

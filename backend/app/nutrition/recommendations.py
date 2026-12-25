@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import Food, FoodNutrient
+
+
+def suggest_budget_meals(
+    db: Session,
+    *,
+    budget_inr: float,
+    diet_type: str = "eggetarian",
+    allergens: list[str] | None = None,
+    priority_nutrients: list[str] | None = None,
+) -> dict[str, Any]:
+    """Deterministic budget- and diet-filtered dinner combination ranker."""
+    allergen_set = {a.lower() for a in (allergens or [])}
+    priorities = priority_nutrients or ["protein_g"]
+
+    foods = db.scalars(select(Food)).all()
+    nutrients: dict[str, dict[str, float | None]] = {}
+    for row in db.scalars(select(FoodNutrient)).all():
+        nutrients.setdefault(row.food_id, {})[row.nutrient_code] = row.per_100g
+
+    eligible: list[Food] = []
+    for f in foods:
+        tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
+        if diet_type == "vegetarian" and "egg" in tags or (diet_type == "vegetarian" and "meat" in tags):
+            continue
+        if diet_type == "eggetarian" and "meat" in tags:
+            continue
+        if allergen_set & tags:
+            continue
+        if f.category in {"tiffin", "rice_cereal", "legume", "dairy", "egg", "hostel_meal", "meat_fish"}:
+            eligible.append(f)
+
+    def _score_food(food: Food) -> float:
+        nmap = nutrients.get(food.id, {})
+        score = 0.0
+        for code in priorities:
+            val = nmap.get(code)
+            if val is not None:
+                serving_val = (food.grams_per_unit / 100.0) * val
+                score += serving_val / max(food.approx_price_inr, 1.0)
+        return score
+
+    ranked = sorted(eligible, key=_score_food, reverse=True)
+
+    chosen: list[dict[str, Any]] = []
+    total_cost = 0.0
+    total_protein = 0.0
+    total_carbs = 0.0
+    total_fat = 0.0
+    total_kcal = 0.0
+
+    for f in ranked:
+        if len(chosen) >= 3:
+            break
+        if total_cost + f.approx_price_inr > budget_inr:
+            continue
+        nmap = nutrients.get(f.id, {})
+        g = f.grams_per_unit
+        p = ((nmap.get("protein_g") or 0.0) * g) / 100.0
+        c = ((nmap.get("carbs_g") or 0.0) * g) / 100.0
+        fat = ((nmap.get("fat_g") or 0.0) * g) / 100.0
+        kcal = p * 4 + c * 4 + fat * 9
+        chosen.append(
+            {
+                "food_id": f.id,
+                "name": f.name,
+                "qty": 1,
+                "unit": f.serving_unit,
+                "approx_price_inr": round(f.approx_price_inr, 1),
+                "protein_g": round(p, 1),
+            }
+        )
+        total_cost += f.approx_price_inr
+        total_protein += p
+        total_carbs += c
+        total_fat += fat
+        total_kcal += kcal
+
+    shortfall = total_cost == 0.0 or total_cost > budget_inr
+    return {
+        "items": chosen,
+        "approx_price_inr": round(total_cost, 1),
+        "budget_inr": round(budget_inr, 1),
+        "budget_shortfall": shortfall,
+        "macros": {
+            "kcal": round(total_kcal),
+            "protein_g": round(total_protein, 1),
+            "carbs_g": round(total_carbs, 1),
+            "fat_g": round(total_fat, 1),
+        },
+        "price_note": "Approximate price — user editable.",
+    }

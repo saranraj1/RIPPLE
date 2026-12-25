@@ -4,18 +4,22 @@ import json
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from datetime import date
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.context.events import append_event, list_user_events
 from app.context.snapshot import build_snapshot
 from app.core.config import settings
-from app.db.models import Interpretation, Profile, User
+from app.db.models import DayStatus, Food, Interpretation, Profile, User
 from app.db.seed import DEMO_USER_ID, ensure_demo_user, utc_now_iso
 from app.db.session import get_db
 from app.interpret.extraction import extract_proposal
+from app.interpret.food_resolver import resolve_meal_items, search_foods
 from app.interpret.schemas import RippleExtractionProposal
+from app.nutrition.assessment import assess_nutrition_window
+from app.nutrition.calculator import calculate_day_nutrition
 from app.sarvam.client import (
     SarvamQuotaError,
     SarvamRateLimitError,
@@ -37,6 +41,24 @@ class InterpretRequest(BaseModel):
 
 class ConfirmRequest(BaseModel):
     edited_proposal: RippleExtractionProposal
+    resolved_meals: list[dict[str, Any]] | None = None
+
+
+class MealLogItemRequest(BaseModel):
+    food_id: str
+    qty: float = Field(gt=0, le=50)
+    unit: str | None = None
+
+
+class MealLogRequest(BaseModel):
+    slot: str = "snack"
+    items: list[MealLogItemRequest] = Field(min_length=1)
+    date: str | None = None
+
+
+class DayCompleteRequest(BaseModel):
+    date: str
+    is_complete: bool
 
 
 def _require_user(db: Session, user_id: str | None) -> tuple[User, Profile]:
@@ -220,12 +242,13 @@ async def interpret_text(
 
     proposal: RippleExtractionProposal = result["proposal"]
     proposal_dict = proposal.model_dump()
+    resolved_meals = await resolve_meal_items(db, proposal_dict.get("meal_items", []))
     row = Interpretation(
         id=interp_id,
         user_id=user.id,
         raw_text=text,
         proposal_json=json.dumps(proposal_dict, ensure_ascii=False),
-        resolved_json="{}",
+        resolved_json=json.dumps({"meal_items": resolved_meals}, ensure_ascii=False),
         status="pending",
         latency_ms=result["latency_ms"],
         created_at=utc_now_iso(),
@@ -238,6 +261,7 @@ async def interpret_text(
         "status": "pending",
         "raw_text": text,
         "proposal": proposal_dict,
+        "resolved_meals": resolved_meals,
         "needs_clarification": proposal.needs_clarification,
         "latency_ms": result["latency_ms"],
         "attempts": result["attempts"],
@@ -264,11 +288,17 @@ def confirm_interpretation(
     created_ids: list[str] = []
 
     if p.meal_items:
+        stored_resolved = json.loads(interp.resolved_json or "{}").get("meal_items", [])
+        meal_payload_items = (
+            body.resolved_meals
+            if body.resolved_meals is not None
+            else (stored_resolved if stored_resolved else [m.model_dump() for m in p.meal_items])
+        )
         ev = append_event(
             db,
             user_id=user.id,
             event_type="meal_logged",
-            payload={"items": [m.model_dump() for m in p.meal_items], "raw_text": interp.raw_text},
+            payload={"items": meal_payload_items, "raw_text": interp.raw_text},
             provenance="user_stated",
         )
         created_ids.append(ev.id)
@@ -334,3 +364,89 @@ def confirm_interpretation(
         "snapshot": snapshot.model_dump(),
         "events": events,
     }
+
+
+# --- Day 2: Nutrition & Food Search Routes ---
+
+@router.get("/foods/search")
+def foods_search(
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=12, ge=1, le=50),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return {"query": q, "items": search_foods(db, q, limit=limit)}
+
+
+@router.post("/meals")
+def log_meal(
+    body: MealLogRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    target_date = body.date or date.today().isoformat()
+    resolved_items: list[dict[str, Any]] = []
+    for item in body.items:
+        food = db.get(Food, item.food_id)
+        if food is None:
+            raise HTTPException(status_code=404, detail=f"Food not found: {item.food_id}")
+        resolved_items.append(
+            {
+                "name_as_said": food.name.lower(),
+                "food_id": food.id,
+                "food_name": food.name,
+                "qty": item.qty,
+                "unit": item.unit or food.serving_unit,
+                "slot": body.slot,
+                "status": "resolved",
+            }
+        )
+    ev = append_event(
+        db,
+        user_id=user.id,
+        event_type="meal_logged",
+        payload={"slot": body.slot, "items": resolved_items},
+        provenance="user_stated",
+        occurred_at=f"{target_date}T12:00:00+00:00",
+    )
+    db.commit()
+    return {"event_id": ev.id, "nutrition_day": calculate_day_nutrition(db, user.id, target_date)}
+
+
+@router.post("/day/complete")
+def mark_day_complete(
+    body: DayCompleteRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    ds = db.get(DayStatus, (user.id, body.date))
+    if ds is None:
+        ds = DayStatus(user_id=user.id, date=body.date, is_complete=body.is_complete, marked_by="user")
+        db.add(ds)
+    else:
+        ds.is_complete = body.is_complete
+        ds.marked_by = "user"
+    db.commit()
+    return {"date": body.date, "is_complete": body.is_complete}
+
+
+@router.get("/nutrition/day")
+def get_nutrition_day(
+    target_date: str | None = Query(default=None, alias="date"),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    d_str = target_date or date.today().isoformat()
+    return calculate_day_nutrition(db, user.id, d_str)
+
+
+@router.get("/nutrition/assessment")
+def get_nutrition_assessment(
+    days: int = Query(default=7, ge=1, le=30),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    return assess_nutrition_window(db, user.id, days=days)

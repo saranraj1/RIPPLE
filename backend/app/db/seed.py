@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
 
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from app.db.models import Profile, User
+from app.context.events import append_event
+from app.db.models import DayStatus, Event, Food, FoodAlias, FoodNutrient, Profile, User
 from app.db.session import SessionLocal, init_db
+from app.interpret.food_resolver import normalize_food_text
 
 DEMO_USER_ID = "demo-arun"
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 ARUN_STANDING_CONSTRAINTS = {
     "time_min": 60,
@@ -17,12 +23,118 @@ ARUN_STANDING_CONSTRAINTS = {
     "dinner_budget_inr": 120,
 }
 
+# Realistic synthetic 7-day Arun meals (5 complete days, 2 incomplete days)
+_SYNTHETIC_DAYS: list[tuple[int, bool, list[tuple[str, str, float, str]]]] = [
+    (6, True, [("breakfast", "idli", 3, "piece"), ("breakfast", "sambar", 1, "bowl"), ("lunch", "cooked_rice", 2, "cup"), ("lunch", "dal", 1, "bowl"), ("lunch", "curd", 1, "bowl"), ("dinner", "chapati", 3, "piece"), ("dinner", "egg_boiled", 2, "egg")]),
+    (5, True, [("breakfast", "dosa", 2, "piece"), ("breakfast", "chutney_coconut", 1, "bowl"), ("lunch", "cooked_rice", 2, "cup"), ("lunch", "sambar", 1, "bowl"), ("lunch", "keerai_kootu", 1, "bowl"), ("dinner", "egg_podimas", 2, "serving"), ("dinner", "chapati", 2, "piece"), ("snack", "milk", 1, "glass")]),
+    (4, True, [("breakfast", "pongal", 1, "bowl"), ("lunch", "curd_rice", 1, "plate"), ("lunch", "egg_boiled", 2, "egg"), ("dinner", "idli", 3, "piece"), ("dinner", "sambar", 1, "bowl"), ("snack", "banana", 2, "piece"), ("snack", "roasted_chana", 1, "handful")]),
+    (3, True, [("breakfast", "upma", 1, "bowl"), ("breakfast", "egg_boiled", 2, "egg"), ("lunch", "cooked_rice", 2, "cup"), ("lunch", "dal", 1, "bowl"), ("lunch", "curd", 1, "bowl"), ("dinner", "chapati", 3, "piece"), ("dinner", "paneer_bhurji", 1, "serving")]),
+    (2, True, [("breakfast", "idli", 4, "piece"), ("breakfast", "sambar", 1, "bowl"), ("lunch", "rajma_chawal", 1, "plate"), ("dinner", "egg_dosa", 2, "piece"), ("snack", "milk", 1, "glass")]),
+    (1, False, [("breakfast", "dosa", 2, "piece"), ("snack", "tea_milk", 1, "cup")]),  # incomplete day
+    (0, False, [("breakfast", "idli", 3, "piece"), ("breakfast", "sambar", 1, "bowl")]),  # today (in progress)
+]
+
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def ensure_demo_user(db: Session) -> tuple[User, Profile]:
+def seed_foods(db: Session) -> int:
+    seed_path = DATA_DIR / "foods_seed.json"
+    if not seed_path.exists():
+        return 0
+    raw_foods: list[dict[str, Any]] = json.loads(seed_path.read_text(encoding="utf-8"))
+    count = 0
+    for item in raw_foods:
+        fid = item["id"]
+        existing = db.get(Food, fid)
+        if existing is None:
+            db.add(
+                Food(
+                    id=fid,
+                    name=item["name"],
+                    category=item["category"],
+                    diet_tags_json=json.dumps(item.get("diet_tags", [])),
+                    serving_unit=item["serving_unit"],
+                    grams_per_unit=float(item["grams_per_unit"]),
+                    approx_price_inr=float(item["approx_price_inr"]),
+                    price_source="manual_estimate",
+                    source_name=item.get("source_name", "IFCT_2017_est_seed"),
+                    source_version=item.get("source_version", "2026.12-mvp"),
+                )
+            )
+            db.flush()
+            count += 1
+
+        # Ensure aliases exist idempotently
+        existing_aliases = {
+            row.alias_normalized for row in db.query(FoodAlias).filter(FoodAlias.food_id == fid).all()
+        }
+        all_aliases = list(item.get("aliases", [])) + [item["name"]]
+        for al in all_aliases:
+            norm = normalize_food_text(al)
+            if norm and norm not in existing_aliases:
+                script = "taml" if any("\u0B80" <= ch <= "\u0BFF" for ch in al) else "latn"
+                db.add(FoodAlias(food_id=fid, alias_normalized=norm, script=script, source="seed"))
+                existing_aliases.add(norm)
+
+        # Ensure nutrient rows exist (preserving explicit NULLs!)
+        for code, val in item.get("nutrients", {}).items():
+            if db.get(FoodNutrient, (fid, code)) is None:
+                db.add(
+                    FoodNutrient(
+                        food_id=fid,
+                        nutrient_code=code,
+                        per_100g=None if val is None else float(val),
+                        source_name=item.get("source_name", "IFCT_2017_est_seed"),
+                        source_version=item.get("source_version", "2026.12-mvp"),
+                    )
+                )
+    db.commit()
+    return count
+
+
+def seed_synthetic_arun_history(db: Session, user_id: str = DEMO_USER_ID) -> None:
+    """Seed 7-day synthetic meal history (5 complete, 2 incomplete) once per user."""
+    existing_ds = db.query(DayStatus).filter(DayStatus.user_id == user_id).count()
+    if existing_ds > 0:
+        return
+
+    today = date.today()
+    for offset, is_complete, meals in _SYNTHETIC_DAYS:
+        d = today - timedelta(days=offset)
+        d_str = d.isoformat()
+        db.add(DayStatus(user_id=user_id, date=d_str, is_complete=is_complete, marked_by="seed"))
+
+        by_slot: dict[str, list[dict[str, Any]]] = {}
+        for slot, fid, qty, unit in meals:
+            food = db.get(Food, fid)
+            if food is None:
+                continue
+            by_slot.setdefault(slot, []).append(
+                {
+                    "name_as_said": food.name.lower(),
+                    "food_id": fid,
+                    "food_name": food.name,
+                    "qty": qty,
+                    "unit": unit,
+                    "slot": slot,
+                    "status": "resolved",
+                }
+            )
+        for slot, items in by_slot.items():
+            append_event(
+                db,
+                user_id=user_id,
+                event_type="meal_logged",
+                payload={"slot": slot, "items": items, "synthetic_seed": True},
+                provenance="default",
+                occurred_at=f"{d_str}T09:00:00+00:00",
+            )
+    db.commit()
+
+
+def ensure_demo_user(db: Session, *, with_history: bool = True) -> tuple[User, Profile]:
     user = db.get(User, DEMO_USER_ID)
     if user is None:
         user = User(
@@ -52,16 +164,28 @@ def ensure_demo_user(db: Session) -> tuple[User, Profile]:
         db.flush()
 
     db.commit()
+    if with_history:
+        seed_foods(db)
+        seed_synthetic_arun_history(db, user.id)
     db.refresh(user)
     db.refresh(profile)
     return user, profile
 
 
+def reset_demo_history(db: Session) -> None:
+    db.execute(delete(Event).where(Event.user_id == DEMO_USER_ID))
+    db.execute(delete(DayStatus).where(DayStatus.user_id == DEMO_USER_ID))
+    db.commit()
+    seed_synthetic_arun_history(db, DEMO_USER_ID)
+
+
 def main() -> None:
     init_db()
     with SessionLocal() as db:
+        added_foods = seed_foods(db)
         user, profile = ensure_demo_user(db)
-        print(f"Seeded demo user: {user.id} ({user.label}), goal={profile.goal}, synthetic={user.is_synthetic}")
+        total_foods = db.query(Food).count()
+        print(f"Seeded {added_foods} new foods (total={total_foods}) and demo user: {user.id} ({profile.goal})")
 
 
 if __name__ == "__main__":

@@ -71,6 +71,9 @@ def test_malformed_llm_output_never_mutates_events(test_ctx, monkeypatch):
     client.post("/api/session/demo")
     client.post("/api/consent", json={"accepted": True})
 
+    with TestingSession() as db:
+        before_count = db.scalar(select(func.count()).select_from(Event))
+
     async def _bad_chat_json(_messages, **_kwargs):
         return {"content": "{not valid json", "latency_ms": 12.0, "model": "mock"}
 
@@ -82,8 +85,8 @@ def test_malformed_llm_output_never_mutates_events(test_ctx, monkeypatch):
     assert data["fallback"] == "manual"
 
     with TestingSession() as db:
-        count = db.scalar(select(func.count()).select_from(Event))
-        assert count == 0
+        after_count = db.scalar(select(func.count()).select_from(Event))
+        assert after_count == before_count
 
 
 def test_confirm_creates_events_updates_hash_and_is_idempotent(test_ctx, monkeypatch):
