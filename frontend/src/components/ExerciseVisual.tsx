@@ -98,7 +98,9 @@ export const ExerciseVisual: React.FC<Props> = ({
       ? "relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-hairline bg-[#070E0B]"
       : size === "lg"
       ? "relative h-56 w-full overflow-hidden rounded-2xl border border-hairline bg-[#070E0B] sm:h-64"
-      : "relative h-24 w-full overflow-hidden rounded-xl border border-hairline bg-[#070E0B]";
+      : showHero
+      ? "relative aspect-video w-full overflow-hidden rounded-xl border border-hairline bg-[#070E0B]"
+      : "relative h-28 w-full overflow-hidden rounded-xl border border-hairline bg-[#070E0B]";
 
   if (showHero && heroSrc) {
     return (
@@ -108,7 +110,7 @@ export const ExerciseVisual: React.FC<Props> = ({
           alt={`${name} — editorial form guide`}
           loading="lazy"
           onError={() => setHeroError(true)}
-          className={`h-full w-full ${size === "lg" ? "object-contain bg-[#070E0B]" : "object-cover object-center"}`}
+          className={`h-full w-full bg-[#070E0B] ${size === "sm" ? "object-cover object-center" : "object-contain"}`}
         />
         {size === "md" && (
           <span className="absolute bottom-1.5 right-1.5 rounded bg-[#070E0B]/85 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-sage">
@@ -123,8 +125,13 @@ export const ExerciseVisual: React.FC<Props> = ({
 
   if (frames.length === 0 || imgError) {
     return (
-      <div className={className}>
-        <ExerciseMotion exerciseId={exerciseId} pattern={pattern} size={size} />
+      <div className={className || (size === "sm" ? "h-12 w-12 shrink-0" : "w-full")}>
+        <ExerciseMotion
+          exerciseId={exerciseId}
+          pattern={pattern}
+          size={size}
+          fillContainer={Boolean(className)}
+        />
       </div>
     );
   }

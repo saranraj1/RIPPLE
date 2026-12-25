@@ -363,23 +363,40 @@ export const TrainView: React.FC<Props> = ({
               {filteredCatalog.map((ex) => {
                 const checked = draftPref.includes(ex.id);
                 return (
-                  <button
+                  <div
                     key={ex.id}
-                    type="button"
-                    onClick={() => handleTogglePref(ex.id)}
                     className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3 text-left text-xs transition ${
                       checked
                         ? "border-sage/50 bg-sage-soft text-ink"
                         : "border-hairline bg-surface-inner text-ink-muted hover:border-ember/40"
                     }`}
                   >
-                    <ExerciseVisual
-                      exerciseId={ex.id}
-                      name={ex.name}
-                      pattern={ex.movement_pattern}
-                      size="md"
-                    />
-                    <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Open form guide for ${ex.name}`}
+                      onClick={() =>
+                        setGuideExercise({
+                          id: ex.id,
+                          name: ex.name,
+                          movement_pattern: ex.movement_pattern,
+                          equipment: ex.equipment,
+                          cues: ex.cues,
+                        })
+                      }
+                      className="w-full overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-ember/60"
+                    >
+                      <ExerciseVisual
+                        exerciseId={ex.id}
+                        name={ex.name}
+                        pattern={ex.movement_pattern}
+                        size="md"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePref(ex.id)}
+                      className="flex w-full items-start justify-between gap-2 text-left"
+                    >
                       <div className="min-w-0">
                         <p className={`truncate text-sm font-semibold ${checked ? "text-sage" : "text-ink"}`}>
                           {ex.name}
@@ -395,8 +412,8 @@ export const TrainView: React.FC<Props> = ({
                       >
                         {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
                       </span>
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -405,24 +422,41 @@ export const TrainView: React.FC<Props> = ({
               {filteredCatalog.map((ex) => {
                 const checked = draftPref.includes(ex.id);
                 return (
-                  <button
+                  <div
                     key={ex.id}
-                    type="button"
-                    onClick={() => handleTogglePref(ex.id)}
                     className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs transition ${
                       checked
                         ? "border-sage/50 bg-sage-soft text-ink"
                         : "border-hairline bg-surface-inner text-ink-muted hover:border-ember/40"
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <ExerciseVisual
-                        exerciseId={ex.id}
-                        name={ex.name}
-                        pattern={ex.movement_pattern}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <button
+                        type="button"
+                        aria-label={`Open form guide for ${ex.name}`}
+                        onClick={() =>
+                          setGuideExercise({
+                            id: ex.id,
+                            name: ex.name,
+                            movement_pattern: ex.movement_pattern,
+                            equipment: ex.equipment,
+                            cues: ex.cues,
+                          })
+                        }
+                        className="shrink-0 overflow-hidden rounded-lg focus:outline-none focus:ring-2 focus:ring-ember/60"
+                      >
+                        <ExerciseVisual
+                          exerciseId={ex.id}
+                          name={ex.name}
+                          pattern={ex.movement_pattern}
+                          size="sm"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePref(ex.id)}
+                        className="min-w-0 flex-1 text-left"
+                      >
                         <p className={`truncate text-sm font-semibold ${checked ? "text-sage" : "text-ink"}`}>
                           {ex.name}
                         </p>
@@ -430,16 +464,36 @@ export const TrainView: React.FC<Props> = ({
                           {ex.movement_pattern.replace("_", " ")} · {ex.equipment.join(", ")}
                           {ex.home_suitable ? " · Home OK" : ""}
                         </p>
-                      </div>
+                      </button>
                     </div>
-                    <span
+                    <button
+                      type="button"
+                      aria-label={`How to perform ${ex.name}`}
+                      onClick={() =>
+                        setGuideExercise({
+                          id: ex.id,
+                          name: ex.name,
+                          movement_pattern: ex.movement_pattern,
+                          equipment: ex.equipment,
+                          cues: ex.cues,
+                        })
+                      }
+                      className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-hairline bg-canvas px-2 py-1 text-[11px] font-medium text-champagne hover:border-ember/50 hover:text-ember"
+                    >
+                      <HelpCircle className="h-3 w-3" />
+                      Guide
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={checked ? `Remove ${ex.name} from preferred` : `Add ${ex.name} to preferred`}
+                      onClick={() => handleTogglePref(ex.id)}
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                         checked ? "border-sage bg-sage text-[#09120D]" : "border-[rgba(234,216,183,0.25)]"
                       }`}
                     >
                       {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                    </span>
-                  </button>
+                    </button>
+                  </div>
                 );
               })}
             </div>

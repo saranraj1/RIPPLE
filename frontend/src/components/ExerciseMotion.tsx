@@ -4,6 +4,7 @@ interface Props {
   exerciseId?: string;
   pattern: string;
   size?: "sm" | "md" | "lg";
+  fillContainer?: boolean;
 }
 
 /**
@@ -11,19 +12,26 @@ interface Props {
  * Checks exerciseId FIRST so safety alternatives (e.g. R8 landmine_press) never show a
  * misleading overhead-press glyph. Uses GPU transforms and honors prefers-reduced-motion.
  */
-export const ExerciseMotion: React.FC<Props> = ({ exerciseId, pattern, size = "md" }) => {
-  const cls =
-    size === "sm"
-      ? "h-10 w-10"
-      : size === "lg"
-      ? "h-40 w-full max-w-[260px]"
-      : "h-16 w-full";
-  const boxCls =
-    size === "sm"
-      ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-[#08110D]"
-      : size === "lg"
-      ? "flex h-52 w-full items-center justify-center rounded-2xl border border-hairline bg-[#08110D]"
-      : "flex h-20 w-full items-center justify-center rounded-xl border border-hairline bg-[#08110D]";
+export const ExerciseMotion: React.FC<Props> = ({
+  exerciseId,
+  pattern,
+  size = "md",
+  fillContainer = false,
+}) => {
+  const cls = fillContainer
+    ? "h-full w-full p-1"
+    : size === "sm"
+    ? "h-10 w-10"
+    : size === "lg"
+    ? "h-40 w-full max-w-[260px]"
+    : "h-16 w-full";
+  const boxCls = fillContainer
+    ? "flex h-full w-full items-center justify-center rounded-lg border border-hairline bg-[#08110D]"
+    : size === "sm"
+    ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-[#08110D]"
+    : size === "lg"
+    ? "flex h-52 w-full items-center justify-center rounded-2xl border border-hairline bg-[#08110D]"
+    : "flex h-20 w-full items-center justify-center rounded-xl border border-hairline bg-[#08110D]";
 
   const renderByExerciseId = () => {
     switch (exerciseId) {
