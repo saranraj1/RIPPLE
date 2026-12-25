@@ -28,6 +28,7 @@ import { ConfirmCard } from "./components/ConfirmCard";
 import { ConsentModal } from "./components/ConsentModal";
 import { MicBar } from "./components/MicBar";
 import { NutritionView } from "./components/NutritionView";
+import { OnboardingModal } from "./components/OnboardingModal";
 import { ProgressView } from "./components/ProgressView";
 import { RippleWaves } from "./components/RippleWaves";
 import { TrainView } from "./components/TrainView";
@@ -37,17 +38,22 @@ import {
   deleteAllData,
   fetchConstraintPromotions,
   fetchHealth,
+  fetchLanguages,
   fetchPlanToday,
   interpretText,
+  logoutAccount,
   replanToday,
   respondConstraintPromotion,
   revokeConsent,
   startDemoSession,
   synthesizeTts,
+  updatePreferredLanguage,
 } from "./services/api";
 import type {
   ConstraintPromotion,
+  DemoSessionResponse,
   InterpretResponse,
+  LanguageOption,
   PlanBundle,
   ResolvedMealItem,
   RippleExtractionProposal,
@@ -96,30 +102,68 @@ export default function App() {
   const [showRawEvents, setShowRawEvents] = useState(false);
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Listen · தமிழ்");
+  const [languages, setLanguages] = useState<LanguageOption[]>([
+    { code: "ta-IN", label: "Tamil", native: "தமிழ்" },
+    { code: "hi-IN", label: "Hindi", native: "हिन्दी" },
+    { code: "te-IN", label: "Telugu", native: "తెలుగు" },
+    { code: "kn-IN", label: "Kannada", native: "ಕನ್ನಡ" },
+    { code: "ml-IN", label: "Malayalam", native: "മലയാളം" },
+    { code: "bn-IN", label: "Bengali", native: "বাংলা" },
+    { code: "mr-IN", label: "Marathi", native: "मराठी" },
+    { code: "gu-IN", label: "Gujarati", native: "ગુજરાતી" },
+    { code: "pa-IN", label: "Punjabi", native: "ਪੰਜਾਬੀ" },
+    { code: "od-IN", label: "Odia", native: "ଓଡ଼ିଆ" },
+    { code: "en-IN", label: "English (India)", native: "English" },
+  ]);
+  const [preferredLanguage, setPreferredLanguage] = useState("ta-IN");
+  const [onboardingOpen, setOnboardingOpen] = useState(
+    () => typeof window !== "undefined" && localStorage.getItem("ripple_onboarded") !== "1"
+  );
   const [sessionState, setSessionState] = useState<"loading" | "ready" | "error">("loading");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsReqIdRef = useRef(0);
+
+  const activeLangMeta = languages.find((l) => l.code === preferredLanguage) || languages[0];
+
+  const applySessionData = useCallback(async (s: DemoSessionResponse) => {
+    setUserLabel(s.label);
+    setConsentAt(s.profile.consent_sarvam_at);
+    setSnapshotHash(s.snapshot_hash);
+    setEvents(s.events);
+    setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
+    const lang = s.profile.preferred_language || "ta-IN";
+    setPreferredLanguage(lang);
+    const meta = languages.find((l) => l.code === lang);
+    setTtsLabel(`Listen · ${meta ? meta.native : "தமிழ்"}`);
+    if (s.plan_bundle) {
+      setPlanBundle(s.plan_bundle);
+      setPromotions([]);
+    } else {
+      const [pb, pr] = await Promise.all([fetchPlanToday(), fetchConstraintPromotions()]);
+      setPlanBundle(pb);
+      setPromotions(pr.items);
+    }
+    setNutritionRefresh((n) => n + 1);
+    setSessionState("ready");
+  }, [languages]);
 
   const loadSession = useCallback(async () => {
     setErrorMsg(null);
     setSessionState("loading");
     try {
-      const [h, s] = await Promise.all([fetchHealth(), startDemoSession()]);
+      const [h, langsRes, s] = await Promise.all([
+        fetchHealth(),
+        fetchLanguages().catch(() => ({ items: [] as LanguageOption[] })),
+        startDemoSession(),
+      ]);
+      if (langsRes.items.length > 0) setLanguages(langsRes.items);
       setSarvamMode(h.sarvam_mode);
-      setUserLabel(s.label);
-      setConsentAt(s.profile.consent_sarvam_at);
-      setSnapshotHash(s.snapshot_hash);
-      setEvents(s.events);
-      setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
-      const [pb, pr] = await Promise.all([fetchPlanToday(), fetchConstraintPromotions()]);
-      setPlanBundle(pb);
-      setPromotions(pr.items);
-      setSessionState("ready");
+      await applySessionData(s);
     } catch (e) {
       setSessionState("error");
       setErrorMsg(e instanceof Error ? e.message : "Failed to connect to API.");
     }
-  }, []);
+  }, [applySessionData]);
 
   const refreshSessionMetadata = useCallback(async () => {
     try {
@@ -257,18 +301,48 @@ export default function App() {
     }
   };
 
+  const handleLanguageChange = async (code: string) => {
+    setPreferredLanguage(code);
+    const meta = languages.find((l) => l.code === code);
+    setTtsLabel(`Listen · ${meta ? meta.native : code}`);
+    try {
+      await updatePreferredLanguage(code);
+      setStatusMsg(`Interaction language updated to ${meta ? `${meta.native} (${meta.label})` : code}.`);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Could not save language preference.");
+    }
+  };
+
+  const handleTryDemo = async () => {
+    const s = await startDemoSession();
+    localStorage.setItem("ripple_onboarded", "1");
+    await applySessionData(s);
+    setOnboardingOpen(false);
+    setStatusMsg("Switched to Live Demo (Arun).");
+  };
+
+  const handleSwitchAccount = async () => {
+    await logoutAccount();
+    setOnboardingOpen(true);
+  };
+
   const handleListenTamil = async () => {
     if (!ensureConsent()) return;
     if (!planBundle) return;
-    const summaryText =
-      planBundle.plan.tamil_summary ||
-      `இன்னைக்கு readiness ${planBundle.plan.readiness.level}. Workout ${Math.round(planBundle.plan.workout.estimated_min)} minutes. Dinner budget ${Math.round(planBundle.plan.dinner.budget_inr)} rupees.`;
+    const isTamil = preferredLanguage === "ta-IN";
+    const summaryText = isTamil
+      ? planBundle.plan.tamil_summary ||
+        `இன்னைக்கு readiness ${planBundle.plan.readiness.level}. Workout ${Math.round(planBundle.plan.workout.estimated_min)} minutes. Dinner budget ${Math.round(planBundle.plan.dinner.budget_inr)} rupees.`
+      : `Today readiness is ${planBundle.plan.readiness.level}. Workout is ${Math.round(planBundle.plan.workout.estimated_min)} minutes. Dinner budget is ${Math.round(planBundle.plan.dinner.budget_inr)} rupees.`;
     const reqId = ++ttsReqIdRef.current;
     setTtsBusy(true);
     setTtsLabel("Synthesizing…");
     setErrorMsg(null);
     try {
-      const res = await synthesizeTts(summaryText);
+      const res = await synthesizeTts(summaryText, {
+        languageCode: preferredLanguage,
+        translate: !isTamil && preferredLanguage !== "en-IN",
+      });
       if (reqId !== ttsReqIdRef.current) return;
       if (audioRef.current) {
         audioRef.current.pause();
@@ -937,6 +1011,8 @@ export default function App() {
                 preferredExercises={preferredExercises}
                 sarvamMode={sarvamMode}
                 hasConsent={Boolean(consentAt)}
+                preferredLanguage={preferredLanguage}
+                preferredLanguageLabel={activeLangMeta?.native || "தமிழ்"}
                 onRequireConsent={() => setConsentOpen(true)}
                 onPreferredSaved={(ids, nextPlan) => {
                   setPreferredExercises(ids);
@@ -980,9 +1056,39 @@ export default function App() {
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-inner px-4 py-3 text-xs">
-                  <span className="font-medium text-ink">Active Session</span>
-                  <span className="text-ink-muted">{userLabel || "Loading…"}</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-inner px-4 py-3 text-xs">
+                  <div>
+                    <span className="font-medium text-ink">Active Session</span>
+                    <span className="ml-2 text-ink-muted">{userLabel || "Loading…"}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSwitchAccount}
+                    className="min-h-[34px] rounded-full border border-ember/45 bg-[#1D160B] px-3.5 text-xs font-semibold text-champagne hover:border-ember"
+                  >
+                    Switch / Create Account
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-hairline bg-surface-inner p-4 text-xs">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-ink">Preferred Interaction Language</p>
+                    <p className="mt-0.5 text-ink-muted">
+                      Controls Sarvam Mayura translation &amp; Bulbul v3 voice cues across Plan Diff and Exercise Guides (10 Indian languages + English).
+                    </p>
+                  </div>
+                  <select
+                    aria-label="Preferred interaction language"
+                    value={preferredLanguage}
+                    onChange={(e) => handleLanguageChange(e.target.value)}
+                    className="min-h-[38px] rounded-xl border border-hairline bg-canvas px-3 text-xs text-champagne focus:border-ember focus:outline-none"
+                  >
+                    {languages.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.native} — {l.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-hairline bg-surface-inner p-4 text-xs">
@@ -1053,6 +1159,20 @@ export default function App() {
           setConsentOpen(false);
           setStatusMsg("Manual-only mode active. External Sarvam AI calls are blocked.");
         }}
+      />
+
+      <OnboardingModal
+        open={onboardingOpen}
+        languages={languages}
+        sarvamMode={sarvamMode}
+        onAuthenticated={async (session) => {
+          localStorage.setItem("ripple_onboarded", "1");
+          await applySessionData(session);
+          setOnboardingOpen(false);
+          setStatusMsg(`Welcome, ${session.label}! Your Day 1 plan is ready.`);
+        }}
+        onTryDemo={handleTryDemo}
+        onClose={sessionState === "ready" ? () => setOnboardingOpen(false) : undefined}
       />
     </div>
   );

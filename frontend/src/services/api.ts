@@ -5,8 +5,10 @@ import type {
   ExerciseCatalogItem,
   FoodSearchItem,
   InterpretResponse,
+  LanguageOption,
   NutritionAssessmentResponse,
   NutritionDayResponse,
+  OnboardingProposal,
   PlanBundle,
   ProgressWeekResponse,
   ResolvedMealItem,
@@ -16,9 +18,31 @@ import type {
 } from "../types/api";
 
 const USER_ID_KEY = "ripple_user_id";
+const SESSION_TOKEN_KEY = "ripple_session_token";
 
 export function getSavedUserId(): string {
   return localStorage.getItem(USER_ID_KEY) || "demo-arun";
+}
+
+export function getSavedSessionToken(): string | null {
+  return localStorage.getItem(SESSION_TOKEN_KEY);
+}
+
+export function saveAuthSession(userId: string, token?: string): void {
+  localStorage.setItem(USER_ID_KEY, userId);
+  if (token) localStorage.setItem(SESSION_TOKEN_KEY, token);
+}
+
+export function clearAuthSession(): void {
+  localStorage.removeItem(USER_ID_KEY);
+  localStorage.removeItem(SESSION_TOKEN_KEY);
+}
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { "X-User-Id": getSavedUserId(), ...(extra ?? {}) };
+  const tok = getSavedSessionToken();
+  if (tok) headers["Authorization"] = `Bearer ${tok}`;
+  return headers;
 }
 
 async function handleJson<T>(res: Response): Promise<T> {
@@ -46,8 +70,81 @@ export async function fetchHealth(): Promise<{ status: string; sarvam_mode: "liv
 export async function startDemoSession(): Promise<DemoSessionResponse> {
   const res = await fetch("/api/session/demo", { method: "POST" });
   const data = await handleJson<DemoSessionResponse>(res);
-  localStorage.setItem(USER_ID_KEY, data.user_id);
+  saveAuthSession(data.user_id, data.session_token);
   return data;
+}
+
+export async function fetchLanguages(): Promise<{ items: LanguageOption[] }> {
+  const res = await fetch("/api/languages");
+  return handleJson(res);
+}
+
+export async function parseOnboardingText(
+  text: string,
+  preferred_language?: string
+): Promise<{ ok: boolean; proposal: OnboardingProposal | null; error?: string; fallback?: string }> {
+  const res = await fetch("/api/onboarding/parse", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, preferred_language }),
+  });
+  return handleJson(res);
+}
+
+export async function registerAccount(payload: {
+  username: string;
+  password: string;
+  label: string;
+  preferred_language: string;
+  goal: "muscle_gain" | "fat_loss" | "general_fitness";
+  experience_level: "beginner" | "intermediate";
+  age?: number | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  diet_type: "veg" | "vegan" | "eggetarian" | "non_veg";
+  allergens: string[];
+  dinner_budget_inr: number;
+  gym_ok: boolean;
+  equipment: string[];
+  time_min: number;
+  pain_regions: string[];
+  consent_sarvam: boolean;
+}): Promise<DemoSessionResponse> {
+  const res = await fetch("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await handleJson<DemoSessionResponse>(res);
+  saveAuthSession(data.user_id, data.session_token);
+  return data;
+}
+
+export async function loginAccount(username: string, password: string): Promise<DemoSessionResponse> {
+  const res = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  const data = await handleJson<DemoSessionResponse>(res);
+  saveAuthSession(data.user_id, data.session_token);
+  return data;
+}
+
+export async function logoutAccount(): Promise<void> {
+  await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+  clearAuthSession();
+}
+
+export async function updatePreferredLanguage(
+  preferred_language: string
+): Promise<{ preferred_language: string }> {
+  const res = await fetch("/api/profile/language", {
+    method: "PUT",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ preferred_language }),
+  });
+  return handleJson(res);
 }
 
 export async function acceptConsent(): Promise<{ accepted: boolean; consent_sarvam_at: string }> {
@@ -194,11 +291,19 @@ export async function replanToday(body: {
   return handleJson(res);
 }
 
-export async function synthesizeTts(text: string): Promise<TTSResponse> {
+export async function synthesizeTts(
+  text: string,
+  options?: { languageCode?: string; translate?: boolean }
+): Promise<TTSResponse> {
   const res = await fetch("/api/tts", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
-    body: JSON.stringify({ text, language_code: "ta-IN", speaker: "ratan" }),
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      text,
+      language_code: options?.languageCode || "ta-IN",
+      speaker: "ratan",
+      translate: Boolean(options?.translate),
+    }),
   });
   return handleJson(res);
 }

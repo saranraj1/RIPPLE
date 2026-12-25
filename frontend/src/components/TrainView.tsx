@@ -26,6 +26,8 @@ interface Props {
   preferredExercises: string[];
   sarvamMode?: "live" | "degraded_manual";
   hasConsent?: boolean;
+  preferredLanguage?: string;
+  preferredLanguageLabel?: string;
   onRequireConsent?: () => void;
   onPreferredSaved: (ids: string[], nextPlan: PlanBundle) => void;
   onNotify: (msg: string) => void;
@@ -38,6 +40,8 @@ export const TrainView: React.FC<Props> = ({
   preferredExercises,
   sarvamMode = "live",
   hasConsent = false,
+  preferredLanguage = "ta-IN",
+  preferredLanguageLabel = "தமிழ்",
   onRequireConsent,
   onPreferredSaved,
   onNotify,
@@ -679,6 +683,8 @@ export const TrainView: React.FC<Props> = ({
         painRegions={planBundle.plan.workout.pain_regions ?? []}
         sarvamMode={sarvamMode}
         hasConsent={hasConsent}
+        preferredLanguage={preferredLanguage}
+        preferredLanguageLabel={preferredLanguageLabel}
         onRequireConsent={onRequireConsent}
         onClose={() => setGuideExercise(null)}
         onNotify={onNotify}

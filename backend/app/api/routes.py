@@ -5,6 +5,7 @@ import hmac
 import json
 import math
 import re
+import secrets
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -19,6 +20,7 @@ from app.context.events import append_event, list_user_events
 from app.context.promotions import _promo_key, detect_standing_promotions
 from app.context.snapshot import build_snapshot
 from app.core.config import settings
+from app.core.languages import SUPPORTED_LANGUAGES, normalize_language_code
 from app.db.models import (
     DayStatus,
     Event,
@@ -35,6 +37,7 @@ from app.db.seed import DEMO_USER_ID, ensure_demo_user, seed_exercises, seed_foo
 from app.db.session import get_db
 from app.interpret.extraction import extract_proposal
 from app.interpret.food_resolver import resolve_meal_items, search_foods
+from app.interpret.onboarding import extract_onboarding_profile
 from app.interpret.schemas import RippleExtractionProposal
 from app.nutrition.assessment import assess_nutrition_window
 from app.nutrition.calculator import calculate_day_nutrition
@@ -46,6 +49,7 @@ from app.sarvam.client import (
     SarvamUnavailableError,
 )
 from app.sarvam.stt import transcribe_audio
+from app.sarvam.translate import translate_text
 from app.sarvam.tts import synthesize_speech_cached
 
 router = APIRouter(prefix="/api")
@@ -178,6 +182,99 @@ class TTSRequest(BaseModel):
     language_code: str = "ta-IN"
     speaker: str = "ratan"
     pace: float = Field(default=1.0, ge=0.5, le=2.0)
+    translate: bool = False
+
+
+class AuthLoginRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9_.-]+$")
+    password: str = Field(min_length=4, max_length=128)
+
+
+class AuthRegisterRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9_.-]+$")
+    password: str = Field(min_length=4, max_length=128)
+    label: str = Field(default="", max_length=80)
+    preferred_language: str = Field(default="ta-IN", max_length=16)
+    goal: str = Field(default="muscle_gain", pattern="^(muscle_gain|fat_loss|general_fitness)$")
+    experience_level: str = Field(default="beginner", pattern="^(beginner|intermediate)$")
+    age: int | None = Field(default=None, ge=13, le=100)
+    height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
+    weight_kg: float | None = Field(default=None, ge=25.0, le=300.0)
+    diet_type: str = Field(default="eggetarian", pattern="^(veg|vegan|eggetarian|non_veg)$")
+    allergens: list[str] = Field(default_factory=list, max_length=10)
+    dinner_budget_inr: float = Field(default=120.0, ge=20.0, le=5000.0)
+    gym_ok: bool = True
+    equipment: list[str] = Field(default_factory=lambda: ["gym_full"], max_length=3)
+    time_min: int = Field(default=45, ge=10, le=180)
+    pain_regions: list[str] = Field(default_factory=list, max_length=8)
+    consent_sarvam: bool = False
+
+
+class OnboardingParseRequest(BaseModel):
+    text: str = Field(min_length=3, max_length=1200)
+    preferred_language: str | None = Field(default=None, max_length=16)
+
+
+class LanguageUpdateRequest(BaseModel):
+    preferred_language: str = Field(min_length=2, max_length=16)
+
+
+def _hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    derived = hashlib.scrypt(
+        password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32
+    ).hex()
+    return f"scrypt${salt}${derived}"
+
+
+def _verify_password(password: str, stored_hash: str | None) -> bool:
+    if not stored_hash or not stored_hash.startswith("scrypt$"):
+        return False
+    parts = stored_hash.split("$", 2)
+    if len(parts) != 3:
+        return False
+    _, salt, expected_hex = parts
+    derived = hashlib.scrypt(
+        password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32
+    ).hex()
+    return hmac.compare_digest(derived, expected_hex)
+
+
+def _build_session_payload(
+    db: Session, user: User, profile: Profile, response: Response
+) -> dict[str, Any]:
+    snapshot = build_snapshot(db, user.id)
+    events = list_user_events(db, user.id)
+    session_token = _sign_session_token(user.id)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session_token,
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+    )
+    return {
+        "user_id": user.id,
+        "session_token": session_token,
+        "username": user.username,
+        "label": user.label,
+        "is_synthetic": user.is_synthetic,
+        "profile": {
+            "age": profile.age,
+            "height_cm": profile.height_cm,
+            "weight_kg": profile.weight_kg,
+            "goal": profile.goal,
+            "diet_type": profile.diet_type,
+            "allergens": json.loads(profile.allergens_json or "[]"),
+            "experience_level": profile.experience_level,
+            "preferred_language": normalize_language_code(profile.preferred_language),
+            "standing_constraints": json.loads(profile.standing_constraints_json or "{}"),
+            "consent_sarvam_at": profile.consent_sarvam_at,
+        },
+        "snapshot_hash": snapshot.snapshot_hash,
+        "snapshot": snapshot.model_dump(),
+        "events": events,
+    }
 
 
 def _utc_today_iso() -> str:
@@ -329,36 +426,149 @@ def start_demo_session(response: Response, db: Session = Depends(get_db)) -> dic
             seed_foods(db)
         if db.scalar(select(Exercise.id).limit(1)) is None:
             seed_exercises(db)
-    snapshot = build_snapshot(db, user.id)
-    events = list_user_events(db, user.id)
-    session_token = _sign_session_token(user.id)
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=session_token,
-        httponly=True,
-        samesite="lax",
-        secure=settings.is_production,
+    return _build_session_payload(db, user, profile, response)
+
+
+@router.get("/languages")
+def list_languages() -> dict[str, Any]:
+    return {"items": SUPPORTED_LANGUAGES}
+
+
+@router.post("/onboarding/parse")
+async def parse_onboarding(body: OnboardingParseRequest) -> dict[str, Any]:
+    """Extract structured first-time onboarding details using Sarvam 105B (never mutates DB)."""
+    if settings.sarvam_mode() != "live":
+        return {
+            "ok": False,
+            "fallback": "manual",
+            "error": "Sarvam API is in manual fallback mode. Please fill in the quick form below.",
+            "proposal": None,
+        }
+    try:
+        return await extract_onboarding_profile(
+            body.text,
+            preferred_language=body.preferred_language,
+        )
+    except (SarvamQuotaError, SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError, RuntimeError) as exc:
+        return {
+            "ok": False,
+            "fallback": "manual",
+            "error": str(exc),
+            "proposal": None,
+        }
+
+
+@router.post("/auth/register")
+def register_user(
+    body: AuthRegisterRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    uname = body.username.strip().lower()
+    if uname == DEMO_USER_ID:
+        raise HTTPException(status_code=400, detail="That username is reserved for the demo account.")
+    existing = db.scalar(select(User).where(User.username == uname))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="Username is already taken. Please sign in or pick another.")
+
+    if db.scalar(select(Food.id).limit(1)) is None:
+        seed_foods(db)
+    if db.scalar(select(Exercise.id).limit(1)) is None:
+        seed_exercises(db)
+
+    now = utc_now_iso()
+    user_id = f"usr_{uuid.uuid4().hex[:16]}"
+    lang = normalize_language_code(body.preferred_language)
+    allowed_eq = {"gym_full", "dumbbells", "bodyweight"}
+    eq_clean = [e for e in body.equipment if e in allowed_eq] or (
+        ["gym_full"] if body.gym_ok else ["bodyweight"]
     )
-    return {
-        "user_id": user.id,
-        "session_token": session_token,
-        "label": user.label,
-        "is_synthetic": user.is_synthetic,
-        "profile": {
-            "age": profile.age,
-            "height_cm": profile.height_cm,
-            "weight_kg": profile.weight_kg,
-            "goal": profile.goal,
-            "diet_type": profile.diet_type,
-            "allergens": json.loads(profile.allergens_json or "[]"),
-            "experience_level": profile.experience_level,
-            "standing_constraints": json.loads(profile.standing_constraints_json or "{}"),
-            "consent_sarvam_at": profile.consent_sarvam_at,
-        },
-        "snapshot_hash": snapshot.snapshot_hash,
-        "snapshot": snapshot.model_dump(),
-        "events": events,
+    standing = {
+        "time_min": int(body.time_min),
+        "dinner_budget_inr": float(body.dinner_budget_inr),
+        "gym_ok": bool(body.gym_ok),
+        "equipment": eq_clean,
+        "preferred_exercises": [],
     }
+    user = User(
+        id=user_id,
+        label=(body.label.strip() or uname),
+        username=uname,
+        password_hash=_hash_password(body.password),
+        is_synthetic=False,
+        created_at=now,
+    )
+    profile = Profile(
+        user_id=user_id,
+        age=body.age,
+        height_cm=body.height_cm,
+        weight_kg=body.weight_kg,
+        goal=body.goal,
+        diet_type=body.diet_type,
+        allergens_json=json.dumps([a.strip().lower() for a in body.allergens if a.strip()][:10]),
+        experience_level=body.experience_level,
+        preferred_language=lang,
+        standing_constraints_json=json.dumps(standing),
+        consent_sarvam_at=now if body.consent_sarvam else None,
+    )
+    db.add(user)
+    db.flush()
+    db.add(profile)
+    db.flush()
+
+    for region in body.pain_regions[:8]:
+        r = region.strip().lower()[:40]
+        if r:
+            append_event(
+                db,
+                user_id=user_id,
+                event_type="safety_flag_raised",
+                payload={"region": r, "source": "onboarding"},
+                provenance="user_stated",
+            )
+    db.commit()
+
+    plan_bundle = _persist_new_plan(db, user_id)
+    payload = _build_session_payload(db, user, profile, response)
+    payload["plan_bundle"] = plan_bundle
+    return payload
+
+
+@router.post("/auth/login")
+def login_user(
+    body: AuthLoginRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    uname = body.username.strip().lower()
+    user = db.scalar(select(User).where(User.username == uname))
+    if user is None or not _verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid username or passcode.")
+    profile = db.get(Profile, user.id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    return _build_session_payload(db, user, profile, response)
+
+
+@router.post("/auth/logout")
+def logout_user(response: Response) -> dict[str, bool]:
+    response.delete_cookie(key=SESSION_COOKIE_NAME)
+    return {"logged_out": True}
+
+
+@router.put("/profile/language")
+def update_preferred_language(
+    body: LanguageUpdateRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    lang = normalize_language_code(body.preferred_language)
+    profile.preferred_language = lang
+    db.commit()
+    return {"preferred_language": lang}
 
 
 @router.get("/me/profile")
@@ -1148,14 +1358,24 @@ async def text_to_speech(
 ) -> dict[str, Any]:
     _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
     _require_consent(profile)
+    lang = normalize_language_code(body.language_code or profile.preferred_language)
+    text_to_speak = body.text
+    was_translated = False
+    if body.translate and lang != "en-IN":
+        text_to_speak, was_translated = await translate_text(
+            body.text, source_language_code="en-IN", target_language_code=lang
+        )
     try:
-        return await synthesize_speech_cached(
+        res = await synthesize_speech_cached(
             db,
-            body.text,
+            text_to_speak,
             speaker=body.speaker,
-            language_code=body.language_code,
+            language_code=lang,
             pace=body.pace,
         )
+        res["language_code"] = lang
+        res["translated"] = was_translated
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SarvamQuotaError as exc:

@@ -50,15 +50,45 @@ export interface StoredEvent {
   occurred_at: string;
 }
 
+export interface LanguageOption {
+  code: string;
+  label: string;
+  native: string;
+}
+
+export interface OnboardingProposal {
+  label: string | null;
+  age: number | null;
+  height_cm: number | null;
+  weight_kg: number | null;
+  goal: "muscle_gain" | "fat_loss" | "general_fitness" | null;
+  experience_level: "beginner" | "intermediate" | null;
+  diet_type: "veg" | "vegan" | "eggetarian" | "non_veg" | null;
+  allergens: string[];
+  dinner_budget_inr: number | null;
+  gym_ok: boolean | null;
+  equipment: ("gym_full" | "dumbbells" | "bodyweight")[];
+  time_min: number | null;
+  pain_regions: string[];
+  preferred_language: string | null;
+  welcome_note: string | null;
+}
+
 export interface DemoSessionResponse {
   user_id: string;
+  session_token?: string;
+  username?: string | null;
   label: string;
   is_synthetic: boolean;
   profile: {
+    age?: number | null;
+    height_cm?: number | null;
+    weight_kg?: number | null;
     goal: string;
     diet_type: string;
     allergens: string[];
     experience_level: string;
+    preferred_language?: string;
     standing_constraints?: {
       preferred_exercises?: string[];
       [key: string]: unknown;
@@ -67,6 +97,7 @@ export interface DemoSessionResponse {
   };
   snapshot_hash: string;
   events: StoredEvent[];
+  plan_bundle?: PlanBundle;
 }
 
 export interface TranscribeResponse {
@@ -286,6 +317,8 @@ export interface TTSResponse {
   cached: boolean;
   latency_ms: number;
   normalized_text: string;
+  language_code?: string;
+  translated?: boolean;
 }
 
 export interface ProgressWeekResponse {

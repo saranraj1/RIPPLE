@@ -23,6 +23,8 @@ interface Props {
   painRegions?: string[];
   sarvamMode?: "live" | "degraded_manual";
   hasConsent?: boolean;
+  preferredLanguage?: string;
+  preferredLanguageLabel?: string;
   onRequireConsent?: () => void;
   onClose: () => void;
   onNotify?: (msg: string) => void;
@@ -43,6 +45,8 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
   painRegions = [],
   sarvamMode = "live",
   hasConsent = false,
+  preferredLanguage = "ta-IN",
+  preferredLanguageLabel = "தமிழ்",
   onRequireConsent,
   onClose,
   onNotify,
@@ -102,7 +106,10 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
     setTtsError(null);
     try {
       const text = `${exercise.name}. Form tips: ${exercise.cues}. Move slowly, breathe steadily, and stop if you feel sharp pain.`;
-      const res = await synthesizeTts(text);
+      const res = await synthesizeTts(text, {
+        languageCode: preferredLanguage,
+        translate: preferredLanguage !== "en-IN",
+      });
       if (audioRef.current) {
         audioRef.current.pause();
       }
@@ -310,8 +317,8 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
               : sarvamMode === "degraded_manual"
               ? "Tamil audio unavailable (Manual mode)"
               : hasConsent
-              ? "Explain form in Tamil · Bulbul v3"
-              : "Enable consent for Tamil form cue"}
+              ? `Explain form in ${preferredLanguageLabel} · Bulbul v3`
+              : `Enable consent for ${preferredLanguageLabel} form cue`}
           </button>
           {ttsError && <p className="text-center text-[11px] text-danger">{ttsError}</p>}
         </div>

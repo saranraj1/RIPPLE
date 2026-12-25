@@ -24,6 +24,8 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     label: Mapped[str] = mapped_column(String(120), nullable=False)
+    username: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True, index=True)
+    password_hash: Mapped[str | None] = mapped_column(String(256), nullable=True)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
@@ -41,6 +43,7 @@ class Profile(Base):
     diet_type: Mapped[str] = mapped_column(String(64), nullable=False, default="eggetarian")
     allergens_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     experience_level: Mapped[str] = mapped_column(String(32), nullable=False, default="beginner")
+    preferred_language: Mapped[str] = mapped_column(String(16), nullable=False, default="ta-IN")
     standing_constraints_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     consent_sarvam_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
