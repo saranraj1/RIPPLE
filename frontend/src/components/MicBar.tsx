@@ -30,14 +30,31 @@ export const MicBar: React.FC<Props> = ({
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const meterTimerRef = useRef<number | null>(null);
+  const peakLevelRef = useRef<number>(0);
+
+  const cleanupMeter = () => {
+    if (meterTimerRef.current) {
+      window.clearInterval(meterTimerRef.current);
+      meterTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setMicLevel(0);
+  };
 
   useEffect(() => {
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
+      cleanupMeter();
       if (recorderRef.current && recorderRef.current.state !== "inactive") {
         recorderRef.current.stop();
       }
@@ -49,6 +66,7 @@ export const MicBar: React.FC<Props> = ({
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
+    cleanupMeter();
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       recorderRef.current.stop();
     }
@@ -63,19 +81,59 @@ export const MicBar: React.FC<Props> = ({
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       const preferredTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
       const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       chunksRef.current = [];
       recorderRef.current = recorder;
+      peakLevelRef.current = 0;
+
+      // Live RMS mic meter to detect muted/silent input before sending to Sarvam STT
+      try {
+        const ctx = new AudioContext();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        src.connect(analyser);
+        audioCtxRef.current = ctx;
+        const buf = new Uint8Array(analyser.fftSize);
+        meterTimerRef.current = window.setInterval(() => {
+          analyser.getByteTimeDomainData(buf);
+          let sumSq = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128;
+            sumSq += v * v;
+          }
+          const rms = Math.sqrt(sumSq / buf.length);
+          if (rms > peakLevelRef.current) peakLevelRef.current = rms;
+          setMicLevel(Math.min(1, rms * 5));
+        }, 100);
+      } catch {
+        // Fallback if Web Audio API is unavailable
+        peakLevelRef.current = 1;
+      }
 
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
 
       recorder.onstop = async () => {
+        cleanupMeter();
         stream.getTracks().forEach((tr) => tr.stop());
+        if (peakLevelRef.current < 0.015) {
+          setError(
+            "No voice detected from your microphone (muted or wrong input device). Check mic settings and try again, or type below."
+          );
+          setSeconds(0);
+          return;
+        }
         const type = recorder.mimeType || mimeType || "audio/webm";
         const ext = type.includes("mp4") ? "mp4" : "webm";
         const blob = new Blob(chunksRef.current, { type });
@@ -95,7 +153,8 @@ export const MicBar: React.FC<Props> = ({
         }
       };
 
-      recorder.start();
+      // 250ms timeslice flushes Opus frames reliably across Chromium / embedded browsers
+      recorder.start(250);
       setRecording(true);
       setSeconds(0);
       let elapsed = 0;
@@ -159,7 +218,9 @@ export const MicBar: React.FC<Props> = ({
             }}
             placeholder={
               recording
-                ? `Recording… ${seconds}s / 29s`
+                ? micLevel > 0.08
+                  ? `Listening… ${seconds}s / 29s`
+                  : `Recording (${seconds}s) — speak closer / check mic`
                 : transcribing
                 ? "Transcribing Tanglish via Saaras v4…"
                 : "Tell me what changed today..."

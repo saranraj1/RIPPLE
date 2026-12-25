@@ -170,3 +170,49 @@ def test_delete_me_cascades_all_user_data(test_ctx):
         assert db.scalar(select(func.count()).select_from(Profile)) == 0
         assert db.scalar(select(func.count()).select_from(Event)) == 0
         assert db.scalar(select(func.count()).select_from(Interpretation)) == 0
+
+
+@pytest.mark.asyncio
+async def test_stt_rejects_silence_hallucinations(monkeypatch):
+    import httpx
+    from app.sarvam.client import SarvamRequestError
+    from app.sarvam.stt import transcribe_audio
+
+    monkeypatch.setattr(settings, "sarvam_api_key", "dummy-test-key")
+    monkeypatch.setattr(settings, "_quota_broken_until", 0.0)
+
+    def _low_conf_handler(_req):
+        return httpx.Response(
+            200,
+            json={
+                "transcript": "இப்போ வந்து ஒரு 100 rupees-க்கு வந்து ஒரு 100 rupees-க்கு வந்து ஒரு 100 rupees-க்கு.",
+                "language_code": "ta-IN",
+                "language_probability": 0.228,
+            },
+        )
+
+    with pytest.raises(SarvamRequestError):
+        await transcribe_audio(
+            b"RIFF0000WAVE",
+            filename="sil.wav",
+            content_type="audio/wav",
+            transport=httpx.MockTransport(_low_conf_handler),
+        )
+
+    def _real_handler(_req):
+        return httpx.Response(
+            200,
+            json={
+                "transcript": "Morning moonu idli sambar",
+                "language_code": "ta-IN",
+                "language_probability": 0.98,
+            },
+        )
+
+    ok = await transcribe_audio(
+        b"RIFF0000WAVE",
+        filename="real.wav",
+        content_type="audio/wav",
+        transport=httpx.MockTransport(_real_handler),
+    )
+    assert ok["transcript"] == "Morning moonu idli sambar"
