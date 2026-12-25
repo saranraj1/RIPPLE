@@ -290,5 +290,41 @@ def get_nutrition_gap_rescue(
     return build_gap_rescue(db, user.id)
 
 
+@router.get("/nutrition/energy")
+def get_nutrition_energy(
+    target_date: str | None = Query(default=None, alias="date"),
+    activity: str = Query(default="moderate", max_length=32),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from app.nutrition.energy import calculate_energy_metrics
+
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    d_str = _validate_iso_date(target_date) if target_date else _utc_today_iso()
+    return calculate_energy_metrics(db, user.id, d_str, activity=activity)
+
+
+@router.patch("/nutrition/body-metrics")
+def update_body_metrics(
+    body: BodyMetricsUpdateRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from app.nutrition.energy import calculate_energy_metrics
+
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    profile.age = body.age
+    profile.height_cm = round(float(body.height_cm), 1)
+    profile.weight_kg = round(float(body.weight_kg), 1)
+    if body.goal is not None:
+        profile.goal = body.goal
+    db.commit()
+    return calculate_energy_metrics(db, user.id, _utc_today_iso())
+
+
 # --- Day 3: Exercise, Readiness & Ripple Planner Routes ---
 

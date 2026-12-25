@@ -96,6 +96,14 @@ class SafetyFlagRequest(BaseModel):
     region: str = Field(min_length=2, max_length=64)
 
 
+class BodyMetricsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    age: int = Field(ge=14, le=100)
+    height_cm: float = Field(ge=100.0, le=250.0)
+    weight_kg: float = Field(ge=30.0, le=250.0)
+    goal: Literal["fat_loss", "maintenance", "muscle_gain"] | None = None
+
+
 SESSION_COOKIE_NAME = "ripple_session"
 _RATE_LIMIT_LOCK = threading.Lock()
 _RATE_LIMIT_BUCKETS: dict[str, deque[float]] = defaultdict(deque)

@@ -468,3 +468,57 @@ export interface MuscleStateResponse {
   pain_regions: string[];
   readiness_level: "green" | "amber" | "red";
 }
+
+export interface EnergyTargetEntry {
+  label: string;
+  kcal: number;
+  delta: string;
+  note: string;
+}
+
+export interface EnergyMetricsResponse {
+  has_metrics: boolean;
+  profile: {
+    age: number | null;
+    height_cm: number | null;
+    weight_kg: number | null;
+    goal: string;
+    activity: string;
+    activity_label: string;
+  };
+  bmi: {
+    value: number;
+    category: string;
+    tone: "good" | "warn" | "alert";
+    note: string;
+  } | null;
+  bmr: {
+    low: number;
+    high: number;
+    midpoint: number;
+    equation: string;
+  } | null;
+  tdee: {
+    low: number;
+    high: number;
+    midpoint: number;
+    multiplier: number;
+    activity_label: string;
+  } | null;
+  targets: {
+    fat_loss: EnergyTargetEntry;
+    maintenance: EnergyTargetEntry;
+    muscle_gain: EnergyTargetEntry;
+  } | null;
+  active_goal?: "fat_loss" | "maintenance" | "muscle_gain";
+  active_target_kcal: number | null;
+  logged_kcal: number | null;
+  remaining_kcal: number | null;
+  macros_logged: {
+    protein_g: number | null;
+    carbs_g: number | null;
+    fat_g: number | null;
+  };
+  note?: string;
+  disclaimer: string;
+}

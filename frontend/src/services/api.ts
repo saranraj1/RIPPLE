@@ -2,6 +2,7 @@ import type {
   ConfirmResponse,
   ConstraintPromotion,
   DemoSessionResponse,
+  EnergyMetricsResponse,
   ExerciseCatalogItem,
   FoodSearchItem,
   GapRescueResponse,
@@ -590,6 +591,27 @@ export async function copyPreviousMeals(): Promise<{
   const res = await fetch("/api/meals/copy-previous", {
     method: "POST",
     headers: authHeaders(),
+  });
+  return handleJson(res);
+}
+
+export async function fetchEnergyMetrics(activity = "moderate"): Promise<EnergyMetricsResponse> {
+  const res = await fetch(`/api/nutrition/energy?activity=${encodeURIComponent(activity)}`, {
+    headers: authHeaders(),
+  });
+  return handleJson(res);
+}
+
+export async function updateBodyMetrics(payload: {
+  age: number;
+  height_cm: number;
+  weight_kg: number;
+  goal?: "fat_loss" | "maintenance" | "muscle_gain";
+}): Promise<EnergyMetricsResponse> {
+  const res = await fetch("/api/nutrition/body-metrics", {
+    method: "PATCH",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
   });
   return handleJson(res);
 }

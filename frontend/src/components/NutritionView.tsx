@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Bone, Calendar, Check, ChevronDown, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
   copyPreviousMeals,
+  fetchEnergyMetrics,
   fetchGapRescue,
   fetchNutritionAssessment,
   fetchNutritionDay,
@@ -9,10 +10,13 @@ import {
   parseDocumentMenu,
   searchFoodsApi,
   toggleDayComplete,
+  updateBodyMetrics,
   updateFoodPriceApi,
 } from "../services/api";
+import { EnergyMetricsCard } from "./EnergyMetricsCard";
 import { NutrientGapRescue } from "./NutrientGapRescue";
 import type {
+  EnergyMetricsResponse,
   FoodSearchItem,
   GapRescueResponse,
   InterpretResponse,
@@ -90,6 +94,8 @@ export const NutritionView: React.FC<Props> = ({
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
   const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
   const [gapRescue, setGapRescue] = useState<GapRescueResponse | null>(null);
+  const [energy, setEnergy] = useState<EnergyMetricsResponse | null>(null);
+  const [activity, setActivity] = useState("moderate");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<FoodSearchItem[]>([]);
   const [foodTotal, setFoodTotal] = useState<number | null>(null);
@@ -105,15 +111,17 @@ export const NutritionView: React.FC<Props> = ({
     const loadId = ++loadIdRef.current;
     try {
       setError(null);
-      const [d, a, g] = await Promise.all([
+      const [d, a, g, e] = await Promise.all([
         fetchNutritionDay(),
         fetchNutritionAssessment(7),
         fetchGapRescue().catch(() => null),
+        fetchEnergyMetrics(activity).catch(() => null),
       ]);
       if (loadId !== loadIdRef.current) return;
       setDay(d);
       setAssess(a);
       setGapRescue(g);
+      setEnergy(e);
     } catch (e) {
       if (loadId === loadIdRef.current) {
         setError(e instanceof Error ? e.message : "Failed to load nutrition data.");
@@ -281,6 +289,28 @@ export const NutritionView: React.FC<Props> = ({
           {error}
         </div>
       )}
+
+      {/* Daily Energy, BMI & Goal Calorie Targets */}
+      <EnergyMetricsCard
+        data={energy}
+        busy={busy}
+        onActivityChange={(nextAct) => {
+          setActivity(nextAct);
+          fetchEnergyMetrics(nextAct).then(setEnergy).catch(() => {});
+        }}
+        onSaveMetrics={async (payload) => {
+          setBusy(true);
+          setError(null);
+          try {
+            const updated = await updateBodyMetrics(payload);
+            setEnergy(updated);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not save body metrics.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
 
       {/* 5-column nutrient honesty grid (live data!) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
