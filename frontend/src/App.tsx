@@ -1,8 +1,35 @@
 import React, { useEffect, useState } from "react";
-import { Database, Trash2, Wifi, WifiOff } from "lucide-react";
+import {
+  Activity,
+  BarChart3,
+  Bell,
+  Calendar,
+  CheckCircle2,
+  Database,
+  Dumbbell,
+  Flame,
+  FlaskConical,
+  Home,
+  Info,
+  Layers,
+  MinusCircle,
+  Play,
+  Settings,
+  ShieldCheck,
+  Timer,
+  Trash2,
+  User,
+  Utensils,
+  Wallet,
+  Wifi,
+  WifiOff,
+  Zap,
+} from "lucide-react";
 import { ConfirmCard } from "./components/ConfirmCard";
 import { ConsentModal } from "./components/ConsentModal";
 import { MicBar } from "./components/MicBar";
+import { NutritionView } from "./components/NutritionView";
+import { RippleWaves } from "./components/RippleWaves";
 import {
   acceptConsent,
   confirmInterpretation,
@@ -13,7 +40,29 @@ import {
 } from "./services/api";
 import type { InterpretResponse, RippleExtractionProposal, StoredEvent } from "./types/api";
 
+type TabKey = "living" | "nutrition" | "train" | "progress" | "settings";
+
+const NAV_ITEMS: { key: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: "living", label: "Living Plan", icon: Home },
+  { key: "nutrition", label: "Nutrition", icon: Utensils },
+  { key: "train", label: "Train", icon: Dumbbell },
+  { key: "progress", label: "Progress", icon: BarChart3 },
+  { key: "settings", label: "Settings", icon: Settings },
+];
+
+const WaveLogo: React.FC = () => (
+  <svg width="26" height="18" viewBox="0 0 26 18" fill="none" aria-hidden="true">
+    <path
+      d="M2 12C5.5 12 6.5 4 10.5 4C14.5 4 15.5 14 19.5 14C22 14 23 9.5 24.5 8"
+      stroke="#C6F94A"
+      strokeWidth="3"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 export default function App() {
+  const [tab, setTab] = useState<TabKey>("living");
   const [sarvamMode, setSarvamMode] = useState<"live" | "degraded_manual">("live");
   const [userLabel, setUserLabel] = useState<string | null>(null);
   const [consentAt, setConsentAt] = useState<string | null>(null);
@@ -86,7 +135,7 @@ export default function App() {
     setEvents(res.events);
     setPending(null);
     setTranscript("");
-    setStatusMsg(`Saved ${res.events_created.length} event(s). Snapshot updated.`);
+    setStatusMsg(`Saved ${res.events_created.length} event(s). Context snapshot updated.`);
   };
 
   const handleDeleteAll = async () => {
@@ -100,115 +149,480 @@ export default function App() {
     setStatusMsg("All user data deleted and fresh demo session initialized.");
   };
 
+  const todayLabel = new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date());
+
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <div className="mx-auto flex max-w-4xl flex-col gap-5 px-4 py-6 sm:px-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-accent">RIPPLE</h1>
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
-                Synthetic Demo
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                  sarvamMode === "live" ? "bg-emerald-100 text-emerald-800" : "bg-surface-muted text-ink-muted"
-                }`}
-              >
-                {sarvamMode === "live" ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                {sarvamMode === "live" ? "Sarvam Live" : "Manual Mode"}
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs text-ink-muted">Your day changes. Your fitness plan adapts.</p>
+    <div className="relative min-h-screen bg-canvas text-ink">
+      <RippleWaves />
+
+      <div className="relative z-10 flex min-h-screen flex-col lg:flex-row">
+        {/* Desktop Sidebar Rail */}
+        <aside className="hidden w-56 shrink-0 flex-col border-r border-white/10 bg-rail/90 px-4 py-6 lg:flex">
+          <div className="mb-8 flex items-center gap-2.5 px-2">
+            <WaveLogo />
+            <span className="text-lg font-bold tracking-tight text-ink">RIPPLE</span>
           </div>
 
-          <button
-            type="button"
-            onClick={handleDeleteAll}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:border-red-300 hover:text-red-700"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete My Data
-          </button>
-        </header>
-
-        <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs text-ink-muted">Active Persona</p>
-              <p className="text-sm font-semibold text-ink">{userLabel || "Connecting..."}</p>
-            </div>
-            <div className="flex items-center gap-2 text-xs text-ink-muted">
-              <Database className="h-3.5 w-3.5 text-accent" />
-              <span className="font-mono tabular-nums">
-                snapshot: {snapshotHash ? `${snapshotHash.slice(0, 12)}…` : "—"}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {statusMsg && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
-            {statusMsg}
-          </div>
-        )}
-        {errorMsg && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800">
-            {errorMsg}
-          </div>
-        )}
-
-        <MicBar
-          transcript={transcript}
-          onTranscriptChange={setTranscript}
-          onParse={handleParse}
-          parsing={parsing}
-          ensureConsent={ensureConsent}
-        />
-
-        {pending?.proposal && (
-          <ConfirmCard
-            key={pending.interpretation_id}
-            proposal={pending.proposal}
-            rawText={pending.raw_text}
-            latencyMs={pending.latency_ms}
-            onConfirm={handleConfirm}
-            onCancel={() => setPending(null)}
-          />
-        )}
-
-        <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-ink">
-              Saved Context Events <span className="tabular-nums text-ink-muted">({events.length})</span>
-            </h2>
-            <span className="text-xs text-ink-muted">Day 1 Vertical Slice</span>
-          </div>
-          {events.length === 0 ? (
-            <p className="rounded-xl bg-surface-muted p-4 text-center text-xs text-ink-muted">
-              No events yet. Speak or tap a Tanglish chip above, review the Confirmation Card, and save.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {events.map((ev) => (
-                <li
-                  key={ev.id}
-                  className="rounded-xl border border-border bg-canvas px-3 py-2.5 text-xs"
+          <nav className="space-y-1.5" aria-label="Primary navigation">
+            {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+              const active = tab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                    active
+                      ? "bg-volt font-semibold text-[#0A0F0D]"
+                      : "text-ink-muted hover:bg-white/5 hover:text-ink"
+                  }`}
                 >
-                  <div className="mb-1 flex items-center justify-between">
-                    <span className="rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent">
-                      {ev.event_type}
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="mt-auto rounded-xl border border-white/10 bg-surface-inner p-3 text-xs">
+            <p className="text-ink-muted">Sarvam Gateway</p>
+            <p className="mt-1 flex items-center gap-1.5 font-medium text-ink">
+              {sarvamMode === "live" ? (
+                <Wifi className="h-3.5 w-3.5 text-volt" />
+              ) : (
+                <WifiOff className="h-3.5 w-3.5 text-amber" />
+              )}
+              {sarvamMode === "live" ? "Live API Mode" : "Manual Fallback"}
+            </p>
+            <p className="mt-1.5 truncate font-mono text-[10px] text-ink-muted tabular-nums">
+              {snapshotHash ? `hash ${snapshotHash.slice(0, 10)}…` : "initializing…"}
+            </p>
+          </div>
+        </aside>
+
+        {/* Main Workspace */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Top Bar */}
+          <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 lg:hidden">
+                <WaveLogo />
+                <span className="text-base font-bold text-ink">RIPPLE</span>
+              </div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-surface px-3.5 py-1.5 text-xs text-ink">
+                <Calendar className="h-3.5 w-3.5 text-ink-muted" />
+                <span>{todayLabel}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-volt/50 bg-volt/10 px-3 py-1 text-xs font-medium text-volt">
+                <FlaskConical className="h-3.5 w-3.5" />
+                Synthetic demo
+              </span>
+              <button
+                type="button"
+                aria-label="Notifications"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-surface text-ink-muted hover:text-ink"
+              >
+                <Bell className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("settings")}
+                aria-label="Profile & Settings"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-surface-inner text-ink-muted hover:text-ink"
+              >
+                <User className="h-4 w-4" />
+              </button>
+            </div>
+          </header>
+
+          {/* Mobile Navigation */}
+          <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2 lg:hidden" aria-label="Mobile navigation">
+            {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+              const active = tab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition ${
+                    active
+                      ? "bg-volt font-semibold text-[#0A0F0D]"
+                      : "border border-white/10 bg-surface text-ink-muted"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Content */}
+          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 pb-8 pt-2 sm:px-6">
+            {statusMsg && (
+              <div className="rounded-xl border border-volt/35 bg-[#101E16] px-4 py-2.5 text-xs font-medium text-volt">
+                {statusMsg}
+              </div>
+            )}
+            {errorMsg && (
+              <div className="rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs font-medium text-danger">
+                {errorMsg}
+              </div>
+            )}
+
+            {/* Focused Confirm Input overlay when a proposal is pending */}
+            {pending?.proposal && (
+              <ConfirmCard
+                key={pending.interpretation_id}
+                proposal={pending.proposal}
+                rawText={pending.raw_text}
+                latencyMs={pending.latency_ms}
+                onConfirm={handleConfirm}
+                onCancel={() => setPending(null)}
+              />
+            )}
+
+            {tab === "living" && !pending?.proposal && (
+              <>
+                {/* Hero Heading */}
+                <div>
+                  <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+                    Living <span className="text-volt">Plan</span>
+                  </h1>
+                  <div className="mt-2 h-1 w-20 rounded-full bg-volt" aria-hidden="true" />
+                </div>
+
+                {/* Unified Status & Constraints Strip */}
+                <div className="ripple-card grid grid-cols-1 divide-y divide-white/10 rounded-2xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                  <div className="flex items-center gap-3 px-4 py-3.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-amber/40 bg-amber/10 text-amber">
+                      <Activity className="h-4 w-4" />
                     </span>
-                    <span className="text-ink-muted">{ev.provenance}</span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-amber">Amber Readiness</p>
+                      <p className="truncate text-xs text-ink-muted">5h sleep, legs sore</p>
+                    </div>
                   </div>
-                  <pre className="overflow-x-auto font-mono text-[11px] text-ink-muted">
-                    {JSON.stringify(ev.payload)}
-                  </pre>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                  <div className="flex items-center gap-2.5 px-4 py-3.5">
+                    <Timer className="h-4 w-4 shrink-0 text-volt" />
+                    <span className="text-sm font-semibold text-ink tabular-nums">30 min</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 px-4 py-3.5">
+                    <Wallet className="h-4 w-4 shrink-0 text-volt" />
+                    <span className="text-sm font-semibold text-ink tabular-nums">₹70 dinner</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 px-4 py-3.5">
+                    <Dumbbell className="h-4 w-4 shrink-0 text-volt" />
+                    <span className="text-sm font-semibold text-ink">Gym open</span>
+                  </div>
+                </div>
+
+                {/* 3-Column Bento Grid */}
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  {/* Workout Card */}
+                  <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
+                    <div>
+                      <div className="mb-3 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Dumbbell className="h-4 w-4 text-volt" />
+                          <h2 className="text-base font-semibold text-ink">Workout</h2>
+                        </div>
+                        <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-ink-muted">
+                          Day 3 preview
+                        </span>
+                      </div>
+
+                      <div className="mb-4 flex items-baseline gap-2.5">
+                        <span className="text-4xl font-bold text-volt tabular-nums">28</span>
+                        <span className="text-xl font-semibold text-ink">min</span>
+                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-ink-muted line-through tabular-nums">
+                          60 min
+                        </span>
+                      </div>
+
+                      <div className="mb-2.5 flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                          <Zap className="h-3.5 w-3.5 text-volt" />
+                          Superset A
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-ink-muted tabular-nums">
+                          2 sets · RIR 2–3
+                          <Info className="h-3.5 w-3.5" />
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5">
+                          <div>
+                            <p className="text-sm font-medium text-ink">DB Floor Press</p>
+                            <p className="text-xs text-ink-muted">Chest · Triceps</p>
+                          </div>
+                          <span className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
+                            2 × 8–12
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5">
+                          <div>
+                            <p className="text-sm font-medium text-ink">DB Row</p>
+                            <p className="text-xs text-ink-muted">Back · Biceps</p>
+                          </div>
+                          <span className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
+                            2 × 8–12
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between rounded-xl border border-danger/35 bg-danger/10 px-3.5 py-2.5 text-xs">
+                      <span className="inline-flex items-center gap-2 font-medium text-danger">
+                        <MinusCircle className="h-4 w-4 shrink-0" />
+                        Removed: Barbell Squat
+                      </span>
+                      <span className="rounded bg-danger/20 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                        R2
+                      </span>
+                    </div>
+                  </section>
+
+                  {/* Dinner Card */}
+                  <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
+                    <div>
+                      <div className="mb-3 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Utensils className="h-4 w-4 text-volt" />
+                          <h2 className="text-base font-semibold text-ink">Dinner</h2>
+                        </div>
+                        <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-ink-muted">
+                          Day 2 preview
+                        </span>
+                      </div>
+
+                      <div className="mb-4 flex items-baseline gap-2.5">
+                        <span className="text-4xl font-bold text-volt tabular-nums">₹68</span>
+                        <span className="text-lg text-ink-muted line-through tabular-nums">₹115</span>
+                      </div>
+
+                      <div className="mb-3 flex items-center gap-2 rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-xs text-ink-muted">
+                        <Wallet className="h-3.5 w-3.5 text-volt" />
+                        <span className="tabular-nums">Approx. budget ≤ ₹70</span>
+                      </div>
+
+                      <ul className="space-y-2">
+                        {["Egg Podimas (2)", "Idli + Sambar (2)", "Curd (1 bowl)"].map((meal) => (
+                          <li
+                            key={meal}
+                            className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-sm text-ink"
+                          >
+                            <span>{meal}</span>
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-volt" />
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
+                      <span className="inline-flex items-center gap-1 text-ink">
+                        <Flame className="h-3.5 w-3.5 text-amber" />
+                        520 kcal
+                      </span>
+                      <span>P 42 g</span>
+                      <span>C 66 g</span>
+                      <span>F 12 g</span>
+                    </div>
+                  </section>
+
+                  {/* Plan Diff & Why Card */}
+                  <section className="ripple-card-volt flex flex-col justify-between rounded-2xl p-5">
+                    <div>
+                      <div className="mb-3 flex items-center gap-2">
+                        <Layers className="h-4 w-4 text-volt" />
+                        <h2 className="text-base font-semibold text-ink">Plan Diff &amp; Why</h2>
+                      </div>
+
+                      <div className="mb-3 space-y-2">
+                        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
+                          <span className="inline-flex items-center gap-2 font-medium text-ink">
+                            <Dumbbell className="h-3.5 w-3.5 text-volt" />
+                            Workout
+                          </span>
+                          <span className="tabular-nums">
+                            <span className="text-ink-muted">60 min</span>{" "}
+                            <span className="mx-1 text-volt">→</span>{" "}
+                            <strong className="text-ink">28 min</strong>
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
+                          <span className="inline-flex items-center gap-2 font-medium text-ink">
+                            <Utensils className="h-3.5 w-3.5 text-volt" />
+                            Dinner
+                          </span>
+                          <span className="tabular-nums">
+                            <span className="text-ink-muted">₹115</span>{" "}
+                            <span className="mx-1 text-volt">→</span>{" "}
+                            <strong className="text-ink">₹68</strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mb-3 flex items-center gap-2 rounded-xl border border-volt/25 bg-[#101E16] px-3 py-2 text-[11px] text-ink-muted">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-volt" />
+                        <span className="font-semibold text-volt">Preserved</span>
+                        <span className="truncate">Eggetarian · No nuts · No comp. vol</span>
+                      </div>
+
+                      <div className="relative space-y-3 pl-5 text-xs">
+                        <span className="absolute bottom-2 left-1.5 top-2 w-px bg-volt/35" aria-hidden="true" />
+                        <div className="relative">
+                          <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-volt" />
+                          <p className="mb-0.5 flex items-center gap-1.5">
+                            <span className="rounded bg-volt/15 px-1.5 py-0.5 text-[10px] font-bold text-volt">
+                              R2
+                            </span>
+                            <span className="font-semibold text-ink">Cross-domain</span>
+                          </p>
+                          <p className="text-ink-muted">
+                            5h sleep &amp; sore legs reduced volume and prioritized recovery protein.
+                          </p>
+                        </div>
+                        <div className="relative">
+                          <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-volt" />
+                          <p className="mb-0.5 flex items-center gap-1.5">
+                            <span className="rounded bg-volt/15 px-1.5 py-0.5 text-[10px] font-bold text-volt">
+                              R4
+                            </span>
+                            <span className="font-semibold text-ink">Budget</span>
+                          </p>
+                          <p className="text-ink-muted">
+                            ₹70 ceiling swapped paneer bhurji for egg and idli.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStatusMsg("Tamil TTS playback (Bulbul v3) connects in Day 4 — cache & client verified.")
+                      }
+                      className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full bg-volt px-4 py-2.5 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      <span>Listen · தமிழ்</span>
+                    </button>
+                  </section>
+                </div>
+
+                {/* Live Day 1 Persisted Events Strip */}
+                <section className="ripple-card rounded-2xl p-4">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <Database className="h-4 w-4 text-volt" />
+                      <h3 className="font-semibold text-ink">
+                        Live Saved Events <span className="text-ink-muted tabular-nums">({events.length})</span>
+                      </h3>
+                      <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
+                        Real SQLite
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px] text-ink-muted tabular-nums">
+                      {snapshotHash ? `snapshot ${snapshotHash.slice(0, 12)}…` : "—"}
+                    </span>
+                  </div>
+                  {events.length === 0 ? (
+                    <p className="text-xs text-ink-muted">
+                      No live events committed yet — speak or tap a Tanglish chip below to test Saaras v4 + 105B extraction.
+                    </p>
+                  ) : (
+                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {events.slice(0, 6).map((ev) => (
+                        <li
+                          key={ev.id}
+                          className="rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-[11px]"
+                        >
+                          <div className="mb-1 flex items-center justify-between">
+                            <span className="font-semibold text-volt">{ev.event_type}</span>
+                            <span className="text-ink-muted">{ev.provenance}</span>
+                          </div>
+                          <p className="truncate font-mono text-ink-muted">{JSON.stringify(ev.payload)}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </>
+            )}
+
+            {tab === "nutrition" && !pending?.proposal && <NutritionView />}
+
+            {tab === "train" && !pending?.proposal && (
+              <div className="ripple-card rounded-2xl p-6 text-sm text-ink-muted">
+                <h2 className="mb-1 text-lg font-semibold text-ink">Train</h2>
+                <p>Active workout timer, exercise swaps, and set logging connect here in Day 3.</p>
+              </div>
+            )}
+
+            {tab === "progress" && !pending?.proposal && (
+              <div className="ripple-card rounded-2xl p-6 text-sm text-ink-muted">
+                <h2 className="mb-1 text-lg font-semibold text-ink">Progress</h2>
+                <p>Weekly consistency, complete meal days, and recommendation feedback connect here in Day 4.</p>
+              </div>
+            )}
+
+            {tab === "settings" && !pending?.proposal && (
+              <div className="ripple-card space-y-4 rounded-2xl p-6">
+                <div>
+                  <h2 className="text-lg font-semibold text-ink">Settings &amp; Privacy</h2>
+                  <p className="text-xs text-ink-muted">Active session: {userLabel || "Loading…"}</p>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-surface-inner p-4 text-xs">
+                  <div>
+                    <p className="font-medium text-ink">Sarvam AI Consent</p>
+                    <p className="text-ink-muted">
+                      {consentAt ? `Granted at ${consentAt}` : "Not granted yet (manual mode only)"}
+                    </p>
+                  </div>
+                  {!consentAt && (
+                    <button
+                      type="button"
+                      onClick={() => setConsentOpen(true)}
+                      className="min-h-[40px] rounded-xl bg-volt px-4 py-2 text-xs font-semibold text-[#0A0F0D]"
+                    >
+                      Review Consent
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDeleteAll}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger hover:bg-danger/20"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete All My Data
+                </button>
+              </div>
+            )}
+
+            {/* Persistent Bottom Voice / Text Input Dock */}
+            <div className="mt-auto pt-2">
+              <MicBar
+                transcript={transcript}
+                onTranscriptChange={setTranscript}
+                onParse={handleParse}
+                parsing={parsing}
+                showChips={tab === "living" && !pending?.proposal}
+                ensureConsent={ensureConsent}
+              />
+            </div>
+          </main>
+        </div>
       </div>
 
       <ConsentModal

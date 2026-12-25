@@ -2,8 +2,37 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: dark;
+}
+
 body {
   font-family: "Inter", "Noto Sans Tamil", system-ui, sans-serif;
-  background-color: #f8f9f7;
-  color: #141816;
+  background-color: #080c0b;
+  color: #f2f6f4;
+  overflow-x: hidden;
+}
+
+.ripple-card {
+  background: linear-gradient(180deg, rgba(20, 29, 26, 0.92) 0%, rgba(12, 18, 16, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ripple-card-volt {
+  background: linear-gradient(180deg, rgba(21, 34, 24, 0.92) 0%, rgba(12, 19, 15, 0.96) 100%);
+  border: 1px solid rgba(198, 249, 74, 0.28);
+}
+
+.ripple-card-amber {
+  background: linear-gradient(180deg, rgba(38, 29, 14, 0.88) 0%, rgba(17, 16, 12, 0.96) 100%);
+  border: 1px solid rgba(245, 176, 65, 0.35);
+}
+
+.ripple-card-muted {
+  background: linear-gradient(180deg, rgba(20, 26, 28, 0.9) 0%, rgba(13, 17, 19, 0.95) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.volt-glow {
+  box-shadow: 0 0 22px rgba(198, 249, 74, 0.28);
 }

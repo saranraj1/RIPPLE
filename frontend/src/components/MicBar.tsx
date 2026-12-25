@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Mic, Send, Square } from "lucide-react";
+import { MessageSquare, Mic, Moon, Sparkles, Square, UserRound } from "lucide-react";
 import { transcribeAudioBlob } from "../services/api";
 
 const SAMPLE_CHIPS = [
-  "Morning moonu idli sambar, dinner-க்கு 70 rupees தான்.",
-  "Slept only 5 hours, legs romba sore. Today 30 minutes தான் இருக்கு.",
-  "My right shoulder hurts when I press overhead.",
+  { icon: MessageSquare, text: "நேத்து chest, 30 min, ₹70 dinner" },
+  { icon: Moon, text: "5h sleep, legs sore" },
+  { icon: UserRound, text: "Right shoulder hurts" },
 ];
 
 interface Props {
@@ -14,6 +14,7 @@ interface Props {
   onParse: () => void;
   parsing: boolean;
   disabled?: boolean;
+  showChips?: boolean;
   ensureConsent: () => boolean;
 }
 
@@ -23,6 +24,7 @@ export const MicBar: React.FC<Props> = ({
   onParse,
   parsing,
   disabled,
+  showChips = true,
   ensureConsent,
 }) => {
   const [recording, setRecording] = useState(false);
@@ -57,10 +59,9 @@ export const MicBar: React.FC<Props> = ({
     if (!ensureConsent()) return;
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError("Microphone API unavailable in this browser. Type or tap a sample chip below.");
+      setError("Microphone API unavailable in this browser. Type or tap a sample chip.");
       return;
     }
-
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const preferredTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
@@ -113,62 +114,76 @@ export const MicBar: React.FC<Props> = ({
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-      <div className="mb-3 flex flex-wrap gap-2">
-        {SAMPLE_CHIPS.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            onClick={() => onTranscriptChange(chip)}
-            className="rounded-full border border-border bg-surface-muted px-3 py-1.5 text-left text-xs text-ink hover:border-accent hover:bg-accent-soft"
-          >
-            {chip}
-          </button>
-        ))}
-      </div>
+    <div className="space-y-3">
+      {showChips && (
+        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
+          {SAMPLE_CHIPS.map(({ icon: Icon, text }) => (
+            <button
+              key={text}
+              type="button"
+              onClick={() => onTranscriptChange(text)}
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-white/10 bg-[#111917] px-3.5 py-1.5 text-xs text-ink transition hover:border-volt/50 hover:bg-[#16221E]"
+            >
+              <Icon className="h-3.5 w-3.5 text-volt" />
+              <span>{text}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <div className="flex items-center gap-2.5">
         <button
           type="button"
           onClick={recording ? stopRecording : startRecording}
           disabled={disabled || transcribing || parsing}
           aria-label={recording ? "Stop recording" : "Start push-to-talk recording"}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition sm:w-auto ${
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-semibold transition ${
             recording
-              ? "bg-red-600 text-white hover:bg-red-700"
-              : "bg-accent text-white hover:opacity-95 disabled:opacity-40"
+              ? "bg-red-500 text-white shadow-[0_0_20px_rgba(239,68,68,0.5)]"
+              : "volt-glow bg-volt text-[#0A0F0D] hover:bg-volt-hover disabled:opacity-40"
           }`}
         >
-          {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-          <span>
-            {recording ? `Stop (${seconds}s)` : transcribing ? "Transcribing..." : "Speak"}
-          </span>
+          {recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
         </button>
 
-        <textarea
-          rows={2}
-          value={transcript}
-          onChange={(e) => onTranscriptChange(e.target.value)}
-          placeholder="Speak Tamil/English or type here (e.g. Morning moonu idli sambar, dinner 70 rupees)..."
-          aria-live="polite"
-          className="min-h-[44px] flex-1 resize-none rounded-xl border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-        />
+        <div className="flex min-h-[52px] flex-1 items-center gap-2 rounded-full border border-white/10 bg-[#0D1312] pl-4 pr-1.5 focus-within:border-volt/50">
+          <input
+            type="text"
+            value={transcript}
+            onChange={(e) => onTranscriptChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && transcript.trim() && !parsing && !recording && !transcribing) {
+                if (!ensureConsent()) return;
+                onParse();
+              }
+            }}
+            placeholder={
+              recording
+                ? `Recording… ${seconds}s / 29s`
+                : transcribing
+                ? "Transcribing Tanglish via Saaras v4…"
+                : "Tell me what changed today..."
+            }
+            aria-live="polite"
+            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+          />
 
-        <button
-          type="button"
-          onClick={() => {
-            if (!ensureConsent()) return;
-            onParse();
-          }}
-          disabled={!transcript.trim() || parsing || recording || transcribing}
-          className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white transition disabled:opacity-40"
-        >
-          <Send className="h-4 w-4" />
-          <span>{parsing ? "Parsing..." : "Parse"}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!ensureConsent()) return;
+              onParse();
+            }}
+            disabled={!transcript.trim() || parsing || recording || transcribing}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-volt px-5 py-2 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover disabled:opacity-40"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{parsing ? "Parsing..." : "Parse"}</span>
+          </button>
+        </div>
       </div>
 
-      {error && <p className="mt-2 text-xs text-red-700">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
 };

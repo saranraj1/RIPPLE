@@ -28,9 +28,9 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl">
-        <div className="mb-3 flex items-center gap-2 text-accent">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+      <div className="ripple-card-volt w-full max-w-md rounded-2xl p-6 shadow-2xl">
+        <div className="mb-3 flex items-center gap-2 text-volt">
           <ShieldCheck className="h-5 w-5" />
           <h2 className="text-lg font-semibold text-ink">Voice &amp; AI Processing Consent</h2>
         </div>
@@ -41,42 +41,42 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
           confirm.
         </p>
         <p className="mb-4 text-xs text-ink-muted">
-          Please avoid sharing sensitive personal identifiers or medical records.{" "}
+          Avoid sharing sensitive personal identifiers or medical records.{" "}
           <a
             href="https://www.sarvam.ai/privacy-policy"
             target="_blank"
             rel="noreferrer"
-            className="text-accent underline"
+            className="text-volt underline"
           >
             Sarvam AI Privacy Policy
           </a>
         </p>
 
-        <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-surface-muted p-3 text-sm">
+        <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/10 bg-surface-inner p-3 text-sm text-ink">
           <input
             type="checkbox"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-teal-700"
+            className="mt-0.5 h-4 w-4 accent-[#C6F94A]"
           />
           <span>I consent to sending my voice/text inputs to Sarvam AI for processing.</span>
         </label>
 
-        {error && <p className="mb-3 text-xs text-red-700">{error}</p>}
+        {error && <p className="mb-3 text-xs text-danger">{error}</p>}
 
         <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <button
             type="button"
             disabled={!checked || busy}
             onClick={handleAccept}
-            className="min-h-[44px] flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-white transition disabled:opacity-40"
+            className="min-h-[44px] flex-1 rounded-xl bg-volt px-4 py-2.5 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover disabled:opacity-40"
           >
             {busy ? "Saving..." : "Accept & Continue"}
           </button>
           <button
             type="button"
             onClick={onManualOnly}
-            className="min-h-[44px] rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-ink-muted hover:bg-surface-muted"
+            className="min-h-[44px] rounded-xl border border-white/15 bg-surface-inner px-4 py-2.5 text-sm font-medium text-ink-muted hover:text-ink"
           >
             Manual Only
           </button>

@@ -1,95 +1,48 @@
 # RIPPLE — UI/UX & Visual Design System
 
-- **Version:** `1.0.0`
+- **Version:** `2.0.0` *(Updated 2026-12-25 — Obsidian + Volt Athletic Telemetry, matching user-approved mockups)*
 - **Last Updated:** `2026-12-25`
-- **Status:** `READY FOR PROTOTYPE`
-- **Direction:** **Living Plan First** — Minimalist, high-signal, zero dashboard clutter (inspired by calm editorial fitness tools, optimized for a 3-minute hackathon demo).
+- **Status:** `LOCKED & IMPLEMENTED`
+- **Direction:** **Obsidian + Volt Telemetry** — Carbon-black canvas, flowing lime-emerald "ripple" wave ribbons, high-contrast electric lime accent, crisp `1px` translucent borders, `tabular-nums`, and balanced `Inter` + `Noto Sans Tamil` typography.
 - **Related Docs:** [PRD.md](PRD.md) · [TRD.md](TRD.md) · [SPECS.md](SPECS.md)
 
 ---
 
-## 1. Design Principles
+## 1. Exact Design Tokens
 
-1. **Living Plan First:** The home screen answers *"What should I do today, given how my day is going?"* in one glance — never bury the adaptive plan behind a 5-tab analytics dashboard.
-2. **Make the Ripple Obvious:** Before/after changes (`Plan Diff`) and rule provenance (`Why Panel`) are first-class visual artifacts, not hidden inside debug modals.
-3. **Radical Epistemic Honesty:** Never fake certainty. `NULL` nutrients, incomplete days, approximate prices, and synthetic Arun demo data always wear clean, calm badges.
-4. **Thumb-First Mobile + Clean Desktop:** Push-to-talk `MicBar` sits within thumb reach at the bottom on mobile (`360px+`) and cleanly docked on desktop (`1280px`).
-5. **Graceful Degradation:** Voice failures, `402`/`429` limits, or missing mic permissions flip quietly to editable text input and clickable Tanglish sample chips.
-
----
-
-## 2. Color Tokens & Typography (Tailwind-Ready)
-
-| Token | Hex | Usage |
+| Token | Value | Usage |
 | :--- | :--- | :--- |
-| `canvas` | `#F8F9F7` | Warm off-white page background |
-| `surface` | `#FFFFFF` | Cards, Confirmation drawer, Diff panels |
-| `surface-muted` | `#F1F3F0` | Preserved/unchanged items, chip backgrounds |
-| `ink` | `#141816` | Primary text (high contrast) |
-| `ink-muted` | `#5B6660` | Labels, provenance captions, secondary metadata |
-| `accent` | `#0F766E` | Deep teal — primary actions, mic active state, RIPPLE brand mark |
-| `accent-soft` | `#E6F4F1` | Changed/adapted highlights in Plan Diff |
-| `readiness-green` | `#15803D` / `#DCFCE7` | Green readiness badge |
-| `readiness-amber` | `#B45309` / `#FEF3C7` | Amber readiness badge + incomplete logging notice |
-| `readiness-red` | `#B91C1C` / `#FEE2E2` | Red readiness / `R8` pain safety warning |
-| `border` | `#E2E6E3` | Subtle 1px hairline card borders |
+| `canvas` | `#080C0B` | Matte obsidian background |
+| `rail` | `#0B100F` | Persistent left sidebar rail |
+| `surface` | `#101715` | Primary bento cards & modals |
+| `surface-inner` | `#141D1A` | Nested exercise/meal/diff rows |
+| `surface-muted` | `#13181A` | Non-assessable neutral cards (B12, Vitamin D) |
+| `ink` | `#F2F6F4` | Primary text |
+| `ink-muted` | `#8C9A94` | Secondary labels, muted strikethrough deltas |
+| `volt` | `#C6F94A` | Brand mark, active nav pill, mic button, changed metrics, `Parse`/`Confirm`/`Listen` CTAs (`#0A0F0D` ink) |
+| `amber` | `#F5B041` | Amber readiness, Iron insufficient-data ring & pill |
+| `danger` | `#F87171` | Removed exercise (`R2`), pain flag (`R8`) |
+| `border-subtle` | `rgba(255,255,255,0.08)` | Default hairline card/row borders |
+| `border-volt` | `rgba(198,249,74,0.28)` | Active emerald/lime card & input highlights |
+| `border-amber` | `rgba(245,176,65,0.35)` | Amber alert card/strip borders |
+| `border-danger` | `rgba(248,113,113,0.35)` | Red removal / pain flag borders |
 
-**Typography:**
-- UI & English: `Inter` (fallback: `system-ui, sans-serif`)
-- Tamil Script: `Noto Sans Tamil` (loaded via Google Fonts so `இட்லி`, `தோசை`, `நேத்து` render crisply on Windows & Android)
-- Numeric alignment: `tabular-nums` for macros, coverage %, ₹ prices, and workout durations.
-
----
-
-## 3. Living Plan Wireframe (`/` — Home Screen)
-
-```text
-┌────────────────────────────────────────────────────────────────────┐
-│ RIPPLE   Your day changes. Your fitness plan adapts.   [Synthetic] │
-│ Nav:  [Living Plan]   Nutrition   Train   Progress   Settings      │
-├────────────────────────────────────────────────────────────────────┤
-│ READINESS: [AMBER — 5h sleep, legs sore]   [30 min] [₹70] [Gym ✓]  │
-├─────────────────────────────────┬──────────────────────────────────┤
-│ TODAY'S WORKOUT (28 min)        │ DINNER PRIORITY (≈ ₹68 / ₹70)    │
-│ • Superset A (2 sets, RIR 2-3)  │ • 2 Egg Podimas        ≈ ₹24     │
-│   - DB Floor Press    [-1 set]  │ • 2 Idli + Sambar      ≈ ₹28     │
-│   - DB Row            [-1 set]  │ • Curd (1 bowl)        ≈ ₹16     │
-│ • Removed: Barbell Squat  [R2]  │ Focus: Recovery Protein  [R2/R4] │
-│ [Open in Train →]               │ Approx. price — user editable    │
-├─────────────────────────────────┴──────────────────────────────────┤
-│ ★ PLAN DIFF & WHY TRACE                      [▶ Listen (தமிழ்)]    │
-│   Workout:  60 min → 28 min  (R1, R2)                              │
-│   Dinner:   ₹115 → ₹68       (R2, R4)                              │
-│   Preserved: Eggetarian diet · No nuts · No compensatory volume    │
-│   ▼ R2 (Cross-domain): sleep=5.0h (<6h), soreness=legs(3)          │
-│     → Reduced workout volume & prioritized recovery protein dinner │
-│   ▼ R1 (Time fit): 30 min limit → antagonist superset compression  │
-│   ▼ R4 (Budget): ₹70 ceiling → swapped paneer bhurji for egg/idli  │
-├────────────────────────────────────────────────────────────────────┤
-│ [Try: "5h sleep, 30 min, ₹70 dinner"]  [Gym Closed]  [Shoulder ⚠]  │
-│ [ 🎤 Hold/Tap to Speak (Tamil/EN) ]  [ Type update...      ] [Go]  │
-└────────────────────────────────────────────────────────────────────┘
-```
+**Typography:** `Inter` + `Noto Sans Tamil` (`tabular-nums` on every metric, duration, ₹ price, percentage, and set/rep prescription).
 
 ---
 
-## 4. Key Component Specs
+## 2. Core Screens
 
-| Component | Purpose | Required States |
-| :--- | :--- | :--- |
-| `MicBar` | Push-to-talk recorder (`≤29s`) + text input + 3 clickable sample Tanglish chips | Idle, Recording (with live seconds counter `0–29s`), Transcribing spinner, Editable transcript, Fallback text-only banner (`402`/mic denied) |
-| `ConfirmCard` | Modal/bottom-sheet showing parsed meals, constraints, sleep/soreness/pain, ambiguity dropdowns, and `needs_clarification` prompts | Loading, Ambiguous food selector (top 3 candidates), Unresolved badge (`excluded from totals`), Editable qty/unit/budget, **Confirm & Replan** + **Cancel** |
-| `PlanDiff` | Side-by-side / stacked diff showing `from → to`, added/removed/modified badges, and `Preserved` chips | Empty (initial baseline plan), Diff active (after replan) with rule ID badges (`R1`–`R10`) |
-| `WhyPanel` | Expandable trace list + **Listen (தமிழ்)** button invoking `POST /api/tts` | Collapsed/expanded, Audio loading, Playing (with pause/replay), Cached indicator, Text-only fallback on TTS error |
-| `NutritionCard` | Daily macro/micro summary with lower-bound display + mass coverage progress bar | Complete day, Incomplete day amber banner, `NULL` (`"Unknown — no source data"`), Non-assessable (`B12 / Vit D: Not assessable from food logs`) |
-| `ConsentModal` | Shown once before the first Sarvam API call | Explicit unchecked checkbox, India residency summary, link to Sarvam Privacy Policy, Accept / Continue manual-only |
-| `ReadinessBadge` | Color-coded `Green` / `Amber` / `Red` pill with pain alert icon when `R8` fires | Green, Amber, Red + `"Heuristic, not medical assessment"` tooltip |
+1. **Living Plan (`/`):** Left sidebar rail (`RIPPLE` wave logo + lime active pill), top bar (date pill + `Synthetic demo` badge), `Living Plan` heading with lime underline, unified Readiness + Constraints strip, 3-column grid (**Workout**, **Dinner**, **Plan Diff & Why** with `▶ Listen · தமிழ்` button), bottom 3 Tanglish chips + glowing lime mic pill dock, and live persisted Day 1 events feed.
+2. **Confirm Input (overlay/focused card):** Quoted Tanglish transcript container, 3-column parsed constraint strip (`time_min`, `budget_inr`, `past workout`) + editable meals, green `No pain flag detected` / red pain warning bar, `✦ Confirm & Replan` + `Cancel`.
+3. **Honest Nutrition View (`Nutrition` tab):** `Logged intake with honest coverage`, 5-column nutrient cards with SVG radial coverage rings (`Protein`, `Calcium`, `Iron`) and neutral non-assessable cards (`Vitamin B12`, `Vitamin D`), 7-day completeness tile strip, and non-diagnostic footer disclaimer.
+4. **Secondary Views (`Train`, `Progress`, `Settings`):** Clean placeholders wired to existing session/consent/delete controls ready for Days 2–4 backend endpoints.
 
 ---
 
-## 5. Accessibility & UX Guardrails
+## 3. Guardrails & Accessibility
 
-- Minimum `44×44px` tap targets on mobile (`MicBar`, `Confirm`, `Listen`, set toggles).
-- Never rely on color alone: pair readiness & rule badges with text labels and icons (`✓`, `⚠`, `R1`).
-- Keep `aria-live="polite"` on the editable transcript and Plan Diff announcement so screen readers notice updates.
-- Always show explicit `"Synthetic 7-day history"` pill in the header when viewing Arun's demo session.
+- Minimum `44×44px` tap targets on mobile; responsive collapse at `768px` and `390px` (zero horizontal overflow).
+- Wave background SVG uses `pointer-events: none` and respects `prefers-reduced-motion`.
+- Never display fake certainty for `NULL` or non-assessable nutrients (`B12`, `Vitamin D`).
+- Clearly badge **Arun**'s synthetic preview state (`Synthetic demo`).
