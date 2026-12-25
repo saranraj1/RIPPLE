@@ -116,6 +116,7 @@ export default function App() {
   const [stripEditor, setStripEditor] = useState<"time" | "budget" | null>(null);
   const [stripDraft, setStripDraft] = useState("");
   const [showRawEvents, setShowRawEvents] = useState(false);
+  const [showAllRules, setShowAllRules] = useState(false);
   const [xrayMode, setXrayMode] = useState(false);
   const [ripplePulseKey, setRipplePulseKey] = useState(0);
   const [ttsBusy, setTtsBusy] = useState(false);
@@ -1178,7 +1179,12 @@ export default function App() {
                         </div>
 
                         <div className="mb-3 flex items-baseline gap-2">
-                          <span className="font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-ink tabular-nums">
+                          <span
+                            key={`wk-num-${Math.round(planBundle.plan.workout.estimated_min)}-${ripplePulseKey}`}
+                            className={`font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-ink tabular-nums ${
+                              ripplePulseKey > 0 ? "ripple-num-tick" : ""
+                            }`}
+                          >
                             {Math.round(planBundle.plan.workout.estimated_min)}
                           </span>
                           <span className="text-base font-medium text-ink-muted">min</span>
@@ -1246,6 +1252,55 @@ export default function App() {
                               +{planBundle.plan.workout.items.length - 4} more in Train
                             </button>
                           )}
+
+                          {/* Recovery protocol details derived strictly from real backend fields when only 1 recovery item is active */}
+                          {planBundle.plan.workout.items.length === 1 && (
+                            <div className="space-y-2 rounded-md bg-surface-inner/65 p-3 text-xs">
+                              <p className="text-[11px] font-semibold text-ink">
+                                Session cues
+                              </p>
+                              <ul className="space-y-1 text-[11px] leading-snug text-ink-muted">
+                                {planBundle.plan.workout.items[0].cues
+                                  .replace(/\.+$/, "")
+                                  .split(/,\s*|\.\s+/)
+                                  .map((step) => step.trim())
+                                  .filter(Boolean)
+                                  .slice(0, 4)
+                                  .map((step, idx) => (
+                                    <li key={idx} className="flex items-start gap-2">
+                                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-sage" aria-hidden="true" />
+                                      <span>{step.charAt(0).toUpperCase() + step.slice(1)}</span>
+                                    </li>
+                                  ))}
+                              </ul>
+                              {(planBundle.plan.workout.pain_regions?.length ?? 0) > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={replanning}
+                                  onClick={async () => {
+                                    setReplanning(true);
+                                    setErrorMsg(null);
+                                    try {
+                                      const next = await clearSafetyFlag();
+                                      setPlanBundle(next);
+                                      setSnapshotHash(next.snapshot_hash);
+                                      setRipplePulseKey((k) => k + 1);
+                                      setStatusMsg(
+                                        `Pain flag cleared (${planBundle.plan.workout.pain_regions?.join(", ")}) — workout unlocked.`
+                                      );
+                                    } catch (e) {
+                                      setErrorMsg(e instanceof Error ? e.message : "Could not clear pain flag.");
+                                    } finally {
+                                      setReplanning(false);
+                                    }
+                                  }}
+                                  className="mt-1 inline-flex text-[11px] font-medium text-danger hover:underline disabled:opacity-50"
+                                >
+                                  Clear pain flag when ready →
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1274,11 +1329,16 @@ export default function App() {
                       const slotLabel =
                         mealTab === "breakfast" ? "Breakfast" : mealTab === "lunch" ? "Lunch" : "Dinner";
                       const macros = activeMeal.macros;
+                      const hasProteinPerRupee =
+                        macros.protein_g !== null && activeMeal.approx_price_inr > 0;
+                      const proteinPerInr = hasProteinPerRupee
+                        ? macros.protein_g! / activeMeal.approx_price_inr
+                        : null;
                       return (
                         <section
                           key={`dn-${ripplePulseKey}`}
                           className={`ripple-card flex flex-col justify-between rounded-md p-4 ${
-                            ripplePulseKey > 0 ? "ripple-pulse-wave" : ""
+                            ripplePulseKey > 0 ? "ripple-pulse-wave-delay" : ""
                           }`}
                         >
                           <div>
@@ -1313,7 +1373,12 @@ export default function App() {
                             )}
 
                             <div className="mb-3 flex items-baseline gap-2.5">
-                              <span className="font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-ink tabular-nums">
+                              <span
+                                key={`dn-num-${Math.round(activeMeal.approx_price_inr)}-${mealTab}-${ripplePulseKey}`}
+                                className={`font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-ink tabular-nums ${
+                                  ripplePulseKey > 0 ? "ripple-num-tick" : ""
+                                }`}
+                              >
                                 ₹{Math.round(activeMeal.approx_price_inr)}
                               </span>
                               {mealTab === "dinner" &&
@@ -1358,13 +1423,23 @@ export default function App() {
                             </ul>
                           </div>
 
-                          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs text-ink-muted tabular-nums">
-                            <span className="font-semibold text-ink">
-                              {macros.kcal !== null ? `${macros.kcal} kcal` : "— kcal"}
-                            </span>
-                            <span>P {macros.protein_g !== null ? `${macros.protein_g} g` : "—"}</span>
-                            <span>C {macros.carbs_g !== null ? `${macros.carbs_g} g` : "—"}</span>
-                            <span>F {macros.fat_g !== null ? `${macros.fat_g} g` : "—"}</span>
+                          <div className="mt-3.5 space-y-1.5 rounded-md bg-surface-inner px-3 py-2 text-xs text-ink-muted tabular-nums">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-ink">
+                                {macros.kcal !== null ? `${macros.kcal} kcal` : "— kcal"}
+                              </span>
+                              <span>P {macros.protein_g !== null ? `${macros.protein_g} g` : "—"}</span>
+                              <span>C {macros.carbs_g !== null ? `${macros.carbs_g} g` : "—"}</span>
+                              <span>F {macros.fat_g !== null ? `${macros.fat_g} g` : "—"}</span>
+                            </div>
+                            {proteinPerInr !== null && (
+                              <div className="flex items-center justify-between border-t border-white/[0.06] pt-1.5 text-[11px]">
+                                <span>Protein value</span>
+                                <span className="font-semibold text-sage">
+                                  {proteinPerInr.toFixed(2)} g / ₹1
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </section>
                       );
@@ -1429,7 +1504,7 @@ export default function App() {
                           <span className="min-w-0 leading-snug text-ink">{planBundle.plan.preserved.join(" · ")}</span>
                         </div>
 
-                        <div className="relative max-h-40 space-y-2.5 overflow-y-auto pl-4 text-xs">
+                        <div className="relative space-y-2.5 pl-4 text-xs">
                           <span
                             className="absolute bottom-2 left-1 top-2 w-px"
                             style={{
@@ -1438,7 +1513,7 @@ export default function App() {
                             }}
                             aria-hidden="true"
                           />
-                          {planBundle.trace.map((tr, i) => (
+                          {(showAllRules ? planBundle.trace : planBundle.trace.slice(0, 3)).map((tr, i) => (
                             <div key={`${tr.rule_id}-${i}`} className="relative">
                               <span
                                 className={`absolute -left-4 top-1.5 h-2 w-2 rounded-full ${
@@ -1457,10 +1532,19 @@ export default function App() {
                                   {tr.domain.replace("_", " ")}
                                 </span>
                               </p>
-                              <p className="text-ink-muted leading-snug">{tr.effect}</p>
+                              <p className="leading-snug text-ink-muted">{tr.effect}</p>
                             </div>
                           ))}
                         </div>
+                        {planBundle.trace.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllRules((v) => !v)}
+                            className="mt-2 text-[11px] font-medium text-ink-muted transition hover:text-ink"
+                          >
+                            {showAllRules ? "Show fewer rules" : `Show all ${planBundle.trace.length} rules`}
+                          </button>
+                        )}
                       </div>
 
                       <button
@@ -1468,7 +1552,13 @@ export default function App() {
                         onClick={handleListenTamil}
                         className="mt-3.5 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md bg-surface-inner px-4 py-2 text-xs font-semibold text-ink transition hover:bg-white/10"
                       >
-                        {ttsBusy || ttsPlaying ? (
+                        {ttsPlaying ? (
+                          <span className="inline-flex h-3.5 items-end gap-0.5" aria-hidden="true">
+                            <span className="ripple-audio-bar h-3 w-0.5 rounded-full bg-ember" style={{ animationDelay: "0ms" }} />
+                            <span className="ripple-audio-bar h-3.5 w-0.5 rounded-full bg-ember" style={{ animationDelay: "180ms" }} />
+                            <span className="ripple-audio-bar h-2.5 w-0.5 rounded-full bg-ember" style={{ animationDelay: "90ms" }} />
+                          </span>
+                        ) : ttsBusy ? (
                           <Square className="h-3.5 w-3.5 fill-current text-ember" />
                         ) : (
                           <Play className="h-3.5 w-3.5 fill-current text-ink-muted" />

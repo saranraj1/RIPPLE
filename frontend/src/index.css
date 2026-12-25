@@ -198,13 +198,37 @@ select {
   animation: rippleBorderFlash 0.95s cubic-bezier(0.22, 1, 0.36, 1) 1;
 }
 
+.ripple-pulse-wave-delay {
+  animation: rippleBorderFlash 0.95s cubic-bezier(0.22, 1, 0.36, 1) 120ms 1 both;
+}
+
+@keyframes rippleNumTick {
+  0% { opacity: 0.45; transform: translateY(4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.ripple-num-tick {
+  animation: rippleNumTick 220ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@keyframes rippleAudioBar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.ripple-audio-bar {
+  transform-origin: bottom;
+  animation: rippleAudioBar 0.72s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ex-anim-push, .ex-anim-pull, .ex-anim-vpush, .ex-anim-vpull,
   .ex-anim-squat, .ex-anim-hinge, .ex-anim-curl, .ex-anim-pulse,
   .ex-anim-landmine, .ex-anim-lat-left, .ex-anim-lat-right,
   .ex-anim-breathe, .ex-anim-bridge, .ex-anim-walk,
   .ex-anim-extend-right, .ex-anim-extend-left,
-  .ripple-pulse-wave {
+  .ripple-pulse-wave, .ripple-pulse-wave-delay,
+  .ripple-num-tick, .ripple-audio-bar {
     animation: none;
   }
 }
