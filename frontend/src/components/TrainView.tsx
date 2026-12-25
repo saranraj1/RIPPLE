@@ -308,7 +308,7 @@ export const TrainView: React.FC<Props> = ({
             <span>
               Showing {filteredCatalog.length} of {catalog.length} exercises
             </span>
-            <span>Animated motion previews · tap any card to select</span>
+            <span>Full exercise animations are on the way · tap any card to select</span>
           </div>
 
           {viewMode === "grid" ? (
