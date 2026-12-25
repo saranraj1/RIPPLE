@@ -29,7 +29,9 @@ import { ConfirmCard } from "./components/ConfirmCard";
 import { ConsentModal } from "./components/ConsentModal";
 import { MicBar } from "./components/MicBar";
 import { NutritionView } from "./components/NutritionView";
+import { ProgressView } from "./components/ProgressView";
 import { RippleWaves } from "./components/RippleWaves";
+import { TrainView } from "./components/TrainView";
 import {
   acceptConsent,
   confirmInterpretation,
@@ -39,6 +41,7 @@ import {
   interpretText,
   replanToday,
   startDemoSession,
+  synthesizeTts,
 } from "./services/api";
 import type {
   InterpretResponse,
@@ -84,6 +87,8 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [planBundle, setPlanBundle] = useState<PlanBundle | null>(null);
   const [replanning, setReplanning] = useState(false);
+  const [ttsBusy, setTtsBusy] = useState(false);
+  const [ttsLabel, setTtsLabel] = useState("Listen · தமிழ்");
 
   const loadSession = async () => {
     setErrorMsg(null);
@@ -173,6 +178,32 @@ export default function App() {
       setErrorMsg(e instanceof Error ? e.message : "Could not replan.");
     } finally {
       setReplanning(false);
+    }
+  };
+
+  const handleListenTamil = async () => {
+    if (!ensureConsent()) return;
+    if (!planBundle) return;
+    const summaryText =
+      planBundle.plan.tamil_summary ||
+      `இன்னைக்கு readiness ${planBundle.plan.readiness.level}. Workout ${Math.round(planBundle.plan.workout.estimated_min)} minutes. Dinner budget ${Math.round(planBundle.plan.dinner.budget_inr)} rupees.`;
+    setTtsBusy(true);
+    setTtsLabel("Synthesizing…");
+    setErrorMsg(null);
+    try {
+      const res = await synthesizeTts(summaryText);
+      const audio = new Audio(`data:audio/${res.codec};base64,${res.audio_base64}`);
+      audio.onended = () => setTtsLabel(res.cached ? "Listen · தமிழ் (cached)" : "Listen · தமிழ்");
+      setTtsLabel(res.cached ? "Playing (cached)…" : "Playing…");
+      await audio.play();
+      setStatusMsg(
+        `Bulbul v3 TTS ready (${res.latency_ms} ms${res.cached ? ", SQLite cache hit" : ""}).`
+      );
+    } catch (e) {
+      setTtsLabel("Listen · தமிழ்");
+      setErrorMsg(e instanceof Error ? e.message : "TTS playback unavailable — text explanation remains visible.");
+    } finally {
+      setTtsBusy(false);
     }
   };
 
@@ -599,13 +630,12 @@ export default function App() {
 
                       <button
                         type="button"
-                        onClick={() =>
-                          setStatusMsg("Tamil TTS playback (Bulbul v3) connects in Day 4 — cache & client verified.")
-                        }
-                        className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full bg-volt px-4 py-2.5 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover"
+                        disabled={ttsBusy}
+                        onClick={handleListenTamil}
+                        className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full bg-volt px-4 py-2.5 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover disabled:opacity-50"
                       >
                         <Play className="h-4 w-4 fill-current" />
-                        <span>Listen · தமிழ்</span>
+                        <span>{ttsLabel}</span>
                       </button>
                     </section>
                   </div>
@@ -654,18 +684,10 @@ export default function App() {
             {tab === "nutrition" && !pending?.proposal && <NutritionView refreshToken={nutritionRefresh} />}
 
             {tab === "train" && !pending?.proposal && (
-              <div className="ripple-card rounded-2xl p-6 text-sm text-ink-muted">
-                <h2 className="mb-1 text-lg font-semibold text-ink">Train</h2>
-                <p>Active workout timer, exercise swaps, and set logging connect here in Day 3.</p>
-              </div>
+              <TrainView planBundle={planBundle} onNotify={(msg) => setStatusMsg(msg)} />
             )}
 
-            {tab === "progress" && !pending?.proposal && (
-              <div className="ripple-card rounded-2xl p-6 text-sm text-ink-muted">
-                <h2 className="mb-1 text-lg font-semibold text-ink">Progress</h2>
-                <p>Weekly consistency, complete meal days, and recommendation feedback connect here in Day 4.</p>
-              </div>
-            )}
+            {tab === "progress" && !pending?.proposal && <ProgressView />}
 
             {tab === "settings" && !pending?.proposal && (
               <div className="ripple-card space-y-4 rounded-2xl p-6">

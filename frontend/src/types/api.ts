@@ -246,3 +246,26 @@ export interface PlanBundle {
   diff: PlanDiff;
   trace: TraceEntry[];
 }
+
+export interface TTSResponse {
+  audio_base64: string;
+  codec: string;
+  cached: boolean;
+  latency_ms: number;
+  normalized_text: string;
+}
+
+export interface ProgressWeekResponse {
+  complete_food_days: number;
+  window_days: number;
+  sets_logged: number;
+  plans_generated: number;
+  feedback_summary: { accept: number; reject: number; total: number };
+  day_completeness: {
+    date: string;
+    label: string;
+    is_complete: boolean;
+    logged_item_count: number;
+    approx_cost_inr: number;
+  }[];
+}

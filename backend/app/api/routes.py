@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.context.events import append_event, list_user_events
 from app.context.snapshot import build_snapshot
 from app.core.config import settings
-from app.db.models import DayStatus, Food, Interpretation, Plan, Profile, RecommendationFeedback, User
+from app.db.models import DayStatus, Event, Food, Interpretation, Plan, Profile, RecommendationFeedback, User
 from app.db.seed import DEMO_USER_ID, ensure_demo_user, utc_now_iso
 from app.db.session import get_db
 from app.interpret.extraction import extract_proposal
@@ -29,6 +29,7 @@ from app.sarvam.client import (
     SarvamUnavailableError,
 )
 from app.sarvam.stt import transcribe_audio
+from app.sarvam.tts import synthesize_speech_cached
 
 router = APIRouter(prefix="/api")
 
@@ -92,6 +93,13 @@ class FeedbackRequest(BaseModel):
     target_id: str
     action: str
     reason: str | None = None
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2500)
+    language_code: str = "ta-IN"
+    speaker: str = "ratan"
+    pace: float = Field(default=1.0, ge=0.5, le=2.0)
 
 
 def _persist_new_plan(db: Session, user_id: str, *, missed_workout: bool = False) -> dict[str, Any]:
@@ -681,3 +689,55 @@ def submit_feedback(
     db.add(row)
     db.commit()
     return {"id": row.id}
+
+
+# --- Day 4: Progress & Bulbul v3 TTS Routes ---
+
+@router.get("/progress/week")
+def get_progress_week(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    nutr = assess_nutrition_window(db, user.id, days=7)
+    sets_logged = db.query(Event).filter(Event.user_id == user.id, Event.event_type == "workout_logged").count()
+    plans_count = db.query(Plan).filter(Plan.user_id == user.id).count()
+    fbs = db.scalars(
+        select(RecommendationFeedback).where(RecommendationFeedback.user_id == user.id)
+    ).all()
+    accepted = sum(1 for f in fbs if f.action == "accept")
+    rejected = sum(1 for f in fbs if f.action == "reject")
+    return {
+        "complete_food_days": nutr["complete_days"],
+        "window_days": nutr["days"],
+        "sets_logged": sets_logged,
+        "plans_generated": plans_count,
+        "feedback_summary": {"accept": accepted, "reject": rejected, "total": len(fbs)},
+        "day_completeness": nutr["day_completeness"],
+    }
+
+
+@router.post("/tts")
+async def text_to_speech(
+    body: TTSRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    _user, profile = _require_user(db, x_user_id)
+    _require_consent(profile)
+    try:
+        return await synthesize_speech_cached(
+            db,
+            body.text,
+            speaker=body.speaker,
+            language_code=body.language_code,
+            pace=body.pace,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SarvamQuotaError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except SarvamRequestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (SarvamRateLimitError, SarvamUnavailableError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc

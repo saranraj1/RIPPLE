@@ -1,0 +1,17 @@
+{
+  "name": "RIPPLE — Adaptive Fitness Intelligence",
+  "short_name": "RIPPLE",
+  "description": "Your day changes. Your fitness plan adapts.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080C0B",
+  "theme_color": "#080C0B",
+  "icons": [
+    {
+      "src": "/ripple-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

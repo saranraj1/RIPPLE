@@ -39,12 +39,18 @@ Browser mic/text (Living Plan UI — React/TS/Vite/Tailwind)
 
 ## Status (2026-12-25)
 
-- **Done:** Product baseline, architecture, PRD/TRD/SPECS/DESIGN/WORKFLOW, git repo + secret-safe `.gitignore`, and **live Sarvam API verification** (`scripts/sarvam_smoke_test.py`, `scripts/sarvam_ab_test.py`):
-  - LLM (`sarvam-105b-conversations`, `json_object` + 2-shot): **10/10 valid JSON, 10/10 Pydantic pass, p50 324.5 ms**
-  - STT (`saaras:v4`, `mode="codemix"`): exact Tanglish WAV round-trip (`2,651.6 ms`, `language_probability=1.0`)
-  - TTS (`bulbul:v3`, `ratan`/`ishita`): `HTTP 200` (`1.3–2.4 s`)
-  - Transliterate: `HTTP 200` (`589–831 ms`; phonetic output confirmed — RapidFuzz stays primary)
-- **Next:** Day 1 scaffolding (`backend/`, `frontend/`, 12-table SQLite schema, first deployed vertical slice).
+- **Done (Days 1–4 complete, tagged `day1-demo` → `day4-demo`):**
+  - Full-stack modular monolith (FastAPI + 12-table SQLite WAL + React/TS/Vite/Tailwind Obsidian + Volt PWA + multi-stage `Dockerfile`)
+  - **55 South Indian/hostel foods** (`IFCT_2017_USDA_cooked_est`) + **28 curated exercises** with home swaps & pain `risk_tags`
+  - **Live deterministic Ripple Engine (`R1`–`R10`)** + **Plan Diff & Why** + live **Nutrition**, **Train**, and **Progress** tabs
+  - **All 4 Sarvam integrations wired server-side:** `saaras:v4` STT, `sarvam-105b-conversations`, `bulbul:v3` TTS (SHA-256 SQLite cached), lazy cached `/transliterate` fallback
+  - **Automated tests:** `18/18 pytest` passing; `tsc -b && vite build` clean
+- **Live 15-Utterance Tanglish Evaluation (`scripts/eval_tanglish.py`, 2026-12-25):**
+  - Strict Pydantic v2 pass rate: **15/15 (100.0%)**
+  - Field-level extraction accuracy (time/budget/gym/sleep/pain/clarification): **10/10 (100.0%)**
+  - Deterministic food resolution rate: **13/14 (92.9%)**
+  - Latency: **p50 594.1 ms** · **p95 1,073.5 ms**
+- **Remaining (Day 5):** Real phone mic check (`.webm`/`.mp4`), TTS ear-check, HTTPS deploy, 3-minute demo video, and submission before Dec 30.
 
 ---
 

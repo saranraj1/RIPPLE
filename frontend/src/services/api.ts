@@ -6,8 +6,10 @@ import type {
   NutritionAssessmentResponse,
   NutritionDayResponse,
   PlanBundle,
+  ProgressWeekResponse,
   ResolvedMealItem,
   RippleExtractionProposal,
+  TTSResponse,
   TranscribeResponse,
 } from "../types/api";
 
@@ -156,6 +158,48 @@ export async function replanToday(body: {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
     body: JSON.stringify(body),
+  });
+  return handleJson(res);
+}
+
+export async function synthesizeTts(text: string): Promise<TTSResponse> {
+  const res = await fetch("/api/tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify({ text, language_code: "ta-IN", speaker: "ratan" }),
+  });
+  return handleJson(res);
+}
+
+export async function fetchProgressWeek(): Promise<ProgressWeekResponse> {
+  const res = await fetch("/api/progress/week", {
+    headers: { "X-User-Id": getSavedUserId() },
+  });
+  return handleJson(res);
+}
+
+export async function logWorkoutSet(
+  planId: string,
+  payload: { exercise_id: string; set_num: number; reps: number; completed: boolean }
+): Promise<{ event_id: string }> {
+  const res = await fetch(`/api/workouts/${planId}/sets`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
+export async function submitFeedback(payload: {
+  plan_id: string;
+  target_type: string;
+  target_id: string;
+  action: "accept" | "reject";
+}): Promise<{ id: string }> {
+  const res = await fetch("/api/feedback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify(payload),
   });
   return handleJson(res);
 }
