@@ -12,6 +12,12 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 
 ---
 
+## Live Demo Walkthrough
+
+![RIPPLE Live Demo Walkthrough](docs/screenshots/ripple-demo.gif)
+
+*38-second walkthrough recorded from the live build: Living Plan → Full-Day Meals (`₹180` split) → Tamil Check-In Call Voice Agent → Honest Nutrition & Progress.*
+
 ## Screenshots (Live Build)
 
 | Living Plan & Full-Day Meals (`₹180` Split) | Tamil Check-In Call Voice Agent | Honest Nutrition & Quick Food Log |
