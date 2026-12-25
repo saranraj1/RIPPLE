@@ -152,7 +152,7 @@ def _build_memory_payload(db: Session, user_id: str) -> dict[str, Any]:
         )
     if "dinner_budget_inr" in standing:
         stated_defaults.append(
-            {"key": "dinner_budget_inr", "label": f"Dinner budget default: ₹{int(round(float(standing['dinner_budget_inr'])))} "}
+            {"key": "dinner_budget_inr", "label": f"Dinner budget default: ₹{int(round(float(standing['dinner_budget_inr'])))}"}
         )
     if "gym_ok" in standing:
         stated_defaults.append(
@@ -285,7 +285,7 @@ def seed_five_day_sample_log(
         {"food_id": "idli", "qty": 3, "unit": "piece", "slot": "breakfast"},
         {"food_id": "cooked_rice", "qty": 2, "unit": "cup", "slot": "lunch"},
         {"food_id": "sambar", "qty": 1, "unit": "bowl", "slot": "lunch"},
-        {"food_id": "dosa_plain", "qty": 2, "unit": "piece", "slot": "dinner"},
+        {"food_id": "dosa", "qty": 2, "unit": "piece", "slot": "dinner"},
     ]
     valid_food_ids = {f.id for f in db.scalars(select(Food)).all()}
     filtered_meals = [m for m in sample_meals if m["food_id"] in valid_food_ids]

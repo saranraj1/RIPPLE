@@ -18,11 +18,19 @@ const DIETS = [
 ] as const;
 
 export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onApply, onClose }) => {
+  const inferredInitialDiet = (() => {
+    const firstPreserved = (currentPlan.preserved?.[0] || "").toLowerCase().replace("-", "_");
+    if (firstPreserved === "vegan" || firstPreserved === "vegetarian" || firstPreserved === "eggetarian" || firstPreserved === "non_veg") {
+      return firstPreserved;
+    }
+    return "eggetarian";
+  })();
+
   const [timeMin, setTimeMin] = useState(currentPlan.constraints.time_min);
   const [budgetInr, setBudgetInr] = useState(Math.round(currentPlan.constraints.budget_inr));
   const [gymOk, setGymOk] = useState(currentPlan.constraints.gym_ok);
-  const [sleepHours, setSleepHours] = useState(7.0);
-  const [dietType, setDietType] = useState<"vegan" | "vegetarian" | "eggetarian" | "non_veg">("eggetarian");
+  const [sleepHours, setSleepHours] = useState<number | null>(null);
+  const [dietType, setDietType] = useState<"vegan" | "vegetarian" | "eggetarian" | "non_veg">(inferredInitialDiet);
   const [sim, setSim] = useState<SimulateResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -33,9 +41,19 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
     setTimeMin(currentPlan.constraints.time_min);
     setBudgetInr(Math.round(currentPlan.constraints.budget_inr));
     setGymOk(currentPlan.constraints.gym_ok);
-    setSleepHours(7.0);
+    setSleepHours(null);
+    setDietType(inferredInitialDiet);
     setError(null);
-  }, [open, currentPlan]);
+  }, [open, currentPlan, inferredInitialDiet]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +66,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
           time_min: timeMin,
           budget_inr: budgetInr,
           gym_ok: gymOk,
-          sleep_hours: sleepHours,
+          ...(sleepHours !== null ? { sleep_hours: sleepHours } : {}),
           diet_type: dietType,
         });
         if (!cancelled) setSim(res);
@@ -155,14 +173,16 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
           <div>
             <div className="mb-1 flex justify-between text-xs">
               <span className="text-ink-muted">Sleep duration (preview)</span>
-              <span className="font-semibold text-ink tabular-nums">{sleepHours.toFixed(1)} h</span>
+              <span className="font-semibold text-ink tabular-nums">
+                {sleepHours !== null ? `${sleepHours.toFixed(1)} h` : "Unchanged"}
+              </span>
             </div>
             <input
               type="range"
               min={3.5}
               max={9.0}
               step={0.5}
-              value={sleepHours}
+              value={sleepHours ?? 7.0}
               onChange={(e) => setSleepHours(Number(e.target.value))}
               className="w-full accent-[#E89A3C]"
             />

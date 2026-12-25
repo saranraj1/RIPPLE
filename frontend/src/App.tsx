@@ -294,6 +294,16 @@ export default function App() {
     setSwaps({});
   }, [planBundle?.plan_id]);
 
+  // Close inline time/budget popovers on Escape
+  useEffect(() => {
+    if (!stripEditor) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setStripEditor(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [stripEditor]);
+
   const selectTab = useCallback((next: TabKey) => {
     setTab(next);
     setStatusMsg(null);
