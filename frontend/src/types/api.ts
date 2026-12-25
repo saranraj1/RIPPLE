@@ -356,6 +356,13 @@ export interface ProgressWeekResponse {
     logged_item_count: number;
     approx_cost_inr: number;
   }[];
+  daily_protein_per_inr?: {
+    date: string;
+    label: string;
+    protein_g: number | null;
+    cost_inr: number;
+    g_per_inr: number | null;
+  }[];
 }
 
 export interface ConstraintPromotion {
@@ -452,4 +459,12 @@ export interface MemoryResponse {
     meal_reject: number;
     exercise_swap: number;
   };
+}
+
+export type MuscleStatusKey = "pain" | "sore" | "targeted" | "recent" | "ready";
+
+export interface MuscleStateResponse {
+  muscles: Record<string, { state: MuscleStatusKey; reason: string }>;
+  pain_regions: string[];
+  readiness_level: "green" | "amber" | "red";
 }

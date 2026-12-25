@@ -460,7 +460,7 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding,
       >
         <header className="flex flex-col items-center text-center">
           <h1 className="font-display text-5xl font-extrabold tracking-tight text-ink sm:text-6xl">
-            RIPPLE
+            RIPPLE <span className="text-2xl font-semibold text-ink-muted sm:text-3xl">OS</span>
           </h1>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-ink-muted sm:text-base">
             Your day changes. Your workout and meals adapt together.

@@ -148,6 +148,79 @@ def log_meal(
     return {"event_id": ev.id, "nutrition_day": calculate_day_nutrition(db, user.id, target_date)}
 
 
+@router.post("/meals/copy-previous")
+def copy_previous_day_meals(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Duplicate real logged meals from the most recent prior day (< today) within 7 days."""
+    from datetime import date
+
+    from app.context.events import to_local_date
+
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    today_iso = _utc_today_iso()
+    today_date = date.fromisoformat(today_iso)
+    valid_food_ids = {f.id: f for f in db.scalars(select(Food)).all()}
+
+    events = db.scalars(
+        select(Event)
+        .where(Event.user_id == user.id, Event.event_type == "meal_logged")
+        .order_by(Event.occurred_at.desc())
+    ).all()
+
+    by_date: dict[str, list[dict[str, Any]]] = {}
+    for ev in events:
+        try:
+            ev_date = to_local_date(ev.occurred_at)
+        except ValueError:
+            continue
+        if ev_date >= today_date or (today_date - ev_date).days > 7:
+            continue
+        payload = json.loads(ev.payload_json or "{}")
+        items = payload.get("items") or []
+        for item in items:
+            fid = item.get("food_id")
+            if fid and fid in valid_food_ids:
+                food = valid_food_ids[fid]
+                by_date.setdefault(ev_date.isoformat(), []).append(
+                    {
+                        "name_as_said": food.name.lower(),
+                        "food_id": food.id,
+                        "food_name": food.name,
+                        "qty": float(item.get("qty") or 1.0),
+                        "unit": item.get("unit") or food.serving_unit,
+                        "slot": item.get("slot") or payload.get("slot") or "lunch",
+                        "status": "resolved",
+                    }
+                )
+
+    if not by_date:
+        raise HTTPException(
+            status_code=404,
+            detail="No prior meal logs found in the last 7 days to copy.",
+        )
+
+    source_date = max(by_date.keys())
+    items_to_copy = by_date[source_date]
+    append_event(
+        db,
+        user_id=user.id,
+        event_type="meal_logged",
+        payload={"slot": "day_copy", "items": items_to_copy, "copied_from": source_date},
+        provenance="user_stated",
+        occurred_at=f"{today_iso}T12:00:00+00:00",
+    )
+    db.commit()
+    return {
+        "copied_from": source_date,
+        "item_count": len(items_to_copy),
+        "nutrition_day": calculate_day_nutrition(db, user.id, today_iso),
+    }
+
+
 @router.post("/day/complete")
 def mark_day_complete(
     body: DayCompleteRequest,

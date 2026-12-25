@@ -1,6 +1,6 @@
-# RIPPLE — Design System (`DESIGN.md`)
+# RIPPLE OS — Design System (`DESIGN.md`)
 
-- **Version:** `4.2.0` (Warm Chalk & Graphite — Spark Pass)
+- **Version:** `5.0.0` (RIPPLE OS — Quiet Athletic Operating System)
 - **Last Updated:** `2026-12-25`
 - **Status:** Implemented in `frontend/`
 

@@ -52,6 +52,23 @@ def get_progress_week(
     accepted = fb_counts.get("accept", 0)
     rejected = fb_counts.get("reject", 0)
     total_fb = sum(fb_counts.values())
+
+    daily_protein_per_inr: list[dict[str, Any]] = []
+    for ds in nutr["day_completeness"]:
+        calc = calculate_day_nutrition(db, user.id, ds["date"])
+        p_val = calc["nutrients"].get("protein_g", {}).get("lower_bound")
+        cost = float(calc.get("approx_cost_inr") or 0.0)
+        ratio = round(float(p_val) / cost, 2) if (p_val is not None and cost > 0) else None
+        daily_protein_per_inr.append(
+            {
+                "date": ds["date"],
+                "label": ds["label"],
+                "protein_g": p_val,
+                "cost_inr": round(cost, 1),
+                "g_per_inr": ratio,
+            }
+        )
+
     return {
         "complete_food_days": nutr["complete_days"],
         "window_days": nutr["days"],
@@ -59,6 +76,7 @@ def get_progress_week(
         "plans_generated": plans_count,
         "feedback_summary": {"accept": accepted, "reject": rejected, "total": total_fb},
         "day_completeness": nutr["day_completeness"],
+        "daily_protein_per_inr": daily_protein_per_inr,
     }
 
 

@@ -30,6 +30,7 @@ import { CheckInCallModal } from "./components/CheckInCallModal";
 import { ConfirmCard } from "./components/ConfirmCard";
 import { ConsentModal } from "./components/ConsentModal";
 import { MicBar } from "./components/MicBar";
+import { MuscleMap } from "./components/MuscleMap";
 import { NutritionView } from "./components/NutritionView";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { ProgressView } from "./components/ProgressView";
@@ -46,8 +47,10 @@ import {
   fetchCurrentSession,
   fetchHealth,
   fetchLanguages,
+  fetchMuscleState,
   fetchPlanToday,
   interpretText,
+  logMealApi,
   logoutAccount,
   replanToday,
   respondConstraintPromotion,
@@ -61,6 +64,7 @@ import type {
   DemoSessionResponse,
   InterpretResponse,
   LanguageOption,
+  MuscleStateResponse,
   PlanBundle,
   ResolvedMealItem,
   RippleExtractionProposal,
@@ -108,6 +112,9 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [planBundle, setPlanBundle] = useState<PlanBundle | null>(null);
+  const [muscleState, setMuscleState] = useState<MuscleStateResponse | null>(null);
+  const [loggedSlots, setLoggedSlots] = useState<Record<string, boolean>>({});
+  const [loggingSlot, setLoggingSlot] = useState(false);
   const [swaps, setSwaps] = useState<Record<string, number>>({});
   const [preferredExercises, setPreferredExercises] = useState<string[]>([]);
   const [promotions, setPromotions] = useState<ConstraintPromotion[]>([]);
@@ -290,9 +297,11 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [statusMsg]);
 
-  // Reset local exercise swaps only when the underlying plan ID changes
+  // Reset local exercise swaps and keep muscle map synced when plan changes
   useEffect(() => {
     setSwaps({});
+    if (!planBundle) return;
+    fetchMuscleState().then(setMuscleState).catch(() => {});
   }, [planBundle?.plan_id]);
 
   // Close inline time/budget popovers on Escape
@@ -617,7 +626,9 @@ export default function App() {
         <aside className="hidden w-56 shrink-0 flex-col border-r border-hairline bg-rail px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen">
           <div className="mb-8 flex items-center gap-2.5 px-2">
             <WaveLogo />
-            <span className="font-display text-lg font-extrabold tracking-tight text-ink">RIPPLE</span>
+            <span className="font-display text-lg font-extrabold tracking-tight text-ink">
+              RIPPLE <span className="text-[11px] font-semibold text-ink-muted">OS</span>
+            </span>
           </div>
 
           <nav className="space-y-1" aria-label="Primary navigation">
@@ -680,7 +691,9 @@ export default function App() {
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2 lg:hidden">
                 <WaveLogo />
-                <span className="font-display text-base font-extrabold tracking-tight text-ink">RIPPLE</span>
+                <span className="font-display text-base font-extrabold tracking-tight text-ink">
+                  RIPPLE <span className="text-[10px] font-semibold text-ink-muted">OS</span>
+                </span>
               </div>
               <div className="hidden items-center gap-2 text-xs text-ink-muted sm:inline-flex">
                 <Calendar className="h-3.5 w-3.5" />
@@ -796,11 +809,21 @@ export default function App() {
                       </h1>
                       <p className="mt-1 text-sm text-ink-muted">
                         {(() => {
-                          const lvl = planBundle?.plan.readiness.level;
-                          if (lvl === "red") return "Recovery is training — protect the joint, fuel smart today.";
-                          if (lvl === "amber") return "Low-fuel or short day — keep the habit alive, leave ego out.";
-                          if (lvl === "green") return "Show up, move clean, hit your protein budget.";
-                          return "Change one thing about your day — workout and dinner adapt together.";
+                          const p = planBundle?.plan;
+                          if (!p) return "Change one thing about your day — workout and dinner adapt together.";
+                          const lvl = p.readiness.level;
+                          const wkMin = Math.round(p.workout.estimated_min);
+                          const dnCost = Math.round(p.dinner.approx_price_inr);
+                          if (lvl === "red") {
+                            const pain = p.workout.pain_regions?.[0];
+                            return pain
+                              ? `Today's play: Protect ${pain} · ${wkMin} min mobility · ₹${dnCost} recovery dinner.`
+                              : `Today's play: Recovery first · ${wkMin} min easy work · ₹${dnCost} dinner.`;
+                          }
+                          if (lvl === "amber") {
+                            return `Today's play: Moderate output · ${wkMin} min session · ₹${dnCost} dinner.`;
+                          }
+                          return `Today's play: Full go · ${wkMin} min session · ₹${dnCost} protein-focused dinner.`;
                         })()}
                       </p>
                     </div>
@@ -1253,52 +1276,55 @@ export default function App() {
                             </button>
                           )}
 
-                          {/* Recovery protocol details derived strictly from real backend fields when only 1 recovery item is active */}
+                          {/* Compact muscle map + real cues on recovery days */}
                           {planBundle.plan.workout.items.length === 1 && (
-                            <div className="space-y-2 rounded-md bg-surface-inner/65 p-3 text-xs">
-                              <p className="text-[11px] font-semibold text-ink">
-                                Session cues
-                              </p>
-                              <ul className="space-y-1 text-[11px] leading-snug text-ink-muted">
-                                {planBundle.plan.workout.items[0].cues
-                                  .replace(/\.+$/, "")
-                                  .split(/,\s*|\.\s+/)
-                                  .map((step) => step.trim())
-                                  .filter(Boolean)
-                                  .slice(0, 4)
-                                  .map((step, idx) => (
-                                    <li key={idx} className="flex items-start gap-2">
-                                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-sage" aria-hidden="true" />
-                                      <span>{step.charAt(0).toUpperCase() + step.slice(1)}</span>
-                                    </li>
-                                  ))}
-                              </ul>
-                              {(planBundle.plan.workout.pain_regions?.length ?? 0) > 0 && (
-                                <button
-                                  type="button"
-                                  disabled={replanning}
-                                  onClick={async () => {
-                                    setReplanning(true);
-                                    setErrorMsg(null);
-                                    try {
-                                      const next = await clearSafetyFlag();
-                                      setPlanBundle(next);
-                                      setSnapshotHash(next.snapshot_hash);
-                                      setRipplePulseKey((k) => k + 1);
-                                      setStatusMsg(
-                                        `Pain flag cleared (${planBundle.plan.workout.pain_regions?.join(", ")}) — workout unlocked.`
-                                      );
-                                    } catch (e) {
-                                      setErrorMsg(e instanceof Error ? e.message : "Could not clear pain flag.");
-                                    } finally {
-                                      setReplanning(false);
-                                    }
-                                  }}
-                                  className="mt-1 inline-flex text-[11px] font-medium text-danger hover:underline disabled:opacity-50"
-                                >
-                                  Clear pain flag when ready →
-                                </button>
-                              )}
+                            <div className="space-y-2.5 pt-1">
+                              <MuscleMap compact data={muscleState} />
+                              <div className="space-y-2 rounded-md bg-surface-inner/65 p-3 text-xs">
+                                <p className="text-[11px] font-semibold text-ink">
+                                  Session cues
+                                </p>
+                                <ul className="space-y-1 text-[11px] leading-snug text-ink-muted">
+                                  {planBundle.plan.workout.items[0].cues
+                                    .replace(/\.+$/, "")
+                                    .split(/,\s*|\.\s+/)
+                                    .map((step) => step.trim())
+                                    .filter(Boolean)
+                                    .slice(0, 4)
+                                    .map((step, idx) => (
+                                      <li key={idx} className="flex items-start gap-2">
+                                        <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-sage" aria-hidden="true" />
+                                        <span>{step.charAt(0).toUpperCase() + step.slice(1)}</span>
+                                      </li>
+                                    ))}
+                                </ul>
+                                {(planBundle.plan.workout.pain_regions?.length ?? 0) > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={replanning}
+                                    onClick={async () => {
+                                      setReplanning(true);
+                                      setErrorMsg(null);
+                                      try {
+                                        const next = await clearSafetyFlag();
+                                        setPlanBundle(next);
+                                        setSnapshotHash(next.snapshot_hash);
+                                        setRipplePulseKey((k) => k + 1);
+                                        setStatusMsg(
+                                          `Pain flag cleared (${planBundle.plan.workout.pain_regions?.join(", ")}) — workout unlocked.`
+                                        );
+                                      } catch (e) {
+                                        setErrorMsg(e instanceof Error ? e.message : "Could not clear pain flag.");
+                                      } finally {
+                                        setReplanning(false);
+                                      }
+                                    }}
+                                    className="mt-1 inline-flex text-[11px] font-medium text-danger hover:underline disabled:opacity-50"
+                                  >
+                                    Clear pain flag when ready →
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           )}
                         </div>
@@ -1441,6 +1467,40 @@ export default function App() {
                               </div>
                             )}
                           </div>
+                          {activeMeal.items.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={loggingSlot || Boolean(loggedSlots[mealTab])}
+                              onClick={async () => {
+                                setLoggingSlot(true);
+                                setErrorMsg(null);
+                                try {
+                                  for (const item of activeMeal.items) {
+                                    await logMealApi(item.food_id, item.qty || 1, mealTab);
+                                  }
+                                  setLoggedSlots((prev) => ({ ...prev, [mealTab]: true }));
+                                  setNutritionRefresh((n) => n + 1);
+                                  setStatusMsg(`Logged ${slotLabel} (${activeMeal.items.length} items) to Nutrition.`);
+                                } catch (e) {
+                                  setErrorMsg(e instanceof Error ? e.message : "Could not log meal.");
+                                } finally {
+                                  setLoggingSlot(false);
+                                }
+                              }}
+                              className={`mt-2.5 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-md text-xs font-semibold transition disabled:cursor-default ${
+                                loggedSlots[mealTab]
+                                  ? "bg-sage-soft text-sage"
+                                  : "bg-surface-inner text-ink hover:bg-ember hover:text-[#140E05]"
+                              }`}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              {loggedSlots[mealTab]
+                                ? `${slotLabel} logged today`
+                                : loggingSlot
+                                ? "Logging…"
+                                : `I ate this (${slotLabel})`}
+                            </button>
+                          )}
                         </section>
                       );
                     })()}
@@ -1642,6 +1702,7 @@ export default function App() {
             {tab === "train" && !pending?.proposal && (
               <TrainView
                 planBundle={planBundle}
+                muscleState={muscleState}
                 swaps={swaps}
                 onSwapChange={(exId, nextIdx) => setSwaps((prev) => ({ ...prev, [exId]: nextIdx }))}
                 preferredExercises={preferredExercises}

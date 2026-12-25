@@ -91,6 +91,11 @@ class MemoryClearRequest(BaseModel):
     key: str = Field(min_length=1, max_length=120)
 
 
+class SafetyFlagRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region: str = Field(min_length=2, max_length=64)
+
+
 SESSION_COOKIE_NAME = "ripple_session"
 _RATE_LIMIT_LOCK = threading.Lock()
 _RATE_LIMIT_BUCKETS: dict[str, deque[float]] = defaultdict(deque)

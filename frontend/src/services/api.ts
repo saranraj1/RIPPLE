@@ -8,6 +8,7 @@ import type {
   InterpretResponse,
   LanguageOption,
   MemoryResponse,
+  MuscleStateResponse,
   NutritionAssessmentResponse,
   NutritionDayResponse,
   OnboardingProposal,
@@ -561,6 +562,32 @@ export async function seedFiveDaySampleLog(): Promise<{
   plan_bundle: PlanBundle;
 }> {
   const res = await fetch("/api/demo/seed-5d", {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  return handleJson(res);
+}
+
+export async function fetchMuscleState(): Promise<MuscleStateResponse> {
+  const res = await fetch("/api/exercise/muscle-state", { headers: authHeaders() });
+  return handleJson(res);
+}
+
+export async function flagSafetyPain(region: string): Promise<PlanBundle> {
+  const res = await fetch("/api/safety/flag", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ region }),
+  });
+  return handleJson(res);
+}
+
+export async function copyPreviousMeals(): Promise<{
+  copied_from: string;
+  item_count: number;
+  nutrition_day: NutritionDayResponse;
+}> {
+  const res = await fetch("/api/meals/copy-previous", {
     method: "POST",
     headers: authHeaders(),
   });

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Bone, Calendar, Check, ChevronDown, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
+  copyPreviousMeals,
   fetchGapRescue,
   fetchNutritionAssessment,
   fetchNutritionDay,
@@ -491,6 +492,27 @@ export const NutritionView: React.FC<Props> = ({
             >
               <FileUp className="h-3.5 w-3.5 text-ember" />
               {docBusy ? "Scanning…" : "Scan menu or label"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  const res = await copyPreviousMeals();
+                  setPriceNote(`Copied ${res.item_count} item(s) from ${res.copied_from}.`);
+                  await load();
+                  onMealLogged?.();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "No previous meals to copy.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-surface-inner px-3 text-xs font-semibold text-ink transition hover:bg-ember hover:text-[#140E05] disabled:opacity-45"
+            >
+              Copy yesterday
             </button>
             <span className="text-xs text-ink-muted tabular-nums">
               Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g

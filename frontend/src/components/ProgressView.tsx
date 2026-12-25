@@ -359,6 +359,61 @@ export const ProgressView: React.FC<Props> = ({
           })}
         </svg>
       </div>
+
+      {/* Honest 7-day Protein Value (g / ₹1) chart — skips NULL days */}
+      {data.daily_protein_per_inr && (
+        <div className="ripple-card rounded-md p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Protein Value per Rupee (7-Day Real Trend)</h2>
+              <p className="text-xs text-ink-muted">
+                Days without logged protein stay blank — never fabricated as zero.
+              </p>
+            </div>
+            <span className="text-[11px] font-medium text-ink-muted">g protein / ₹1</span>
+          </div>
+          {(() => {
+            const rows = data.daily_protein_per_inr;
+            const maxRatio = Math.max(0.5, ...rows.map((r) => r.g_per_inr ?? 0));
+            return (
+              <svg viewBox="0 0 560 130" className="h-36 w-full" role="img" aria-label="Protein value per rupee per day">
+                <line x1="20" y1="102" x2="540" y2="102" stroke="rgba(250,247,242,0.12)" strokeWidth="1" />
+                {rows.map((r, idx) => {
+                  const x = 44 + idx * 72;
+                  const val = r.g_per_inr;
+                  const barH = val === null ? 3 : Math.max(12, Math.round((val / maxRatio) * 76));
+                  const y = 102 - barH;
+                  return (
+                    <g key={r.date}>
+                      <rect
+                        x={x}
+                        y={y}
+                        width="36"
+                        height={barH}
+                        rx="4"
+                        fill={val === null ? "rgba(250,247,242,0.08)" : "#E89A3C"}
+                      />
+                      <text
+                        x={x + 18}
+                        y={y - 6}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fill="#FAF7F2"
+                        opacity={val !== null ? 1 : 0.35}
+                      >
+                        {val !== null ? val.toFixed(2) : "—"}
+                      </text>
+                      <text x={x + 18} y="120" textAnchor="middle" fontSize="11" fill="#A8A59C">
+                        {r.label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            );
+          })()}
+        </div>
+      )}
     </div>
   );
 };

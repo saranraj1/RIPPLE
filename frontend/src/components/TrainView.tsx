@@ -17,12 +17,27 @@ import {
 } from "lucide-react";
 import { ExerciseGuideDrawer, type GuideExerciseInput } from "./ExerciseGuideDrawer";
 import { ExerciseVisual } from "./ExerciseVisual";
+import { MuscleMap } from "./MuscleMap";
 import { WorkoutCoachPanel } from "./WorkoutCoachPanel";
-import { clearSafetyFlag, fetchExercises, logWorkoutSet, savePreferredExercises, submitFeedback } from "../services/api";
-import type { ExerciseCatalogItem, ExerciseSubstitute, PlanBundle, WorkoutItem } from "../types/api";
+import {
+  clearSafetyFlag,
+  fetchExercises,
+  flagSafetyPain,
+  logWorkoutSet,
+  savePreferredExercises,
+  submitFeedback,
+} from "../services/api";
+import type {
+  ExerciseCatalogItem,
+  ExerciseSubstitute,
+  MuscleStateResponse,
+  PlanBundle,
+  WorkoutItem,
+} from "../types/api";
 
 interface Props {
   planBundle: PlanBundle | null;
+  muscleState?: MuscleStateResponse | null;
   swaps?: Record<string, number>;
   onSwapChange?: (exerciseId: string, nextIdx: number) => void;
   preferredExercises: string[];
@@ -42,6 +57,7 @@ type EquipFilter = "all" | "bodyweight" | "home" | "gym";
 
 export const TrainView: React.FC<Props> = ({
   planBundle,
+  muscleState = null,
   swaps: controlledSwaps,
   onSwapChange,
   preferredExercises,
@@ -319,6 +335,44 @@ export const TrainView: React.FC<Props> = ({
         onCoachText={onCoachText}
         onNotify={onNotify}
       />
+
+      {/* Visual Muscle-State Map (real backend data + quick pain toggle) */}
+      <section className="ripple-card rounded-md p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-ink">Muscle State Map</h2>
+            <p className="text-xs text-ink-muted">
+              Live from your workout plan, 72h history, soreness, and safety flags.
+            </p>
+          </div>
+          {(muscleState?.pain_regions?.length ?? 0) > 0 && (
+            <span className="rounded bg-danger/15 px-2 py-0.5 text-[11px] font-semibold text-danger">
+              Pain flag: {muscleState?.pain_regions.join(", ")}
+            </span>
+          )}
+        </div>
+        <MuscleMap
+          data={muscleState}
+          onFlagPain={async (region) => {
+            try {
+              const next = await flagSafetyPain(region);
+              onPlanUpdated?.(next);
+              onNotify(`Flagged ${region} pain — R8 safety override active.`);
+            } catch (e) {
+              onNotify(e instanceof Error ? e.message : "Could not flag pain.");
+            }
+          }}
+          onClearPain={async () => {
+            try {
+              const next = await clearSafetyFlag();
+              onPlanUpdated?.(next);
+              onNotify("Pain flag cleared — workout recalculated.");
+            } catch (e) {
+              onNotify(e instanceof Error ? e.message : "Could not clear pain flag.");
+            }
+          }}
+        />
+      </section>
 
       {/* Collapsible Exercise Preference Picker (46-exercise library) */}
       {pickerOpen && (
