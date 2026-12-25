@@ -276,8 +276,8 @@ export const TrainView: React.FC<Props> = ({
                   onClick={() => setEquipFilter(f)}
                   className={`min-h-[34px] rounded-full px-3 text-xs font-medium capitalize transition ${
                     equipFilter === f
-                      ? "bg-volt text-[#0A0F0D]"
-                      : "border border-white/10 bg-surface-inner text-ink-muted hover:text-ink"
+                      ? "bg-ember text-[#140E05]"
+                      : "border border-hairline bg-surface-inner text-ink-muted hover:text-ink"
                   }`}
                 >
                   {f}
@@ -289,7 +289,7 @@ export const TrainView: React.FC<Props> = ({
                   aria-label="Grid view"
                   onClick={() => setViewMode("grid")}
                   className={`rounded-full p-1.5 transition ${
-                    viewMode === "grid" ? "bg-volt text-[#0A0F0D]" : "text-ink-muted hover:text-ink"
+                    viewMode === "grid" ? "bg-ember text-[#140E05]" : "text-ink-muted hover:text-ink"
                   }`}
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
@@ -299,7 +299,7 @@ export const TrainView: React.FC<Props> = ({
                   aria-label="List view"
                   onClick={() => setViewMode("list")}
                   className={`rounded-full p-1.5 transition ${
-                    viewMode === "list" ? "bg-volt text-[#0A0F0D]" : "text-ink-muted hover:text-ink"
+                    viewMode === "list" ? "bg-ember text-[#140E05]" : "text-ink-muted hover:text-ink"
                   }`}
                 >
                   <List className="h-3.5 w-3.5" />
@@ -326,14 +326,14 @@ export const TrainView: React.FC<Props> = ({
                     onClick={() => handleTogglePref(ex.id)}
                     className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3 text-left text-xs transition ${
                       checked
-                        ? "border-volt/50 bg-volt/10 text-ink"
-                        : "border-white/10 bg-surface-inner text-ink-muted hover:border-white/25"
+                        ? "border-sage/50 bg-sage-soft text-ink"
+                        : "border-hairline bg-surface-inner text-ink-muted hover:border-ember/40"
                     }`}
                   >
                     <ExerciseMotion pattern={ex.movement_pattern} size="md" />
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className={`truncate text-sm font-semibold ${checked ? "text-volt" : "text-ink"}`}>
+                        <p className={`truncate text-sm font-semibold ${checked ? "text-sage" : "text-ink"}`}>
                           {ex.name}
                         </p>
                         <p className="mt-0.5 truncate capitalize text-[11px] text-ink-muted">
@@ -342,7 +342,7 @@ export const TrainView: React.FC<Props> = ({
                       </div>
                       <span
                         className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                          checked ? "border-volt bg-volt text-[#0A0F0D]" : "border-white/25"
+                          checked ? "border-sage bg-sage text-[#09120D]" : "border-[rgba(234,216,183,0.25)]"
                         }`}
                       >
                         {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
@@ -363,14 +363,14 @@ export const TrainView: React.FC<Props> = ({
                     onClick={() => handleTogglePref(ex.id)}
                     className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs transition ${
                       checked
-                        ? "border-volt/50 bg-volt/10 text-ink"
-                        : "border-white/10 bg-surface-inner text-ink-muted hover:border-white/25"
+                        ? "border-sage/50 bg-sage-soft text-ink"
+                        : "border-hairline bg-surface-inner text-ink-muted hover:border-ember/40"
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <ExerciseMotion pattern={ex.movement_pattern} size="sm" />
                       <div className="min-w-0">
-                        <p className={`truncate text-sm font-semibold ${checked ? "text-volt" : "text-ink"}`}>
+                        <p className={`truncate text-sm font-semibold ${checked ? "text-sage" : "text-ink"}`}>
                           {ex.name}
                         </p>
                         <p className="mt-0.5 truncate capitalize text-[11px] text-ink-muted">
@@ -381,7 +381,7 @@ export const TrainView: React.FC<Props> = ({
                     </div>
                     <span
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                        checked ? "border-volt bg-volt text-[#0A0F0D]" : "border-white/25"
+                        checked ? "border-sage bg-sage text-[#09120D]" : "border-[rgba(234,216,183,0.25)]"
                       }`}
                     >
                       {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
@@ -408,7 +408,7 @@ export const TrainView: React.FC<Props> = ({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Dumbbell className="h-4 w-4 shrink-0 text-volt" />
+                    <Dumbbell className="h-4 w-4 shrink-0 text-champagne" />
                     <h2 className="text-base font-semibold text-ink">{active.name}</h2>
                     {isSwapped && (
                       <span className="rounded-full bg-amber/15 px-2 py-0.5 text-[10px] font-medium text-amber">
@@ -447,7 +447,7 @@ export const TrainView: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => handleSwap(ex)}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 bg-surface-inner px-2.5 py-1 text-xs font-medium text-ink hover:border-volt/50 hover:text-volt"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-hairline bg-surface-inner px-2.5 py-1 text-xs font-medium text-ink hover:border-ember/50 hover:text-ember"
                     >
                       <ArrowLeftRight className="h-3.5 w-3.5" />
                       Swap
@@ -471,8 +471,8 @@ export const TrainView: React.FC<Props> = ({
                       onClick={() => handleToggleSet(active.id, sNum, ex.reps)}
                       className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                         done
-                          ? "bg-volt text-[#0A0F0D]"
-                          : "border border-white/15 bg-surface-inner text-ink hover:border-volt/50"
+                          ? "bg-sage text-[#09120D]"
+                          : "border border-hairline bg-surface-inner text-ink hover:border-sage/50"
                       }`}
                     >
                       {done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
@@ -492,7 +492,7 @@ export const TrainView: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => handleFeedback("accept")}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-volt/35 bg-volt/10 px-3 text-volt"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-sage/35 bg-sage-soft px-3.5 text-sage"
           >
             <ThumbsUp className="h-3.5 w-3.5" /> Feels right
           </button>

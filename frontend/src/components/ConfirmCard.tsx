@@ -176,7 +176,7 @@ export const ConfirmCard: React.FC<Props> = ({
                     setResolvedState(nextRes);
                   }
                 }}
-                className="flex-1 rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-sm text-ink focus:border-volt/50 focus:outline-none"
+                className="flex-1 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-sm text-ink focus:border-ember/50 focus:outline-none"
               />
               <input
                 type="number"
@@ -187,9 +187,9 @@ export const ConfirmCard: React.FC<Props> = ({
                   next[idx] = { ...item, qty: e.target.value === "" ? null : Number(e.target.value) };
                   setEdited({ ...edited, meal_items: next });
                 }}
-                className="w-20 rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-sm text-ink tabular-nums focus:border-volt/50 focus:outline-none"
+                className="w-20 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-sm text-ink tabular-nums focus:border-ember/50 focus:outline-none"
               />
-              <span className="rounded-full bg-volt/15 px-2.5 py-0.5 text-volt">
+              <span className="rounded-full border border-sage/30 bg-sage-soft px-2.5 py-0.5 text-sage">
                 {item.slot || "unspecified"}
               </span>
               {resolvedState[idx] && (
@@ -198,7 +198,7 @@ export const ConfirmCard: React.FC<Props> = ({
                     aria-label={`Choose match for ${item.name_as_said}`}
                     defaultValue=""
                     onChange={(e) => handlePickCandidate(idx, e.target.value)}
-                    className="rounded-lg border border-amber/50 bg-canvas px-2 py-1 text-xs font-medium text-amber focus:border-volt/50 focus:outline-none"
+                    className="rounded-lg border border-ember/50 bg-canvas px-2 py-1 text-xs font-medium text-ember focus:border-ember focus:outline-none"
                   >
                     <option value="" disabled>
                       Pick match ({resolvedState[idx].candidates.length})…
@@ -231,7 +231,7 @@ export const ConfirmCard: React.FC<Props> = ({
           {(otherConstraints.length > 0 || edited.readiness.sleep_hours !== null || edited.readiness.soreness.length > 0) && (
             <div className="flex flex-wrap gap-2 text-xs">
               {otherConstraints.map((c, i) => (
-                <span key={i} className="rounded-full border border-volt/25 bg-volt/10 px-3 py-1 text-volt">
+                <span key={i} className="rounded-full border border-sage/30 bg-sage-soft px-3 py-1 text-sage">
                   {c.type}: {String(c.value)} ({c.scope})
                 </span>
               ))}
@@ -266,7 +266,7 @@ export const ConfirmCard: React.FC<Props> = ({
         className={`mb-5 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
           hasPain
             ? "border-danger/40 bg-danger/10 text-danger"
-            : "border-volt/25 bg-[#101E16] text-ink"
+            : "border-sage/30 bg-sage-soft text-ink"
         }`}
       >
         {hasPain ? (
@@ -279,7 +279,7 @@ export const ConfirmCard: React.FC<Props> = ({
           </>
         ) : (
           <>
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-volt" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-sage" />
             <span>No pain flag detected.</span>
           </>
         )}

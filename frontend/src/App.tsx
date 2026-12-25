@@ -295,8 +295,8 @@ export default function App() {
       <RippleWaves />
 
       <div className="relative z-10 flex min-h-screen flex-col lg:flex-row">
-        {/* Desktop Sidebar Rail */}
-        <aside className="hidden w-56 shrink-0 flex-col border-r border-hairline bg-rail/95 px-4 py-6 lg:flex">
+        {/* Desktop Sidebar Rail (pinned) */}
+        <aside className="hidden w-56 shrink-0 flex-col border-r border-hairline bg-rail/95 px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen">
           <div className="mb-8 flex items-center gap-2.5 px-2">
             <WaveLogo />
             <span className="font-display text-xl font-bold tracking-wider text-champagne">RIPPLE</span>
@@ -529,9 +529,9 @@ export default function App() {
                   </div>
                 )}
 
-                {/* 3-Column Bento Grid (100% Live Deterministic Ripple Output) */}
+                {/* 3-Column Bento Grid (2-col on laptop lg to avoid narrow clipping, 3-col on xl) */}
                 {planBundle && (
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
                     {/* Workout Card */}
                     <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
                       <div>
@@ -739,10 +739,10 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div className="mb-3 flex items-center gap-2 rounded-xl border border-sage/25 bg-sage-soft px-3 py-2 text-[11px] text-ink-muted">
+                        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-sage/25 bg-sage-soft px-3 py-2 text-[11px] text-ink-muted">
                           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-sage" />
                           <span className="font-semibold text-sage">Preserved</span>
-                          <span className="truncate">{planBundle.plan.preserved.join(" · ")}</span>
+                          <span className="min-w-0 leading-snug">{planBundle.plan.preserved.join(" · ")}</span>
                         </div>
 
                         <div className="relative max-h-44 space-y-3 overflow-y-auto pl-5 text-xs">
@@ -785,12 +785,12 @@ export default function App() {
                     className="flex w-full flex-wrap items-center justify-between gap-2 text-left text-xs"
                   >
                     <div className="flex items-center gap-2">
-                      <Database className="h-4 w-4 text-volt" />
+                      <Database className="h-4 w-4 text-sage" />
                       <span className="font-semibold text-ink">
                         {showRawEvents ? "Hide raw event log" : "Show raw event log"}{" "}
                         <span className="text-ink-muted tabular-nums">({events.length})</span>
                       </span>
-                      <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
+                      <span className="rounded-full border border-sage/30 bg-sage-soft px-2 py-0.5 text-[10px] font-medium text-sage">
                         Real SQLite
                       </span>
                     </div>
@@ -812,7 +812,7 @@ export default function App() {
                               className="rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-[11px]"
                             >
                               <div className="mb-1 flex items-center justify-between">
-                                <span className="font-semibold text-volt">{ev.event_type}</span>
+                                <span className="font-semibold text-sage">{ev.event_type}</span>
                                 <span className="text-ink-muted">{ev.provenance}</span>
                               </div>
                               <p className="truncate font-mono text-ink-muted">{JSON.stringify(ev.payload)}</p>
@@ -924,8 +924,8 @@ export default function App() {
               </div>
             )}
 
-            {/* Persistent Bottom Voice / Text Input Dock */}
-            <div className="mt-auto pt-2">
+            {/* Persistent Sticky Bottom Voice / Text Input Dock */}
+            <div className="sticky bottom-0 z-20 -mx-4 mt-auto border-t border-hairline bg-canvas/90 px-4 pb-4 pt-3 backdrop-blur-md sm:-mx-6 sm:px-6">
               <MicBar
                 transcript={transcript}
                 onTranscriptChange={setTranscript}

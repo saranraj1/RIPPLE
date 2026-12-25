@@ -199,7 +199,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
               }`}
             >
               <div>
-                <Icon className={`mb-2 h-5 w-5 ${isWarn ? "text-amber" : "text-volt"}`} />
+                <Icon className={`mb-2 h-5 w-5 ${isWarn ? "text-ember" : "text-sage"}`} />
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-ink">
@@ -331,7 +331,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
           <select
             value={slot}
             onChange={(e) => setSlot(e.target.value)}
-            className="min-h-[42px] rounded-xl border border-white/10 bg-surface-inner px-3 text-xs text-ink focus:border-volt/50 focus:outline-none"
+            className="min-h-[42px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember/50 focus:outline-none"
           >
             <option value="breakfast">Breakfast</option>
             <option value="lunch">Lunch</option>
@@ -389,12 +389,12 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
             <div
               key={d.date}
               className={`flex flex-col items-center gap-2 rounded-xl border py-3 ${
-                d.is_complete ? "border-volt/35 bg-[#122017]" : "border-white/10 bg-[#0E1415]"
+                d.is_complete ? "border-sage/40 bg-sage-soft" : "border-hairline bg-surface-inner"
               }`}
             >
               <span className="text-xs font-medium text-ink">{d.label}</span>
               {d.is_complete ? (
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-volt text-[#0A0F0D]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[#09120D]">
                   <Check className="h-3.5 w-3.5 stroke-[3]" />
                 </span>
               ) : (
