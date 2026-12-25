@@ -284,6 +284,9 @@ export const NutritionView: React.FC<Props> = ({
                       {entry?.label || NUTRIENT_LABELS[code] || code}
                     </p>
                     <p className="mt-0.5 truncate text-lg font-bold text-ink tabular-nums">{displayVal}</p>
+                    <p className="mt-0.5 text-[10px] text-ink-muted tabular-nums">
+                      Today · {Math.round(cov)}% mass covered
+                    </p>
                   </div>
                   <RadialRing pct={cov} color={isWarn ? "#E6A44C" : "#8AB870"} />
                 </div>
@@ -298,10 +301,10 @@ export const NutritionView: React.FC<Props> = ({
                 <Info className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {pat?.status === "insufficient_data"
-                    ? "Insufficient data"
+                    ? "7d: Insufficient data"
                     : pat?.status === "insufficient_logging"
-                    ? "Insufficient logging"
-                    : `${Math.round(cov)}% mass covered`}
+                    ? "7d: Insufficient logging"
+                    : `7d: ${pat?.status ? pat.status.replace("_", " ") : "tracking"}`}
                 </span>
               </div>
             </div>

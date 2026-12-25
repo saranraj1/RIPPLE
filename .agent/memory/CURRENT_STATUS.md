@@ -1,23 +1,70 @@
-# RIPPLE — Current Status
+# RIPPLE — Current Status (Single Source of Truth)
 
-- **Last Updated:** `2026-12-25`
-- **Phase:** **Day 5 Complete (`day5-ship-ready`) — Feature Freeze & Ship Ready**
+- **Last Verified:** `2026-12-25`
+- **Release Tag:** `v1.0` (on `main` at `5166524`; stabilization branch `chore/stabilization-release-readiness`)
+- **UI Theme:** Forest-Obsidian Editorial (FROZEN — approved by product owner)
+- **Architecture:** Solo modular monolith — FastAPI + Pydantic v2 + SQLite (WAL) + React 18 / TypeScript / Vite / Tailwind
 
-## Completed (Days 1–5)
-- [x] Official Sarvam AI spike & live API verification (`SARVAM_SPIKE_REPORT.md`)
-- [x] Canonical specs (`PRD.md`, `TRD.md`, `SPECS.md`, `DESIGN.md` v2.0, `WORKFLOW.md`, `RIPPLE_5DAY_MASTER_PLAN.md`, `README.md`)
-- [x] Day 1 (`day1-demo`) — FastAPI, 12-table SQLite WAL, live Sarvam STT/LLM gateway, consent gate, Dockerfile
-- [x] Day 2 (`day2-demo`) — 55 foods (`IFCT_2017_USDA_cooked_est`), `food_resolver.py`, NULL-safe `calculator.py`, `assessment.py`, live **Nutrition** tab
-- [x] Day 3 (`day3-demo`) — 28 curated exercises, `readiness.py`, `safety.py`, `planner.py`, 4-stage `R1`–`R10` Ripple engine, live **Living Plan** Diff & Why
-- [x] Day 4 (`day4-demo`) — `Bulbul v3` TTS cache, `Train` & `Progress` views, PWA manifest, live 15-utterance Tanglish eval (`15/15` Pydantic, `10/10` fields, `13/14` foods, `p50 594.1 ms`)
-- [x] **Day 5 (`day5-ship-ready`) — Freeze & Verification:**
-  - `18/18 pytest` passed (`13.05s`)
-  - Offline / `degraded_manual` fallback smoke check passed (`rules=['R3','R1','R7','R4','R5']`, `/`, `/manifest.json`, `/ripple-icon.svg` all `200`)
-  - Secret scan clean (`TRACKED_ENV=[]`, `SECRET_LOG_HITS=0`)
-  - `README.md` finalized with quickstart, Docker instructions, real eval metrics, 3-min demo script, and honest limitations
+---
 
-## Deferred Manual Checks (User Requested Afterwards)
-- [ ] Live `docker build` + HTTPS deploy (Render/Railway/Fly.io)
-- [ ] Real Chrome `.webm` / iOS Safari `.mp4` `MediaRecorder` upload test
-- [ ] Human ear-check of Tamil TTS playback (`₹62`, `28 minutes`)
-- [ ] Record 3-min backup demo video & submit before **Dec 30**
+## Verified Dataset Facts
+- **Foods (`backend/app/data/foods_seed.json`):** **80** foods (`0` missing `source_name`, `0` missing `source_version`, **54** `null` nutrient cells honestly preserved as `NULL != 0`).
+  - Source: `IFCT_2017_USDA_cooked_est` (`2026.12-mvp`). Prices are approximate and user-overridable per account via `UserFoodPriceOverride`.
+- **Exercises (`backend/app/data/exercises_seed.json`):** **46** exercises with offline editorial hero illustrations & public-domain 2-frame pose pairs.
+
+---
+
+## Verified Test & Build Results
+| Check | Command | Result |
+| :--- | :--- | :--- |
+| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **57 passed, 0 failed** (55 baseline + 2 new E2E Arun scenario tests; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`) |
+| Frontend TypeScript + Vite build | `cd frontend && npx tsc -b && npm run build` | **Passed** (`0` TS errors, clean `dist/` single-origin bundle) |
+| Backend `routes.py` size | File inspection | `72.4 KB` / `1,856` lines (split **deferred** pre-hackathon to avoid churn/import risk) |
+| Logging privacy scan | `Select-String logger.\|print(` in `backend/app/` | **Clean** — no API keys, full voice transcripts, or body metrics logged |
+
+---
+
+## Implemented & Tested Features
+- **Auth & Security:** Scrypt password hashing, expiring HMAC-SHA256 session tokens (`user_id.exp.sig`, 7-day TTL), `RIPPLE_ENV=production` in `render.yaml` with explicit `RIPPLE_ENABLE_DEMO=true`, per-user/IP rate limits on auth/onboarding/check-in, `ConfigDict(extra="forbid")` on API request models, atomic conditional `UPDATE` on `/interpret/{id}/confirm`, `DELETE /api/me` cascade delete (blocked for shared demo user in production), timing-equalized login.
+- **Sarvam AI Modules (9 live-API modules + 1 turn-based orchestrator):**
+  1. `stt.py` (`saaras:v4`, `codemix`) — MicBar push-to-talk STT
+  2. `llm.py` (`sarvam-105b-conversations`, `json_object` + 2-shot) — proposal & onboarding extraction
+  3. `tts.py` (`bulbul:v3`) — SHA-256 SQLite-cached multilingual playback
+  4. `translate.py` (`mayura:v1`) — 10 Indian languages (LRU cache, key matches truncated input)
+  5. `transliterate.py` — lazy cached Tamil → Latin food-match fallback
+  6. `dictate.py` (`/v2/dictate`) — clean vocab-hinted dictation (Onboarding, Coach, Check-In Call)
+  7. `doc_ai.py` (`/doc-ai/v1/job/parse`) — mess menu / nutrition label scan (`job_id` validated, 45s deadline)
+  8. `prism.py` (`/v2/systemone`, `sarvam-prism`) — advisory `pain_risk` / `intent_domain` / `urgency` triage with finite numeric guards & deterministic fallback
+  9. `token_factory.py` (`glm5.3-flash`) — grounded weekly Progress recap brief
+  10. `checkin_agent.py` — 3-turn in-app Check-In Call Voice Agent (`readiness` → `safety` → `constraints` → pending `Interpretation` for `ConfirmCard`, zero direct DB mutation)
+- **Full-Day Meals & Budget:** Default `₹180/day` (`₹45` breakfast / `₹65` lunch / `₹70` dinner), slot-aware filtering, cross-slot variety, backward-compatible `plan["dinner"]` + `plan["meals"]`, and **Today's Meals** `Breakfast · Lunch · Dinner` card.
+- **Nutrition Integrity:** `NULL != 0` enforced across `calculator.py`, `assessment.py`, and `recommendations.py`; `days_with_data` exposed alongside 7-day averages; `NutritionView.tsx` explicitly labels **`Today · X% mass covered`** vs **`7d: Insufficient data / Insufficient logging`**.
+- **Deterministic Ripple Engine (`R1`–`R11`):** RED readiness never falls through to compound exercises; `standing` profile defaults outrank `inferred` events; deterministic `ORDER BY Exercise.id`; `NaN`/unknown-diet/negative-time guards; UTC-normalized `occurred_at`.
+- **UI & Media Reliability:** `AppErrorBoundary`, `fetchCurrentSession()` (no demo hijack on refresh), `authHeaders()` (`Authorization: Bearer`) on all authenticated requests, microphone unmount/double-click/error cleanup across `MicBar`, `OnboardingModal`, `WorkoutCoachPanel`, and `CheckInCallModal`.
+- **Demo Artifact (local, untracked):** `demo/ripple_demo.webm` (41.4s, 1280×720 VP9 WebM) + 5 preview PNGs.
+
+---
+
+## R1–R11 Rule Precedence Reference
+| Priority | Rule | Domain | Trigger → Effect |
+| :---: | :--- | :--- | :--- |
+| 1 | **R8** | Safety | Active pain flag → exclude risk-tagged exercises (overrides R11 preferences), conservative RED recovery |
+| 2 | **R10** | Data Integrity | `< 4` complete food days in 7d → suppress low-intake claims |
+| 3 | **R2** | Cross-Domain | AMBER/RED readiness → reduce volume/fatigue load + prioritize protein/calcium recovery dinner |
+| 4 | **R3** | Exercise | `gym_ok=false` → swap gym-only moves for home-suitable equivalents |
+| 5 | **R9** | Exercise | Missed previous workout → zero compensatory volume |
+| 6 | **R11** | Exercise | Preferred exercise filter → honors user picks; transparently explains R8/R2/R3 overrides |
+| 7 | **R1** | Exercise | `time_min < 60` (non-RED) → compress sets/accessories (+ antagonist supersets when `<= 30 min`) |
+| 8 | **R7** | Nutrition | Supported consistently low intake (`>= 4` complete days) → boost rich foods |
+| 9 | **R4** | Nutrition | Budget ceiling / shortfall → filter affordable meal combos honestly |
+| 10 | **R5 / R6** | Nutrition | Scheduled workout → recovery dinner timing; Rest/RED day → no automatic extra calories |
+
+---
+
+## Unverified / Deferred External Dependencies
+- [ ] Live `docker build` + HTTPS deploy on Render (note: Render free tier SQLite is **ephemeral**; resets on restart/deploy)
+- [ ] Real device iOS Safari `.mp4` / mobile Chrome `.webm` `MediaRecorder` live voice test
+- [ ] Human ear-check of Tamil TTS playback (`bulbul:v3`) across all 10 languages
+- [ ] Live `Sarvam Samvaad` PSTN/WhatsApp outbound telephony (intentionally deferred; in-app voice agent covers the workflow without extra credentials)
+- [ ] Backend `routes.py` modular split into `app/api/routes/` (deferred post-hackathon)
+- [ ] `run_in_threadpool` offload for sync SQLite calls inside `async def` routes (deferred)

@@ -27,6 +27,8 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
   - **Sarvam Dictate** (`POST /v2/dictate`) — clean voice dictation with custom Indian food/gym vocabulary (Onboarding & Mid-Workout Coach)
   - **Sarvam Prism** (`POST /v2/systemone`) — structured `pain_risk` / `intent_domain` / `urgency` safety triage gate
   - **Sarvam Token Factory** (`POST /v2/chat/completions`, open-weight `glm5.3-flash`) — grounded weekly Progress recap brief
+  - **In-App Check-In Call Voice Agent** (`POST /api/checkin/turn`, `POST /api/checkin/complete`) — 3-turn `Dictate` → `Prism` → `Mayura` → `Bulbul v3` → `105B` check-in handing off strictly to **ConfirmCard** (never mutates DB directly)
+- **Full-Day Meals & Budget (`₹180` Default):** Slot-aware `Breakfast (₹45) · Lunch (₹65) · Dinner (₹70)` planning with cross-slot variety, backward-compatible `plan["dinner"]`, explicit `Today · X% mass covered` vs `7d:` status labeling, and live dinner budget adaptation.
 
 ---
 
@@ -64,19 +66,15 @@ Browser mic/text (Living Plan PWA — React/TS/Vite/Tailwind)
 
 ## Verified Status & Hardening Results (2026-12-25)
 
-- **Swarm Audit & Security Hardening (`fix/audit-hardening` → `feat/exercise-visuals`):**
-  - Completed a 4-reviewer + verifier read-only audit (**77 unique findings** identified and remediated across API/auth, DB concurrency, Sarvam/interpret, domain safety, and frontend UX).
-  - HMAC-SHA256 signed session tokens + `RIPPLE_ENV` gating, per-user `UserFoodPriceOverride` table (preventing global price poisoning), atomic conditional `UPDATE` on `/confirm`, streaming 64 KB upload cap + MIME allowlist, SQLite `PRAGMA busy_timeout=5000` + single-init WAL, strict `ConstraintProposal` validation, expanded `R8` pain synonyms (`rotator cuff`, `lumbar`, `spine`, `hip`, `hamstring`, `achilles`, `calf`), `NaN`/`inf` readiness & calculator guards, canonical `snapshot_hash`, UTC date standardization, non-root `Dockerfile`, and security headers.
-- **Automated suite (`pytest`):** **33 passed, 0 failed** (`27.15s`, Python 3.14) — consent grant/revoke/gate, idempotent confirm, cascade delete, NULL≠0, coverage %, incomplete-day gating, realistic dinner composition, compound split, Tamil aliases (`milk`, `அடை`, `சுண்டல்`, `whey`, `கடலை மிட்டாய்`), `R8` pain exclusion + non-dead-end alternatives (`landmine_press`, hip thrust/bridge), zero-equipment bodyweight workout, `R3` gym-closed swap + substitutes, `R1` honest time calc, 72h `recent_muscles` cutoff, constraint scope precedence, distinct-day promotion gating, determinism, cross-domain ripple, TTS SHA-256 cache, progress rollup.
-- **Offline / `degraded_manual` check:** Verified (`SARVAM_API_KEY=""` → `sarvam_mode: "degraded_manual"`, planner rules `R3, R1, R7, R4, R5`, Nutrition, Exercise Visuals, and Progress all continue working).
-- **Live 15-Utterance Tanglish Eval (`scripts/eval_tanglish.py`, 2026-12-25):**
-  - Strict Pydantic v2 pass rate: **15/15 (100.0%)**
-  - Field-level extraction accuracy (time/budget/gym/sleep/pain/clarification): **10/10 (100.0%)**
-  - Deterministic food resolution rate: **14/14 (100.0%)**
-  - Latency: **p50 490.5 ms** · **p95 934.9 ms**
-- **Frontend build:** `tsc -b && vite build` clean (`dist/`, served single-origin by FastAPI at `/`).
-- **Live Browser QA:** Verified `http://localhost:8000` across **Living Plan**, **Train**, **Progress**, **Settings**, and **Customize Library** with **0 console errors**, **43/43** loaded exercise images (including all 8 hero illustrations), uncropped 16:9 hero thumbnails, and working **Editorial Diagram / 2-Step Photo** toggle inside **How-To Drawer**.
-- **Secret hygiene:** `TRACKED_ENV=[]`, `SECRET_LOG_HITS=0`.
+See [.agent/memory/CURRENT_STATUS.md](.agent/memory/CURRENT_STATUS.md) for the single authoritative status record (release tag `v1.0`).
+
+- **Bug-Hunt Swarm & Stabilization:** Remediated critical/high/medium/low findings across backend auth/security/DB, Sarvam integrations, domain safety, and frontend media lifecycles, plus Check-In Call Voice Agent and Full-Day Meals (`₹180`: `45/65/70`).
+  - Expiring HMAC-SHA256 session tokens (`user_id.exp.sig`, 7-day TTL), `RIPPLE_ENV=production` + explicit `RIPPLE_ENABLE_DEMO=true` in `render.yaml`, per-user/IP rate limits, `ConfigDict(extra="forbid")` on request models, `UserFoodPriceOverride` table, atomic conditional `UPDATE` on `/confirm`, streaming 64 KB upload cap + MIME allowlist, SQLite `PRAGMA busy_timeout=5000` + single-init WAL, `NULL != 0` kcal gating, RED readiness safe-stop, UTC `occurred_at` normalization, non-root `Dockerfile`, and security headers.
+- **Automated suite (`pytest`):** **57 passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`) — includes full E2E synthetic Arun scenario (`test_e2e_arun_ripple.py`), bug-hunt regression suite, check-in agent tests, and full-day meal split tests.
+- **Offline / `degraded_manual` check:** Verified (`SARVAM_API_KEY=""` → `sarvam_mode: "degraded_manual"`, planner, Nutrition, Exercise Visuals, and Progress all continue working).
+- **Datasets verified:** **80 foods** (`IFCT_2017_USDA_cooked_est`, `0` missing source/version, `54` honest `NULL` nutrient cells) and **46 exercises**.
+- **Frontend build:** `tsc -b && vite build` clean (`0` TS errors, `dist/` served single-origin by FastAPI at `/`).
+- **Logging privacy scan:** Clean — no API keys, voice transcripts, or body metrics logged.
 
 ---
 
@@ -99,7 +97,7 @@ cd C:\project\RIPPLE\backend
 ### Deploy on Render (Blueprint — Single Origin Docker)
 1. Push this repo to GitHub.
 2. In [Render Dashboard](https://dashboard.render.com/), click **New + → Blueprint** and select `saranraj1/RIPPLE`.
-3. Render automatically reads [render.yaml](render.yaml) (Docker runtime, health check `/api/health`, `RIPPLE_ENV=demo`, auto-generated `RIPPLE_SESSION_SECRET`).
+3. Render automatically reads [render.yaml](render.yaml) (Docker runtime, health check `/api/health`, `RIPPLE_ENV=production`, `RIPPLE_ENABLE_DEMO=true`, auto-generated `RIPPLE_SESSION_SECRET`). Note: Render free tier SQLite storage is ephemeral.
 4. Paste your **`SARVAM_API_KEY`** when prompted and click **Apply**.
 
 ### Deploy via Docker Manually
