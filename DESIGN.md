@@ -1,6 +1,6 @@
 # RIPPLE — Design System (`DESIGN.md`)
 
-- **Version:** `4.1.0` (Warm Chalk & Graphite — Quiet Athletic Instrument)
+- **Version:** `4.2.0` (Warm Chalk & Graphite — Spark Pass)
 - **Last Updated:** `2026-12-25`
 - **Status:** Implemented in `frontend/`
 

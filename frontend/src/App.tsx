@@ -735,7 +735,7 @@ export default function App() {
           </header>
 
           {/* Content */}
-          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pb-44 pt-4 sm:px-6 lg:pb-12">
+          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3.5 px-4 pb-44 pt-3.5 sm:px-6 lg:pb-10">
             {sarvamMode === "degraded_manual" && sessionState === "ready" && (
               <div className="rounded-xl border border-ember/40 bg-[#1D160B] px-4 py-2.5 text-xs font-medium text-ember">
                 Sarvam AI is in manual fallback mode — voice transcription and Tanglish AI parsing are temporarily unavailable. You can still log meals, adjust constraints, and manage workouts manually.
@@ -931,8 +931,8 @@ export default function App() {
                   };
                   return (
                     <div className="ripple-card relative grid grid-cols-1 divide-y divide-white/[0.06] rounded-md sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-                      <div className="flex items-center justify-between gap-2 px-4 py-3">
-                        <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
                           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${levelColor}`}>
                             <Activity className="h-4 w-4" />
                           </span>
@@ -940,7 +940,7 @@ export default function App() {
                             <p className={`text-xs font-semibold capitalize ${level === "red" ? "text-danger" : level === "amber" ? "text-ember" : "text-sage"}`}>
                               {level} Readiness
                             </p>
-                            <p className="truncate text-xs text-ink-muted">
+                            <p className="text-[11px] leading-tight text-ink-muted">
                               {p?.readiness.reasons.join(", ") || "Loading…"}
                             </p>
                           </div>
@@ -1131,23 +1131,23 @@ export default function App() {
 
                 {/* Standing Constraint Promotion banner (evolving context memory) */}
                 {promotions.length > 0 && (
-                  <div className="ripple-card-ember flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Zap className="h-4 w-4 shrink-0 text-ember" />
+                  <div className="ripple-card-ember flex flex-wrap items-center justify-between gap-2 rounded-md px-3.5 py-2 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Zap className="h-3.5 w-3.5 shrink-0 text-ember" />
                       <span className="text-ink">{promotions[0].message}</span>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handlePromotionAction(promotions[0], "dismiss")}
-                        className="min-h-[34px] rounded-full border border-hairline bg-surface-inner px-3 font-medium text-ink-muted hover:text-ink"
+                        className="min-h-[30px] rounded-md bg-surface-inner px-3 text-[11px] font-medium text-ink-muted hover:text-ink"
                       >
                         Dismiss
                       </button>
                       <button
                         type="button"
                         onClick={() => handlePromotionAction(promotions[0], "accept")}
-                        className="min-h-[34px] rounded-full bg-ember px-4 font-semibold text-[#140E05] hover:bg-ember-hover"
+                        className="min-h-[30px] rounded-md bg-ember px-3.5 text-[11px] font-semibold text-[#140E05] hover:bg-ember-hover"
                       >
                         Make default
                       </button>
@@ -1177,8 +1177,8 @@ export default function App() {
                           )}
                         </div>
 
-                        <div className="mb-3.5 flex items-baseline gap-2">
-                          <span className="font-display text-5xl font-extrabold leading-none text-ink tabular-nums">
+                        <div className="mb-3 flex items-baseline gap-2">
+                          <span className="font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-ink tabular-nums">
                             {Math.round(planBundle.plan.workout.estimated_min)}
                           </span>
                           <span className="text-base font-medium text-ink-muted">min</span>
@@ -1313,7 +1313,7 @@ export default function App() {
                             )}
 
                             <div className="mb-3 flex items-baseline gap-2.5">
-                              <span className="font-display text-5xl font-extrabold leading-none text-ink tabular-nums">
+                              <span className="font-display text-[52px] font-extrabold leading-none tracking-[-0.04em] text-ink tabular-nums">
                                 ₹{Math.round(activeMeal.approx_price_inr)}
                               </span>
                               {mealTab === "dinner" &&
@@ -1430,12 +1430,27 @@ export default function App() {
                         </div>
 
                         <div className="relative max-h-40 space-y-2.5 overflow-y-auto pl-4 text-xs">
-                          <span className="absolute bottom-2 left-1 top-2 w-px bg-white/10" aria-hidden="true" />
+                          <span
+                            className="absolute bottom-2 left-1 top-2 w-px"
+                            style={{
+                              background:
+                                "linear-gradient(180deg, #E89A3C 0%, rgba(232,154,60,0.45) 45%, rgba(132,186,110,0.35) 100%)",
+                            }}
+                            aria-hidden="true"
+                          />
                           {planBundle.trace.map((tr, i) => (
                             <div key={`${tr.rule_id}-${i}`} className="relative">
-                              <span className="absolute -left-4 top-1.5 h-2 w-2 rounded-full bg-ink-muted/60" />
+                              <span
+                                className={`absolute -left-4 top-1.5 h-2 w-2 rounded-full ${
+                                  i === 0 ? "bg-ember ring-2 ring-ember/25" : "bg-ink-muted/70"
+                                }`}
+                              />
                               <p className="mb-0.5 flex items-center gap-1.5">
-                                <span className="rounded bg-surface-inner px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    i === 0 ? "bg-ember/20 text-ember" : "bg-surface-inner text-ink-muted"
+                                  }`}
+                                >
                                   {tr.rule_id}
                                 </span>
                                 <span className="font-semibold capitalize text-ink">
