@@ -12,11 +12,17 @@ from sqlalchemy.orm import Session
 from app.db.models import Event, Profile
 
 
+DEFAULT_TIME_MIN = 60
+DEFAULT_DINNER_BUDGET_INR = 120.0
+DEFAULT_GYM_OK = True
+DEFAULT_EQUIPMENT = ["gym_full", "dumbbells", "bodyweight"]
+
+
 class EffectiveConstraints(BaseModel):
-    time_min: int = 60
-    budget_inr: float = 120.0
-    gym_ok: bool = True
-    equipment: list[str] = Field(default_factory=lambda: ["gym_full", "dumbbells", "bodyweight"])
+    time_min: int = DEFAULT_TIME_MIN
+    budget_inr: float = DEFAULT_DINNER_BUDGET_INR
+    gym_ok: bool = DEFAULT_GYM_OK
+    equipment: list[str] = Field(default_factory=lambda: list(DEFAULT_EQUIPMENT))
 
 
 class ReadinessSnapshot(BaseModel):
@@ -81,10 +87,10 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
 
     standing = json.loads(profile.standing_constraints_json or "{}")
     constraints = EffectiveConstraints(
-        time_min=int(standing.get("time_min", 60)),
-        budget_inr=float(standing.get("dinner_budget_inr", 120.0)),
-        gym_ok=bool(standing.get("gym_ok", True)),
-        equipment=list(standing.get("equipment", ["gym_full", "dumbbells", "bodyweight"])),
+        time_min=int(standing.get("time_min", DEFAULT_TIME_MIN)),
+        budget_inr=float(standing.get("dinner_budget_inr", DEFAULT_DINNER_BUDGET_INR)),
+        gym_ok=bool(standing.get("gym_ok", DEFAULT_GYM_OK)),
+        equipment=list(standing.get("equipment", DEFAULT_EQUIPMENT)),
     )
     provenance: dict[str, str] = {
         "time_min": "default",

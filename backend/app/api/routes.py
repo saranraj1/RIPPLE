@@ -484,7 +484,8 @@ def foods_search(
     limit: int = Query(default=12, ge=1, le=50),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return {"query": q, "items": search_foods(db, q, limit=limit)}
+    total = db.query(Food).count()
+    return {"query": q, "total": total, "items": search_foods(db, q, limit=limit)}
 
 
 @router.post("/meals")

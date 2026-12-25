@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.context.snapshot import DEFAULT_DINNER_BUDGET_INR, DEFAULT_GYM_OK, DEFAULT_TIME_MIN
 from app.db.models import Event, Profile
 
 PROMOTION_WINDOW = timedelta(days=14)
@@ -34,11 +35,11 @@ def _format_label(ctype: str, value: Any) -> str:
 
 def _current_standing_value(standing: dict[str, Any], ctype: str) -> Any:
     if ctype == "time_min":
-        return int(standing.get("time_min", 60))
+        return int(standing.get("time_min", DEFAULT_TIME_MIN))
     if ctype == "budget_inr":
-        return float(standing.get("dinner_budget_inr", 120.0))
+        return float(standing.get("dinner_budget_inr", DEFAULT_DINNER_BUDGET_INR))
     if ctype == "gym_ok":
-        return bool(standing.get("gym_ok", True))
+        return bool(standing.get("gym_ok", DEFAULT_GYM_OK))
     return None
 
 

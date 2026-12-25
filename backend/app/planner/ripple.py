@@ -5,7 +5,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.context.snapshot import ContextSnapshot
+from app.context.snapshot import ContextSnapshot, DEFAULT_DINNER_BUDGET_INR, DEFAULT_TIME_MIN
 from app.exercise.planner import build_workout_session
 from app.exercise.readiness import assess_readiness
 from app.nutrition.assessment import assess_nutrition_window
@@ -130,12 +130,12 @@ def plan_day(
             )
         )
 
-    if snapshot.constraints.time_min < 60:
+    if snapshot.constraints.time_min < DEFAULT_TIME_MIN:
         trace.add(
             TraceEntry(
                 rule_id="R1",
                 domain="exercise",
-                trigger=f"available_time_min={snapshot.constraints.time_min} (< 60 min baseline)",
+                trigger=f"available_time_min={snapshot.constraints.time_min} (< {DEFAULT_TIME_MIN} min baseline)",
                 effect=(
                     f"Compressed workout to {workout['estimated_min']} min"
                     + (" using antagonist superset pairing." if workout["superset_applied"] else " by trimming sets/accessories.")
@@ -172,12 +172,12 @@ def plan_day(
         priority_nutrients=priority_nutrients,
         meal_slot="dinner",
     )
-    if snapshot.constraints.budget_inr < 120:
+    if snapshot.constraints.budget_inr < DEFAULT_DINNER_BUDGET_INR:
         trace.add(
             TraceEntry(
                 rule_id="R4",
                 domain="nutrition",
-                trigger=f"budget_inr={snapshot.constraints.budget_inr:g} (< ₹120 baseline)",
+                trigger=f"budget_inr={snapshot.constraints.budget_inr:g} (< ₹{DEFAULT_DINNER_BUDGET_INR:g} baseline)",
                 effect=f"Filtered affordable dinner options totaling ≈ ₹{dinner['approx_price_inr']:g}.",
                 provenance=snapshot.provenance.get("budget_inr", "user_stated"),
                 assumption="Approximate manually seeded prices (user-editable).",

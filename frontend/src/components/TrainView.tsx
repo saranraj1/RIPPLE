@@ -128,7 +128,7 @@ export const TrainView: React.FC<Props> = ({
       setPickerOpen(false);
       onNotify(
         res.preferred_exercises.length === 0
-          ? "Exercise filter cleared — all 46 exercises enabled."
+          ? `Exercise filter cleared — all ${catalog.length || "library"} exercises enabled.`
           : `Saved ${res.preferred_exercises.length} preferred exercise(s). Plan recalculated (R11 explains any override).`
       );
     } catch (e) {
@@ -260,7 +260,7 @@ export const TrainView: React.FC<Props> = ({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search 46 exercises (e.g. push, row, bridge, landmine)..."
+                placeholder={`Search ${catalog.length > 0 ? `${catalog.length} ` : ""}exercises (e.g. push, row, bridge, landmine)...`}
                 className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
               />
             </div>
