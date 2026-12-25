@@ -74,17 +74,65 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 
 ## Architecture
 
-```text
-Browser mic/text (Living Plan PWA — React/TS/Vite/Tailwind)
-  → POST /api/voice/transcribe       [FastAPI → Saaras v4 STT]
-  → Editable transcript
-  → POST /api/interpret              [FastAPI → Sarvam 105B Conversations → Pydantic v2 → Food Resolver]
-  → User Confirmation Card (never auto-committed)
-  → POST /api/interpret/{id}/confirm [Atomic conditional UPDATE → append-only Events]
-  → ContextSnapshot (canonical SHA-256 hash)
-  → Deterministic Ripple Planner (R1–R11) → Plan Diff + Why Trace
-  → POST /api/tts (on-click, cached) [FastAPI → Bulbul v3 TTS]
+```mermaid
+flowchart TD
+    subgraph Client["Living Plan PWA (React · TS · Vite · Tailwind)"]
+        UI["Voice / Text / Camera / Check-In Call"]
+        CC["ConfirmCard (User Gate — Never Auto-Committed)"]
+        VIEW["Plan Diff · Train · Nutrition · Progress"]
+    end
+
+    subgraph Sarvam["Sarvam AI Layer (Server-Side, Consented)"]
+        STT["Saaras v4 — Codemix STT"]
+        DIC["Dictate — Indian Vocab"]
+        DOC["Document AI — Menu / Label OCR"]
+        LLM["Sarvam 105B — JSON Proposal"]
+        PRI["Sarvam Prism — Pain / Urgency Triage"]
+        TRN["Mayura Translate — 10 Languages"]
+        TTS["Bulbul v3 / Voice Clone — Cached WAV"]
+        TF["Token Factory — Weekly Recap Brief"]
+    end
+
+    subgraph Core["Deterministic Python Core (FastAPI · SQLAlchemy)"]
+        VAL["Pydantic v2 Validation (extra=forbid) + Food Resolver"]
+        EVT["Append-Only Event Log (UTC Stored · IST Bucketed)"]
+        SNAP["ContextSnapshot (Canonical SHA-256 Hash)"]
+        PLAN["Ripple Planner (R1–R11 · NULL != 0)"]
+        DB[("SQLite WAL / PostgreSQL")]
+    end
+
+    UI --> STT
+    UI --> DIC
+    UI --> DOC
+    UI --> PRI
+    STT --> LLM
+    DIC --> LLM
+    DOC --> LLM
+    LLM --> VAL
+    VAL --> CC
+    CC -- "Atomic Conditional UPDATE" --> EVT
+    EVT --> DB
+    DB --> SNAP
+    SNAP --> PLAN
+    PLAN --> VIEW
+    PLAN --> TF
+    VIEW -- "On-Click" --> TRN
+    TRN --> TTS
+    TTS --> DB
 ```
+
+### Deterministic Rule Precedence (`R1–R11`)
+
+| Priority | Rule | Trigger → Deterministic Effect |
+| :---: | :---: | :--- |
+| 1 | **R8** | Active pain flag → exclude risk-tagged moves (**overrides `R11`**); conservative RED recovery |
+| 2 | **R10** | `< 4` complete food days in 7d (per-day coverage gated) → suppress low-intake claims |
+| 3 | **R2** | AMBER/RED readiness → reduce volume/fatigue + prioritize protein/calcium recovery dinner |
+| 4 | **R3** | `gym_ok=false` → swap gym-only moves for home-suitable equivalents |
+| 5 | **R9** | Missed previous workout → zero compensatory volume |
+| 6 | **R11** | Preferred exercises → honors picks; transparently explains `R8`/`R2`/`R3` overrides |
+| 7 | **R1** | `time_min < 60` (non-RED) → compress sets/accessories (+ supersets when `<= 30 min`) |
+| 8 | **R7 / R4 / R5–R6** | Low-intake boost (`>= 4` valid days), `₹180` (`45/65/70`) budget ceiling, workout/rest meal timing |
 
 ---
 
