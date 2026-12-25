@@ -1,0 +1,557 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  Mic,
+  PhoneCall,
+  PhoneOff,
+  Send,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import {
+  checkinComplete,
+  checkinTurn,
+  dictateVoice,
+  synthesizeTts,
+  type CheckInStep,
+} from "../services/api";
+import type { InterpretResponse } from "../types/api";
+
+interface CallMessage {
+  role: "agent" | "user";
+  text: string;
+  painRisk?: boolean;
+}
+
+interface CheckInCallModalProps {
+  open: boolean;
+  preferredLanguage: string;
+  preferredLanguageLabel: string;
+  hasConsent: boolean;
+  sarvamMode: "live" | "degraded_manual";
+  onRequireConsent: () => void;
+  onComplete: (res: InterpretResponse) => void;
+  onClose: () => void;
+}
+
+const STEP_META: { id: CheckInStep; label: string }[] = [
+  { id: "readiness", label: "Readiness" },
+  { id: "safety", label: "Safety" },
+  { id: "constraints", label: "Plan Limits" },
+];
+
+function formatTimer(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
+  open,
+  preferredLanguage,
+  preferredLanguageLabel,
+  hasConsent,
+  sarvamMode,
+  onRequireConsent,
+  onComplete,
+  onClose,
+}) => {
+  const [step, setStep] = useState<CheckInStep>("readiness");
+  const [messages, setMessages] = useState<CallMessage[]>([]);
+  const [userTurns, setUserTurns] = useState<string[]>([]);
+  const [draft, setDraft] = useState("");
+  const [callSec, setCallSec] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [painFlagged, setPainFlagged] = useState(false);
+
+  const mountedRef = useRef(true);
+  const startingRef = useRef(false);
+  const reqIdRef = useRef(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+
+  const stopMediaAndAudio = useCallback(() => {
+    reqIdRef.current += 1;
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      recorderRef.current.onstop = null;
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    recorderRef.current = null;
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setRecording(false);
+    setSpeaking(false);
+  }, []);
+
+  const speakAgent = useCallback(
+    async (text: string, langCode: string, reqId: number) => {
+      if (mutedRef.current || !hasConsent || sarvamMode !== "live") return;
+      try {
+        setSpeaking(true);
+        const tts = await synthesizeTts(text, {
+          languageCode: langCode,
+          translate: false,
+        });
+        if (!mountedRef.current || reqId !== reqIdRef.current || mutedRef.current) return;
+        if (audioRef.current) audioRef.current.pause();
+        const audio = new Audio(`data:audio/${tts.codec || "wav"};base64,${tts.audio_base64}`);
+        audioRef.current = audio;
+        audio.onended = () => {
+          if (mountedRef.current && reqId === reqIdRef.current) setSpeaking(false);
+        };
+        audio.onerror = () => {
+          if (mountedRef.current && reqId === reqIdRef.current) setSpeaking(false);
+        };
+        await audio.play();
+      } catch {
+        if (mountedRef.current && reqId === reqIdRef.current) setSpeaking(false);
+      }
+    },
+    [hasConsent, sarvamMode]
+  );
+
+  // Start call session & timer when opened
+  useEffect(() => {
+    if (!open) {
+      stopMediaAndAudio();
+      return;
+    }
+    mountedRef.current = true;
+    setStep("readiness");
+    setMessages([]);
+    setUserTurns([]);
+    setDraft("");
+    setCallSec(0);
+    setError(null);
+    setPainFlagged(false);
+    setCompleting(false);
+
+    const timer = window.setInterval(() => {
+      setCallSec((s) => s + 1);
+    }, 1000);
+
+    const reqId = ++reqIdRef.current;
+    setBusy(true);
+    checkinTurn({ step: "readiness", language_code: preferredLanguage })
+      .then((res) => {
+        if (!mountedRef.current || reqId !== reqIdRef.current) return;
+        setMessages([{ role: "agent", text: res.agent_reply }]);
+        void speakAgent(res.agent_reply, res.language_code, reqId);
+      })
+      .catch((e) => {
+        if (mountedRef.current && reqId === reqIdRef.current) {
+          setError(e instanceof Error ? e.message : "Could not start check-in call.");
+        }
+      })
+      .finally(() => {
+        if (mountedRef.current && reqId === reqIdRef.current) setBusy(false);
+      });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        stopMediaAndAudio();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(timer);
+      window.removeEventListener("keydown", onKeyDown);
+      stopMediaAndAudio();
+    };
+  }, [open, preferredLanguage, onClose, speakAgent, stopMediaAndAudio]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, busy]);
+
+  if (!open) return null;
+
+  const submitUserTurn = async (rawText: string) => {
+    const cleaned = rawText.trim();
+    if (!cleaned || busy || completing || step === "done") return;
+    const reqId = ++reqIdRef.current;
+    setDraft("");
+    setError(null);
+    setMessages((prev) => [...prev, { role: "user", text: cleaned }]);
+    setUserTurns((prev) => [...prev, cleaned]);
+    setBusy(true);
+    try {
+      const res = await checkinTurn({
+        step,
+        user_text: cleaned,
+        language_code: preferredLanguage,
+      });
+      if (!mountedRef.current || reqId !== reqIdRef.current) return;
+      const isPain = Boolean(res.triage?.pain_risk);
+      if (isPain) setPainFlagged(true);
+      setMessages((prev) => [
+        ...prev,
+        { role: "agent", text: res.agent_reply, painRisk: isPain },
+      ]);
+      setStep(res.next_step);
+      void speakAgent(res.agent_reply, res.language_code, reqId);
+    } catch (e) {
+      if (mountedRef.current && reqId === reqIdRef.current) {
+        setError(e instanceof Error ? e.message : "Could not process check-in turn.");
+      }
+    } finally {
+      if (mountedRef.current && reqId === reqIdRef.current) setBusy(false);
+    }
+  };
+
+  const toggleMic = async () => {
+    if (recording) {
+      recorderRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+    if (!hasConsent) {
+      onRequireConsent();
+      return;
+    }
+    if (sarvamMode !== "live") {
+      setError("Voice input is unavailable in Manual Fallback mode. Type your reply below.");
+      return;
+    }
+    if (startingRef.current || busy || completing || step === "done") return;
+    startingRef.current = true;
+    setError(null);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      setSpeaking(false);
+    }
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      streamRef.current = stream;
+      const preferredTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+      const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        if (!mountedRef.current) return;
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size < 100) return;
+        setBusy(true);
+        try {
+          const d = await dictateVoice(
+            blob,
+            preferredLanguage,
+            "Daily fitness check-in call: sleep hours, fatigue, pain/soreness, gym access, workout time, dinner budget."
+          );
+          if (!mountedRef.current) return;
+          setBusy(false);
+          if (d.text) {
+            await submitUserTurn(d.text);
+          } else {
+            setError("Didn't catch that — try speaking closer or typing your reply.");
+          }
+        } catch (err) {
+          if (mountedRef.current) {
+            setBusy(false);
+            setError(err instanceof Error ? err.message : "Voice transcription failed.");
+          }
+        }
+      };
+      recorderRef.current = recorder;
+      recorder.start(250);
+      setRecording(true);
+    } catch {
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      if (mountedRef.current) setError("Microphone unavailable. You can type your reply below.");
+    } finally {
+      startingRef.current = false;
+    }
+  };
+
+  const handleFinishAndReview = async () => {
+    if (userTurns.length === 0) {
+      stopMediaAndAudio();
+      onClose();
+      return;
+    }
+    if (!hasConsent) {
+      onRequireConsent();
+      return;
+    }
+    stopMediaAndAudio();
+    setCompleting(true);
+    setError(null);
+    try {
+      const res = await checkinComplete(userTurns);
+      if (res.status === "pending" && res.proposal) {
+        onComplete(res);
+        onClose();
+      } else {
+        setError(res.error || "Could not extract structured updates from the call. Try adding details manually.");
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not finalize check-in call.");
+    } finally {
+      if (mountedRef.current) setCompleting(false);
+    }
+  };
+
+  const activeIdx = step === "done" ? 3 : STEP_META.findIndex((s) => s.id === step);
+  const orbState = recording ? "Listening…" : speaking ? "Speaking…" : busy ? "Thinking…" : step === "done" ? "Ready to Review" : "Your turn";
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="RIPPLE Check-In Call Voice Agent"
+    >
+      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-hairline bg-[#0B1410] shadow-2xl">
+        {/* Top Call Header */}
+        <div className="flex items-center justify-between border-b border-hairline px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-2 w-2 rounded-full bg-sage animate-pulse" />
+            <span className="text-xs font-semibold tracking-wide text-champagne">
+              Check-In Call · {preferredLanguageLabel}
+            </span>
+            <span className="rounded-full border border-hairline bg-surface-inner px-2 py-0.5 font-mono text-[10px] text-ink-muted">
+              {formatTimer(callSec)}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setMuted((m) => {
+                  const next = !m;
+                  if (next && audioRef.current) {
+                    audioRef.current.pause();
+                    setSpeaking(false);
+                  }
+                  return next;
+                });
+              }}
+              aria-label={muted ? "Unmute agent voice" : "Mute agent voice"}
+              className="rounded-full border border-hairline p-1.5 text-ink-muted hover:text-champagne"
+            >
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                stopMediaAndAudio();
+                onClose();
+              }}
+              aria-label="Close check-in call"
+              className="rounded-full border border-hairline p-1.5 text-ink-muted hover:text-champagne"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Voice Orb + Step Progress */}
+        <div className="flex flex-col items-center gap-2 border-b border-hairline bg-gradient-to-b from-[#0E1A14] to-transparent px-5 py-4">
+          <div
+            className={`flex h-16 w-16 items-center justify-center rounded-full border-2 transition-all duration-300 ${
+              recording
+                ? "border-danger bg-danger/15 shadow-[0_0_28px_rgba(239,68,68,0.35)]"
+                : speaking
+                ? "border-ember bg-ember/15 shadow-[0_0_28px_rgba(217,155,78,0.35)]"
+                : step === "done"
+                ? "border-sage bg-sage/15"
+                : "border-ember/50 bg-surface-inner"
+            }`}
+          >
+            {recording ? (
+              <Mic className="h-7 w-7 text-danger animate-pulse" />
+            ) : busy || completing ? (
+              <Loader2 className="h-7 w-7 text-ember animate-spin" />
+            ) : step === "done" ? (
+              <CheckCircle2 className="h-7 w-7 text-sage" />
+            ) : (
+              <PhoneCall className={`h-6 w-6 text-champagne ${speaking ? "animate-pulse" : ""}`} />
+            )}
+          </div>
+          <p className="text-[11px] font-medium text-ink-muted">{orbState}</p>
+
+          <div className="mt-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider">
+            {STEP_META.map((s, idx) => (
+              <span
+                key={s.id}
+                className={`rounded-full px-2.5 py-0.5 ${
+                  idx < activeIdx
+                    ? "bg-sage/15 text-sage"
+                    : idx === activeIdx
+                    ? "border border-ember/50 bg-ember/15 text-champagne"
+                    : "bg-surface-inner text-ink-muted/60"
+                }`}
+              >
+                {idx + 1}. {s.label}
+              </span>
+            ))}
+          </div>
+
+          {painFlagged && (
+            <div className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-danger/40 bg-danger/10 px-3 py-0.5 text-[10px] font-semibold text-danger">
+              <AlertTriangle className="h-3 w-3" />
+              Pain signal flagged by Prism — awaits your confirmation
+            </div>
+          )}
+        </div>
+
+        {/* Live Transcript */}
+        <div ref={scrollRef} className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
+          {messages.map((m, idx) => (
+            <div
+              key={idx}
+              className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+            >
+              <div
+                className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                  m.role === "user"
+                    ? "bg-ember/20 text-champagne border border-ember/30"
+                    : "bg-surface-inner text-ink border border-hairline"
+                }`}
+              >
+                <p className="mb-0.5 text-[9px] font-semibold uppercase tracking-wider text-ink-muted">
+                  {m.role === "user" ? "You" : "RIPPLE Agent"}
+                </p>
+                {m.text}
+              </div>
+            </div>
+          ))}
+          {error && (
+            <div className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-[11px] text-danger">
+              {error}
+            </div>
+          )}
+        </div>
+
+        {/* Call Controls */}
+        <div className="border-t border-hairline bg-[#08100C] px-5 py-3.5">
+          {step !== "done" ? (
+            <div className="space-y-2.5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submitUserTurn(draft);
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  disabled={busy || recording || completing}
+                  placeholder="Speak with mic or type your reply…"
+                  className="flex-1 rounded-full border border-hairline bg-surface-inner px-4 py-2 text-xs text-ink placeholder:text-ink-muted/60 focus:border-ember/50 focus:outline-none disabled:opacity-50"
+                />
+                <button
+                  type="submit"
+                  disabled={!draft.trim() || busy || recording || completing}
+                  aria-label="Send reply"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-ember/40 bg-ember/15 text-champagne hover:bg-ember/25 disabled:opacity-40"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                </button>
+              </form>
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => void toggleMic()}
+                  disabled={busy || completing}
+                  className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition ${
+                    recording
+                      ? "bg-danger text-white"
+                      : "bg-ember text-[#140E05] hover:bg-ember/90"
+                  } disabled:opacity-45`}
+                >
+                  {recording ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                  {recording ? "Stop & Send" : "Speak Reply"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleFinishAndReview()}
+                  disabled={completing}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-danger/45 bg-danger/10 px-4 py-2.5 text-xs font-semibold text-danger hover:bg-danger/20 disabled:opacity-45"
+                >
+                  <PhoneOff className="h-3.5 w-3.5" />
+                  {userTurns.length > 0 ? "Finish" : "End"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleFinishAndReview()}
+                disabled={completing}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-sage px-4 py-2.5 text-xs font-semibold text-[#09120D] hover:bg-sage/90 disabled:opacity-50"
+              >
+                {completing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                )}
+                {completing ? "Preparing Confirmation Card…" : "Review & Confirm Updates"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopMediaAndAudio();
+                  onClose();
+                }}
+                aria-label="Discard call"
+                className="rounded-full border border-hairline px-4 py-2.5 text-xs text-ink-muted hover:text-champagne"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+          <p className="mt-2 text-center text-[10px] text-ink-muted/70">
+            Powered by Dictate · Prism · 105B · Bulbul v3 — nothing mutates until you confirm.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};

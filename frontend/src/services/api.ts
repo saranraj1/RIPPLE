@@ -471,3 +471,43 @@ export async function respondConstraintPromotion(payload: {
   });
   return handleJson(res);
 }
+
+export type CheckInStep = "readiness" | "safety" | "constraints" | "done";
+
+export interface CheckInTurnResponse {
+  step: CheckInStep;
+  next_step: CheckInStep;
+  agent_reply: string;
+  agent_reply_en: string;
+  language_code: string;
+  translated: boolean;
+  triage: {
+    pain_risk: boolean;
+    intent_domain: string;
+    urgency: string;
+    source: string;
+  } | null;
+  done: boolean;
+}
+
+export async function checkinTurn(payload: {
+  step: CheckInStep;
+  user_text?: string;
+  language_code?: string;
+}): Promise<CheckInTurnResponse> {
+  const res = await fetch("/api/checkin/turn", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
+export async function checkinComplete(turns: string[]): Promise<InterpretResponse> {
+  const res = await fetch("/api/checkin/complete", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ turns }),
+  });
+  return handleJson(res);
+}

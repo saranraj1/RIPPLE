@@ -12,6 +12,7 @@ import {
   Info,
   Layers,
   MinusCircle,
+  PhoneCall,
   Play,
   Settings,
   ShieldCheck,
@@ -24,6 +25,7 @@ import {
   WifiOff,
   Zap,
 } from "lucide-react";
+import { CheckInCallModal } from "./components/CheckInCallModal";
 import { ConfirmCard } from "./components/ConfirmCard";
 import { ConsentModal } from "./components/ConsentModal";
 import { MicBar } from "./components/MicBar";
@@ -85,6 +87,7 @@ const WaveLogo: React.FC = () => (
 
 export default function App() {
   const [tab, setTab] = useState<TabKey>("living");
+  const [checkinOpen, setCheckinOpen] = useState(false);
   const [sarvamMode, setSarvamMode] = useState<"live" | "degraded_manual">("live");
   const [userLabel, setUserLabel] = useState<string | null>(null);
   const [consentAt, setConsentAt] = useState<string | null>(null);
@@ -650,8 +653,20 @@ export default function App() {
                       </p>
                     </div>
 
-                    {/* Coach View vs Judge/Engineer X-Ray Toggle */}
-                    <div className="inline-flex rounded-full border border-hairline bg-surface-inner p-1 text-xs">
+                    {/* Check-In Call + Coach View vs Judge/Engineer X-Ray Toggle */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!ensureConsent()) return;
+                          setCheckinOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-ember/45 bg-ember/15 px-3.5 py-1.5 text-xs font-semibold text-champagne transition hover:bg-ember/25"
+                      >
+                        <PhoneCall className="h-3.5 w-3.5 text-ember" />
+                        Check-In Call
+                      </button>
+                      <div className="inline-flex rounded-full border border-hairline bg-surface-inner p-1 text-xs">
                       <button
                         type="button"
                         onClick={() => setXrayMode(false)}
@@ -670,6 +685,7 @@ export default function App() {
                       >
                         Why / X-Ray
                       </button>
+                    </div>
                     </div>
                   </div>
 
@@ -1320,6 +1336,25 @@ export default function App() {
         }}
         onTryDemo={handleTryDemo}
         onClose={sessionState === "ready" ? () => setOnboardingOpen(false) : undefined}
+      />
+
+      <CheckInCallModal
+        open={checkinOpen}
+        preferredLanguage={preferredLanguage}
+        preferredLanguageLabel={languages.find((l) => l.code === preferredLanguage)?.native || "தமிழ்"}
+        hasConsent={Boolean(consentAt)}
+        sarvamMode={sarvamMode}
+        onRequireConsent={() => {
+          setCheckinOpen(false);
+          setConsentOpen(true);
+        }}
+        onComplete={(res) => {
+          setPending(res);
+          setTranscript(res.raw_text || "");
+          setTab("living");
+          setStatusMsg("Check-in call ready — review and confirm below to update your plan.");
+        }}
+        onClose={() => setCheckinOpen(false)}
       />
     </div>
   );

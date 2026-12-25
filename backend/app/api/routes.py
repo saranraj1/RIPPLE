@@ -52,6 +52,7 @@ from app.sarvam.client import (
     SarvamRequestError,
     SarvamUnavailableError,
 )
+from app.sarvam.checkin_agent import CheckInStep, combine_checkin_transcript, run_checkin_turn
 from app.sarvam.dictate import dictate_audio
 from app.sarvam.doc_ai import ALLOWED_DOC_MIME_TYPES, parse_document_with_sarvam
 from app.sarvam.prism import deterministic_triage_fallback, triage_input_with_prism
@@ -1735,3 +1736,117 @@ async def progress_weekly_recap(
     res["translated"] = was_translated
     res["stats"] = stats
     return res
+
+
+# --- Check-In Call Voice Agent (In-App Turn State Machine -> Pending Interpretation) ---
+
+class CheckInTurnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    step: CheckInStep = "readiness"
+    user_text: str | None = Field(default=None, max_length=800)
+    language_code: str | None = Field(default=None, max_length=16)
+
+
+class CheckInCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    turns: list[str] = Field(min_length=1, max_length=10)
+
+
+@router.post("/checkin/turn")
+async def checkin_call_turn(
+    body: CheckInTurnRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Advance the 3-turn check-in call state machine (never mutates DB state)."""
+    _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    lang = normalize_language_code(body.language_code or profile.preferred_language)
+    return await run_checkin_turn(
+        body.step,
+        body.user_text,
+        language_code=lang,
+        has_consent=bool(profile.consent_sarvam_at),
+    )
+
+
+@router.post("/checkin/complete")
+async def checkin_call_complete(
+    body: CheckInCompleteRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Extract structured proposal from the check-in call transcript into a pending Interpretation.
+
+    Strictly preserves RIPPLE's invariant: NEVER mutates Plan or Event before user confirmation.
+    """
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _require_consent(profile)
+    combined = combine_checkin_transcript(body.turns)
+    if not combined:
+        raise HTTPException(status_code=400, detail="Check-in call transcript is empty.")
+
+    try:
+        result = await extract_proposal(combined)
+    except SarvamQuotaError as exc:
+        raise HTTPException(
+            status_code=402,
+            detail={"message": "Sarvam credits exhausted. Please enter updates manually.", "fallback": "manual"},
+        ) from exc
+    except (SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Could not extract check-in call details right now.", "fallback": "manual"},
+        ) from exc
+
+    interp_id = f"int_{uuid.uuid4().hex[:16]}"
+    if not result["ok"] or result["proposal"] is None:
+        row = Interpretation(
+            id=interp_id,
+            user_id=user.id,
+            raw_text=combined,
+            proposal_json="{}",
+            resolved_json="{}",
+            status="failed",
+            latency_ms=result["latency_ms"],
+            created_at=utc_now_iso(),
+        )
+        db.add(row)
+        db.commit()
+        return {
+            "interpretation_id": interp_id,
+            "status": "failed",
+            "fallback": "manual",
+            "error": result.get("error"),
+            "raw_text": combined,
+            "latency_ms": result["latency_ms"],
+        }
+
+    proposal: RippleExtractionProposal = result["proposal"]
+    proposal_dict = proposal.model_dump()
+    resolved_meals = await resolve_meal_items(db, proposal_dict.get("meal_items", []))
+    row = Interpretation(
+        id=interp_id,
+        user_id=user.id,
+        raw_text=combined,
+        proposal_json=json.dumps(proposal_dict, ensure_ascii=False),
+        resolved_json=json.dumps({"meal_items": resolved_meals}, ensure_ascii=False),
+        status="pending",
+        latency_ms=result["latency_ms"],
+        created_at=utc_now_iso(),
+    )
+    db.add(row)
+    db.commit()
+    return {
+        "interpretation_id": interp_id,
+        "status": "pending",
+        "raw_text": combined,
+        "proposal": proposal_dict,
+        "resolved_meals": resolved_meals,
+        "needs_clarification": proposal.needs_clarification,
+        "latency_ms": result["latency_ms"],
+        "attempts": result.get("attempts", 1),
+    }
