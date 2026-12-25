@@ -13,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY backend/pyproject.toml /app/backend/
 RUN pip install --no-cache-dir \
-    fastapi "uvicorn[standard]" pydantic httpx sqlalchemy python-multipart python-dotenv
+    fastapi "uvicorn[standard]" pydantic httpx sqlalchemy python-multipart python-dotenv rapidfuzz
 
 COPY backend/app /app/backend/app
 COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist

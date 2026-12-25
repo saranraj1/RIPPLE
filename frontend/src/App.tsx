@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
@@ -89,6 +89,7 @@ export default function App() {
   const [replanning, setReplanning] = useState(false);
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Listen · தமிழ்");
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const loadSession = async () => {
     setErrorMsg(null);
@@ -192,7 +193,12 @@ export default function App() {
     setErrorMsg(null);
     try {
       const res = await synthesizeTts(summaryText);
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
       const audio = new Audio(`data:audio/${res.codec};base64,${res.audio_base64}`);
+      audioRef.current = audio;
       audio.onended = () => setTtsLabel(res.cached ? "Listen · தமிழ் (cached)" : "Listen · தமிழ்");
       setTtsLabel(res.cached ? "Playing (cached)…" : "Playing…");
       await audio.play();
@@ -684,7 +690,11 @@ export default function App() {
             {tab === "nutrition" && !pending?.proposal && <NutritionView refreshToken={nutritionRefresh} />}
 
             {tab === "train" && !pending?.proposal && (
-              <TrainView planBundle={planBundle} onNotify={(msg) => setStatusMsg(msg)} />
+              <TrainView
+                key={planBundle?.plan_id || "none"}
+                planBundle={planBundle}
+                onNotify={(msg) => setStatusMsg(msg)}
+              />
             )}
 
             {tab === "progress" && !pending?.proposal && <ProgressView />}
