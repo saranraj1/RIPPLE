@@ -38,6 +38,7 @@ import { TrainView } from "./components/TrainView";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import {
   acceptConsent,
+  clearSafetyFlag,
   confirmInterpretation,
   deleteAllData,
   fetchConstraintPromotions,
@@ -110,6 +111,8 @@ export default function App() {
   const [preferredExercises, setPreferredExercises] = useState<string[]>([]);
   const [promotions, setPromotions] = useState<ConstraintPromotion[]>([]);
   const [replanning, setReplanning] = useState(false);
+  const [stripEditor, setStripEditor] = useState<"time" | "budget" | null>(null);
+  const [stripDraft, setStripDraft] = useState("");
   const [showRawEvents, setShowRawEvents] = useState(false);
   const [xrayMode, setXrayMode] = useState(false);
   const [ripplePulseKey, setRipplePulseKey] = useState(0);
@@ -887,40 +890,210 @@ export default function App() {
                 {(() => {
                   const p = planBundle?.plan;
                   const level = p?.readiness.level || "green";
+                  const painRegions = p?.workout.pain_regions ?? [];
                   const levelColor =
                     level === "red"
                       ? "text-danger bg-danger/15"
                       : level === "amber"
                       ? "text-ember bg-ember/15"
                       : "text-sage bg-sage-soft";
+                  const commitStripValue = async (kind: "time" | "budget", raw: number) => {
+                    if (!Number.isFinite(raw)) return;
+                    if (kind === "time") {
+                      const clamped = Math.max(10, Math.min(120, Math.round(raw)));
+                      setStripEditor(null);
+                      await triggerQuickRipple({ time_min: clamped }, `${clamped} min workout cap`);
+                    } else {
+                      const clamped = Math.max(20, Math.min(500, Math.round(raw)));
+                      setStripEditor(null);
+                      await triggerQuickRipple({ budget_inr: clamped }, `₹${clamped} dinner cap`);
+                    }
+                  };
                   return (
-                    <div className="ripple-card grid grid-cols-1 divide-y divide-white/[0.06] rounded-md sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-                      <div className="flex items-center gap-3 px-4 py-3">
-                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${levelColor}`}>
-                          <Activity className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className={`text-xs font-semibold capitalize ${level === "red" ? "text-danger" : level === "amber" ? "text-ember" : "text-sage"}`}>
-                            {level} Readiness
-                          </p>
-                          <p className="truncate text-xs text-ink-muted">
-                            {p?.readiness.reasons.join(", ") || "Loading…"}
-                          </p>
+                    <div className="ripple-card relative grid grid-cols-1 divide-y divide-white/[0.06] rounded-md sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                      <div className="flex items-center justify-between gap-2 px-4 py-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${levelColor}`}>
+                            <Activity className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className={`text-xs font-semibold capitalize ${level === "red" ? "text-danger" : level === "amber" ? "text-ember" : "text-sage"}`}>
+                              {level} Readiness
+                            </p>
+                            <p className="truncate text-xs text-ink-muted">
+                              {p?.readiness.reasons.join(", ") || "Loading…"}
+                            </p>
+                          </div>
                         </div>
+                        {painRegions.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={replanning}
+                            onClick={async () => {
+                              setReplanning(true);
+                              setErrorMsg(null);
+                              try {
+                                const next = await clearSafetyFlag();
+                                setPlanBundle(next);
+                                setSnapshotHash(next.snapshot_hash);
+                                setRipplePulseKey((k) => k + 1);
+                                setStatusMsg(`Pain flag cleared (${painRegions.join(", ")}) — workout unlocked.`);
+                              } catch (e) {
+                                setErrorMsg(e instanceof Error ? e.message : "Could not clear pain flag.");
+                              } finally {
+                                setReplanning(false);
+                              }
+                            }}
+                            className="shrink-0 rounded-md bg-danger/15 px-2.5 py-1 text-[11px] font-semibold text-danger transition hover:bg-danger/25 disabled:opacity-50"
+                          >
+                            Clear pain
+                          </button>
+                        )}
                       </div>
-                      <div className="flex items-center gap-2.5 px-4 py-3">
-                        <Timer className="h-4 w-4 shrink-0 text-ink-muted" />
-                        <span className="font-display text-lg font-bold text-ink tabular-nums">
-                          {p ? `${p.constraints.time_min} min` : "—"}
-                        </span>
+
+                      {/* Time cap (click-to-edit) */}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          disabled={replanning || !p}
+                          onClick={() => {
+                            if (!p) return;
+                            if (stripEditor === "time") {
+                              setStripEditor(null);
+                            } else {
+                              setStripDraft(String(Math.round(p.constraints.time_min)));
+                              setStripEditor("time");
+                            }
+                          }}
+                          className="flex h-full w-full items-center justify-between gap-2.5 px-4 py-3 text-left transition hover:bg-surface-inner disabled:opacity-50"
+                          aria-expanded={stripEditor === "time"}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Timer className="h-4 w-4 shrink-0 text-ink-muted" />
+                            <span className="font-display text-lg font-bold text-ink tabular-nums">
+                              {p ? `${p.constraints.time_min} min` : "—"}
+                            </span>
+                          </span>
+                          <span className="text-[11px] font-medium text-ink-muted">Edit</span>
+                        </button>
+                        {stripEditor === "time" && (
+                          <div className="absolute left-0 top-full z-30 mt-1.5 w-64 rounded-md bg-surface-inner p-3 shadow-xl ring-1 ring-white/10">
+                            <p className="mb-2 text-[11px] font-semibold text-ink-muted">Available workout time (min)</p>
+                            <div className="mb-2.5 grid grid-cols-3 gap-1.5">
+                              {[15, 20, 30, 45, 60, 90].map((m) => (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => void commitStripValue("time", m)}
+                                  className={`rounded-md py-1.5 text-xs font-semibold tabular-nums transition ${
+                                    Math.round(p?.constraints.time_min ?? 0) === m
+                                      ? "bg-ember text-[#140E05]"
+                                      : "bg-canvas text-ink hover:bg-surface"
+                                  }`}
+                                >
+                                  {m}m
+                                </button>
+                              ))}
+                            </div>
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void commitStripValue("time", Number(stripDraft));
+                              }}
+                              className="flex gap-1.5"
+                            >
+                              <input
+                                type="number"
+                                min={10}
+                                max={120}
+                                value={stripDraft}
+                                onChange={(e) => setStripDraft(e.target.value)}
+                                aria-label="Custom workout minutes"
+                                className="h-8 min-w-0 flex-1 rounded-md bg-canvas px-2.5 text-xs text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-ember"
+                              />
+                              <button
+                                type="submit"
+                                className="rounded-md bg-ember px-3 text-xs font-semibold text-[#140E05] hover:bg-ember-hover"
+                              >
+                                Set
+                              </button>
+                            </form>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex items-center gap-2.5 px-4 py-3">
-                        <Wallet className="h-4 w-4 shrink-0 text-ink-muted" />
-                        <span className="font-display text-lg font-bold text-ink tabular-nums">
-                          {p ? `≤ ₹${p.constraints.budget_inr}` : "—"}{" "}
-                          <span className="font-sans text-xs font-normal text-ink-muted">dinner cap</span>
-                        </span>
+
+                      {/* Dinner budget cap (click-to-edit) */}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          disabled={replanning || !p}
+                          onClick={() => {
+                            if (!p) return;
+                            if (stripEditor === "budget") {
+                              setStripEditor(null);
+                            } else {
+                              setStripDraft(String(Math.round(p.constraints.budget_inr)));
+                              setStripEditor("budget");
+                            }
+                          }}
+                          className="flex h-full w-full items-center justify-between gap-2.5 px-4 py-3 text-left transition hover:bg-surface-inner disabled:opacity-50"
+                          aria-expanded={stripEditor === "budget"}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Wallet className="h-4 w-4 shrink-0 text-ink-muted" />
+                            <span className="font-display text-lg font-bold text-ink tabular-nums">
+                              {p ? `≤ ₹${p.constraints.budget_inr}` : "—"}{" "}
+                              <span className="font-sans text-xs font-normal text-ink-muted">dinner</span>
+                            </span>
+                          </span>
+                          <span className="text-[11px] font-medium text-ink-muted">Edit</span>
+                        </button>
+                        {stripEditor === "budget" && (
+                          <div className="absolute left-0 top-full z-30 mt-1.5 w-64 rounded-md bg-surface-inner p-3 shadow-xl ring-1 ring-white/10">
+                            <p className="mb-2 text-[11px] font-semibold text-ink-muted">Dinner budget cap (₹)</p>
+                            <div className="mb-2.5 grid grid-cols-3 gap-1.5">
+                              {[40, 60, 80, 100, 120, 150].map((b) => (
+                                <button
+                                  key={b}
+                                  type="button"
+                                  onClick={() => void commitStripValue("budget", b)}
+                                  className={`rounded-md py-1.5 text-xs font-semibold tabular-nums transition ${
+                                    Math.round(p?.constraints.budget_inr ?? 0) === b
+                                      ? "bg-ember text-[#140E05]"
+                                      : "bg-canvas text-ink hover:bg-surface"
+                                  }`}
+                                >
+                                  ₹{b}
+                                </button>
+                              ))}
+                            </div>
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void commitStripValue("budget", Number(stripDraft));
+                              }}
+                              className="flex gap-1.5"
+                            >
+                              <input
+                                type="number"
+                                min={20}
+                                max={500}
+                                value={stripDraft}
+                                onChange={(e) => setStripDraft(e.target.value)}
+                                aria-label="Custom dinner budget in rupees"
+                                className="h-8 min-w-0 flex-1 rounded-md bg-canvas px-2.5 text-xs text-ink tabular-nums focus:outline-none focus:ring-1 focus:ring-ember"
+                              />
+                              <button
+                                type="submit"
+                                className="rounded-md bg-ember px-3 text-xs font-semibold text-[#140E05] hover:bg-ember-hover"
+                              >
+                                Set
+                              </button>
+                            </form>
+                          </div>
+                        )}
                       </div>
+
                       <button
                         type="button"
                         disabled={replanning || !p}
