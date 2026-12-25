@@ -87,6 +87,65 @@ def replan_today(
     return _persist_new_plan(db, user.id, missed_workout=body.missed_workout)
 
 
+@router.post("/plan/simulate")
+def simulate_plan(
+    body: SimulateRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Strictly read-only what-if simulation over the deterministic Ripple Planner.
+
+    Never writes Event rows or persists Plan rows.
+    """
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    base_snapshot = build_snapshot(db, user.id)
+    latest = db.scalars(
+        select(Plan).where(Plan.user_id == user.id).order_by(Plan.created_at.desc()).limit(1)
+    ).first()
+    current_plan = json.loads(latest.plan_json) if latest else plan_day(db, base_snapshot)["plan"]
+
+    sim_constraints = base_snapshot.constraints.model_copy(deep=True)
+    sim_readiness = base_snapshot.readiness.model_copy(deep=True)
+    sim_diet = base_snapshot.diet_type
+    applied_overrides: dict[str, Any] = {}
+
+    if body.time_min is not None:
+        sim_constraints.time_min = int(body.time_min)
+        applied_overrides["time_min"] = int(body.time_min)
+    if body.budget_inr is not None:
+        sim_constraints.budget_inr = float(body.budget_inr)
+        applied_overrides["budget_inr"] = float(body.budget_inr)
+    if body.gym_ok is not None:
+        sim_constraints.gym_ok = bool(body.gym_ok)
+        applied_overrides["gym_ok"] = bool(body.gym_ok)
+    if body.sleep_hours is not None:
+        sim_readiness.sleep_hours = float(body.sleep_hours)
+        applied_overrides["sleep_hours"] = float(body.sleep_hours)
+    if body.diet_type is not None:
+        sim_diet = body.diet_type
+        applied_overrides["diet_type"] = body.diet_type
+
+    sim_snapshot = base_snapshot.model_copy(
+        update={
+            "constraints": sim_constraints,
+            "readiness": sim_readiness,
+            "diet_type": sim_diet,
+        }
+    )
+    sim_result = plan_day(db, sim_snapshot, previous_plan=current_plan)
+    return {
+        "simulated": True,
+        "persisted": False,
+        "overrides": applied_overrides,
+        "current_plan": current_plan,
+        "plan": sim_result["plan"],
+        "diff": sim_result["diff"],
+        "trace": sim_result["trace"],
+    }
+
+
 @router.get("/plan/{plan_id}/trace")
 def get_plan_trace(
     plan_id: str,

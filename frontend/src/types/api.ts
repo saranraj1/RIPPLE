@@ -366,3 +366,90 @@ export interface ConstraintPromotion {
   label: string;
   message: string;
 }
+
+export interface GapSuggestion {
+  food_id: string;
+  name: string;
+  serving_unit: string;
+  grams_per_unit: number;
+  approx_price_inr: number;
+  contribution: number;
+  unit: string;
+  pct_of_reference: number;
+  why: string;
+}
+
+export interface GapRescueItem {
+  code: string;
+  label: string;
+  unit: string;
+  status: string;
+  avg_lower_bound: number | null;
+  reference: number;
+  coverage_pct: number;
+  foods_with_data: string;
+  reason: string;
+  suggestions: GapSuggestion[];
+}
+
+export interface GapSamplePick {
+  code: string;
+  label: string;
+  unit: string;
+  foods_with_data: string;
+  suggestions: GapSuggestion[];
+}
+
+export interface GapRescueResponse {
+  gated: boolean;
+  complete_days: number;
+  min_complete_days: number;
+  diet_type: string;
+  allergens: string[];
+  total_foods: number;
+  gaps: GapRescueItem[];
+  sample_picks: GapSamplePick[];
+  non_assessable: { code: string; label: string; reason: string }[];
+  disclaimer: string;
+}
+
+export interface SimulateRequest {
+  time_min?: number;
+  budget_inr?: number;
+  gym_ok?: boolean;
+  sleep_hours?: number;
+  diet_type?: "vegan" | "vegetarian" | "eggetarian" | "non_veg";
+}
+
+export interface SimulateResponse {
+  simulated: boolean;
+  persisted: boolean;
+  overrides: Record<string, unknown>;
+  current_plan: PlanData;
+  plan: PlanData;
+  diff: PlanDiff;
+  trace: TraceEntry[];
+}
+
+export interface MemoryResponse {
+  stated: {
+    goal: string;
+    diet_type: string;
+    allergens: string[];
+    preferred_language: string;
+    defaults: { key: string; label: string }[];
+    preferred_exercises: string[];
+  };
+  inferred: {
+    promotions: ConstraintPromotion[];
+    dismissed_promotions: string[];
+    repeated_feedback: { target_type: string; target_id: string; action: string; count: number }[];
+  };
+  feedback_counts: {
+    workout_accept: number;
+    workout_reject: number;
+    meal_accept: number;
+    meal_reject: number;
+    exercise_swap: number;
+  };
+}

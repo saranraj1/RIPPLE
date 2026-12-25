@@ -76,6 +76,21 @@ class InterpretRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class SimulateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    time_min: int | None = Field(default=None, ge=10, le=120)
+    budget_inr: float | None = Field(default=None, ge=20, le=500)
+    gym_ok: bool | None = None
+    sleep_hours: float | None = Field(default=None, ge=0.0, le=16.0)
+    diet_type: Literal["vegan", "vegetarian", "eggetarian", "non_veg"] | None = None
+
+
+class MemoryClearRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["standing_default", "dismissed_promotion", "preferred_exercise"]
+    key: str = Field(min_length=1, max_length=120)
+
+
 SESSION_COOKIE_NAME = "ripple_session"
 _RATE_LIMIT_LOCK = threading.Lock()
 _RATE_LIMIT_BUCKETS: dict[str, deque[float]] = defaultdict(deque)

@@ -33,6 +33,7 @@ import { MicBar } from "./components/MicBar";
 import { NutritionView } from "./components/NutritionView";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { ProgressView } from "./components/ProgressView";
+import { RippleSimulatorDrawer } from "./components/RippleSimulatorDrawer";
 import { RippleWaves } from "./components/RippleWaves";
 import { TrainView } from "./components/TrainView";
 import { WelcomeScreen } from "./components/WelcomeScreen";
@@ -111,6 +112,7 @@ export default function App() {
   const [preferredExercises, setPreferredExercises] = useState<string[]>([]);
   const [promotions, setPromotions] = useState<ConstraintPromotion[]>([]);
   const [replanning, setReplanning] = useState(false);
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [stripEditor, setStripEditor] = useState<"time" | "budget" | null>(null);
   const [stripDraft, setStripDraft] = useState("");
   const [showRawEvents, setShowRawEvents] = useState(false);
@@ -804,6 +806,14 @@ export default function App() {
                       >
                         <PhoneCall className="h-3.5 w-3.5" />
                         Check-In Call
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSimulatorOpen(true)}
+                        disabled={!planBundle}
+                        className="inline-flex min-h-[36px] items-center rounded-md bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-inner disabled:opacity-50"
+                      >
+                        Simulate
                       </button>
                       <button
                         type="button"
@@ -1551,6 +1561,13 @@ export default function App() {
                 hasConsent={Boolean(consentAt)}
                 sarvamMode={sarvamMode}
                 onRequireConsent={() => setConsentOpen(true)}
+                onPlanUpdated={(pb) => {
+                  setPlanBundle(pb);
+                  setSnapshotHash(pb.snapshot_hash);
+                  setNutritionRefresh((n) => n + 1);
+                  fetchConstraintPromotions().then((pr) => setPromotions(pr.items)).catch(() => {});
+                }}
+                onNotify={handleNotify}
               />
             )}
 
@@ -1756,6 +1773,20 @@ export default function App() {
         onTryDemo={handleTryDemo}
         onClose={sessionState === "ready" ? () => setOnboardingOpen(false) : undefined}
       />
+
+      {planBundle && (
+        <RippleSimulatorDrawer
+          open={simulatorOpen}
+          currentPlan={planBundle.plan}
+          onApply={async ({ time_min, budget_inr, gym_ok }) => {
+            await triggerQuickRipple(
+              { time_min, budget_inr, gym_ok },
+              `Simulated plan applied (${time_min} min, ₹${budget_inr} dinner, ${gym_ok ? "gym open" : "home only"})`
+            );
+          }}
+          onClose={() => setSimulatorOpen(false)}
+        />
+      )}
 
       <CheckInCallModal
         open={checkinOpen}

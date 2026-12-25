@@ -204,5 +204,18 @@ def get_nutrition_assessment(
     return assess_nutrition_window(db, user.id, days=days)
 
 
+@router.get("/nutrition/gap-rescue")
+def get_nutrition_gap_rescue(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from app.nutrition.gap_rescue import build_gap_rescue
+
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    return build_gap_rescue(db, user.id)
+
+
 # --- Day 3: Exercise, Readiness & Ripple Planner Routes ---
 

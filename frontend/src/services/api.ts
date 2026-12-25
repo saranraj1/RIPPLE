@@ -4,8 +4,10 @@ import type {
   DemoSessionResponse,
   ExerciseCatalogItem,
   FoodSearchItem,
+  GapRescueResponse,
   InterpretResponse,
   LanguageOption,
+  MemoryResponse,
   NutritionAssessmentResponse,
   NutritionDayResponse,
   OnboardingProposal,
@@ -13,6 +15,8 @@ import type {
   ProgressWeekResponse,
   ResolvedMealItem,
   RippleExtractionProposal,
+  SimulateRequest,
+  SimulateResponse,
   TTSResponse,
   TranscribeResponse,
 } from "../types/api";
@@ -514,6 +518,51 @@ export async function checkinComplete(turns: string[]): Promise<InterpretRespons
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ turns }),
+  });
+  return handleJson(res);
+}
+
+export async function fetchGapRescue(): Promise<GapRescueResponse> {
+  const res = await fetch("/api/nutrition/gap-rescue", { headers: authHeaders() });
+  return handleJson(res);
+}
+
+export async function simulatePlan(payload: SimulateRequest): Promise<SimulateResponse> {
+  const res = await fetch("/api/plan/simulate", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
+export async function fetchMemory(): Promise<MemoryResponse> {
+  const res = await fetch("/api/memory", { headers: authHeaders() });
+  return handleJson(res);
+}
+
+export async function clearMemoryPreference(payload: {
+  kind: "standing_default" | "dismissed_promotion" | "preferred_exercise";
+  key: string;
+}): Promise<{ memory: MemoryResponse; plan_bundle: PlanBundle }> {
+  const res = await fetch("/api/memory/preference/clear", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
+export async function seedFiveDaySampleLog(): Promise<{
+  seeded_days: number;
+  new_meal_days: number;
+  note: string;
+  memory: MemoryResponse;
+  plan_bundle: PlanBundle;
+}> {
+  const res = await fetch("/api/demo/seed-5d", {
+    method: "POST",
+    headers: authHeaders(),
   });
   return handleJson(res);
 }

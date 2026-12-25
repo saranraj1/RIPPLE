@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Bone, Calendar, Check, ChevronDown, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
+  fetchGapRescue,
   fetchNutritionAssessment,
   fetchNutritionDay,
   logMealApi,
@@ -9,8 +10,10 @@ import {
   toggleDayComplete,
   updateFoodPriceApi,
 } from "../services/api";
+import { NutrientGapRescue } from "./NutrientGapRescue";
 import type {
   FoodSearchItem,
+  GapRescueResponse,
   InterpretResponse,
   NutritionAssessmentResponse,
   NutritionDayResponse,
@@ -85,6 +88,7 @@ export const NutritionView: React.FC<Props> = ({
   const [docNote, setDocNote] = useState<string | null>(null);
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
   const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
+  const [gapRescue, setGapRescue] = useState<GapRescueResponse | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<FoodSearchItem[]>([]);
   const [foodTotal, setFoodTotal] = useState<number | null>(null);
@@ -100,10 +104,15 @@ export const NutritionView: React.FC<Props> = ({
     const loadId = ++loadIdRef.current;
     try {
       setError(null);
-      const [d, a] = await Promise.all([fetchNutritionDay(), fetchNutritionAssessment(7)]);
+      const [d, a, g] = await Promise.all([
+        fetchNutritionDay(),
+        fetchNutritionAssessment(7),
+        fetchGapRescue().catch(() => null),
+      ]);
       if (loadId !== loadIdRef.current) return;
       setDay(d);
       setAssess(a);
+      setGapRescue(g);
     } catch (e) {
       if (loadId === loadIdRef.current) {
         setError(e instanceof Error ? e.message : "Failed to load nutrition data.");
@@ -623,6 +632,25 @@ export const NutritionView: React.FC<Props> = ({
           </ul>
         )}
       </div>
+
+      {/* Nutrient Gap Rescue (honesty-gated, diet & budget ranked) */}
+      <NutrientGapRescue
+        data={gapRescue}
+        busy={busy}
+        onQuickLog={async (foodId, _name) => {
+          setBusy(true);
+          setError(null);
+          try {
+            await logMealApi(foodId, 1, slot);
+            await load();
+            onMealLogged?.();
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "Could not log rescue food.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
 
       {/* 7-day completeness strip */}
       <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5">

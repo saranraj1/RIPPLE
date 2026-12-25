@@ -1,7 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Activity, Calendar, Check, Layers, ThumbsUp, Volume2, X } from "lucide-react";
-import { fetchProgressWeek, generateWeeklyRecap, synthesizeTts } from "../services/api";
-import type { ProgressWeekResponse } from "../types/api";
+import {
+  clearMemoryPreference,
+  fetchMemory,
+  fetchProgressWeek,
+  generateWeeklyRecap,
+  respondConstraintPromotion,
+  seedFiveDaySampleLog,
+  synthesizeTts,
+} from "../services/api";
+import { MemoryPanel } from "./MemoryPanel";
+import type { ConstraintPromotion, MemoryResponse, PlanBundle, ProgressWeekResponse } from "../types/api";
 
 interface Props {
   preferredLanguage?: string;
@@ -10,6 +19,8 @@ interface Props {
   hasConsent?: boolean;
   sarvamMode?: "live" | "degraded_manual";
   onRequireConsent?: () => void;
+  onPlanUpdated?: (pb: PlanBundle) => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const ProgressView: React.FC<Props> = ({
@@ -19,8 +30,12 @@ export const ProgressView: React.FC<Props> = ({
   hasConsent = false,
   sarvamMode = "live",
   onRequireConsent,
+  onPlanUpdated,
+  onNotify,
 }) => {
   const [data, setData] = useState<ProgressWeekResponse | null>(null);
+  const [memory, setMemory] = useState<MemoryResponse | null>(null);
+  const [memoryBusy, setMemoryBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [recap, setRecap] = useState<{ text: string; source: string; model: string } | null>(null);
@@ -38,6 +53,11 @@ export const ProgressView: React.FC<Props> = ({
       .catch((e) => {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : "Failed to load progress.");
       });
+    fetchMemory()
+      .then((mem) => {
+        if (!cancelled) setMemory(mem);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
       ttsReqIdRef.current += 1;
@@ -205,7 +225,65 @@ export const ProgressView: React.FC<Props> = ({
         )}
       </div>
 
-      <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5">
+      <MemoryPanel
+        memory={memory}
+        busy={memoryBusy}
+        onPromote={async (promo: ConstraintPromotion, action: "accept" | "dismiss") => {
+          setMemoryBusy(true);
+          setActionError(null);
+          try {
+            const res = await respondConstraintPromotion({
+              type: promo.type,
+              value: promo.value,
+              action,
+            });
+            if (res.plan_bundle) onPlanUpdated?.(res.plan_bundle);
+            const mem = await fetchMemory();
+            setMemory(mem);
+            onNotify?.(
+              action === "accept"
+                ? `Saved ${promo.label} as your default.`
+                : `Dismissed suggestion for ${promo.label}.`
+            );
+          } catch (e) {
+            setActionError(e instanceof Error ? e.message : "Could not update preference.");
+          } finally {
+            setMemoryBusy(false);
+          }
+        }}
+        onClear={async (kind, key) => {
+          setMemoryBusy(true);
+          setActionError(null);
+          try {
+            const res = await clearMemoryPreference({ kind, key });
+            setMemory(res.memory);
+            onPlanUpdated?.(res.plan_bundle);
+            onNotify?.("Memory preference updated.");
+          } catch (e) {
+            setActionError(e instanceof Error ? e.message : "Could not clear preference.");
+          } finally {
+            setMemoryBusy(false);
+          }
+        }}
+        onSeedDemo={async () => {
+          setMemoryBusy(true);
+          setActionError(null);
+          try {
+            const res = await seedFiveDaySampleLog();
+            setMemory(res.memory);
+            onPlanUpdated?.(res.plan_bundle);
+            const nextWeek = await fetchProgressWeek();
+            setData(nextWeek);
+            onNotify?.(res.note);
+          } catch (e) {
+            setActionError(e instanceof Error ? e.message : "Could not load sample log.");
+          } finally {
+            setMemoryBusy(false);
+          }
+        }}
+      />
+
+      <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5">
         <div className="flex items-center gap-2">
           <Calendar className="h-4 w-4 text-champagne" />
           <span className="text-sm font-semibold text-ink">7-Day Food Log Consistency</span>
