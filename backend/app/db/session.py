@@ -14,8 +14,12 @@ class Base(DeclarativeBase):
 
 
 def _make_engine(database_url: str) -> Engine:
-    connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
-    engine = create_engine(database_url, connect_args=connect_args, future=True)
+    is_sqlite = database_url.startswith("sqlite")
+    connect_args = {"check_same_thread": False} if is_sqlite else {}
+    engine_kwargs = {"connect_args": connect_args, "future": True}
+    if not is_sqlite:
+        engine_kwargs["pool_pre_ping"] = True
+    engine = create_engine(database_url, **engine_kwargs)
 
     if database_url.startswith("sqlite"):
         @event.listens_for(engine, "connect")

@@ -12,6 +12,8 @@
 **/*.db-wal
 scripts/smoke_out
 scripts/audio
+demo
+**/*.tsbuildinfo
 frontend/dist
 backend/tests
 docs
