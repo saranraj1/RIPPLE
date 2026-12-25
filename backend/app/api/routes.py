@@ -43,12 +43,17 @@ from app.nutrition.assessment import assess_nutrition_window
 from app.nutrition.calculator import calculate_day_nutrition
 from app.planner.ripple import plan_day
 from app.sarvam.client import (
+    SarvamError,
     SarvamQuotaError,
     SarvamRateLimitError,
     SarvamRequestError,
     SarvamUnavailableError,
 )
+from app.sarvam.dictate import dictate_audio
+from app.sarvam.doc_ai import ALLOWED_DOC_MIME_TYPES, parse_document_with_sarvam
+from app.sarvam.prism import deterministic_triage_fallback, triage_input_with_prism
 from app.sarvam.stt import transcribe_audio
+from app.sarvam.token_factory import deterministic_weekly_recap, generate_weekly_recap
 from app.sarvam.translate import translate_text
 from app.sarvam.tts import synthesize_speech_cached
 
@@ -1410,3 +1415,213 @@ async def text_to_speech(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (SarvamRateLimitError, SarvamUnavailableError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+# --- Extended Sarvam Suite: Dictate, Document AI, Prism, Token Factory ---
+
+class PrismTriageRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+
+
+class ProgressRecapRequest(BaseModel):
+    language_code: str | None = Field(default=None, max_length=16)
+
+
+async def _read_upload_bounded(upload: UploadFile, max_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(AUDIO_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail="Uploaded file exceeds 10 MB limit.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post("/voice/dictate")
+async def voice_dictate(
+    file: UploadFile = File(...),
+    language_code: str = Form("ta-IN"),
+    context_text: str | None = Form(None),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _require_consent(profile)
+    audio_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
+    raw_mime = (file.content_type or "audio/webm").split(";", 1)[0].strip().lower()
+    if raw_mime not in ALLOWED_AUDIO_MIME_TYPES:
+        raise HTTPException(status_code=415, detail=f"Unsupported audio type: {raw_mime}")
+    safe_name = _sanitize_upload_filename(file.filename)
+    try:
+        return await dictate_audio(
+            audio_bytes,
+            filename=safe_name,
+            content_type=raw_mime,
+            language_code=normalize_language_code(language_code or profile.preferred_language),
+            context_text=context_text,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SarvamQuotaError as exc:
+        raise HTTPException(status_code=402, detail={"message": str(exc), "fallback": "manual"}) from exc
+    except (SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail={"message": str(exc), "fallback": "manual"}) from exc
+
+
+@router.post("/triage/prism")
+async def prism_triage(
+    body: PrismTriageRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    if settings.sarvam_mode() != "live" or not profile.consent_sarvam_at:
+        return deterministic_triage_fallback(body.text)
+    try:
+        return await triage_input_with_prism(body.text)
+    except (SarvamError, RuntimeError):
+        return deterministic_triage_fallback(body.text)
+
+
+@router.post("/document/parse")
+async def parse_document(
+    file: UploadFile = File(...),
+    language_code: str = Form("en-IN"),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Parse hostel mess menu / nutrition label via Document AI → pending Interpretation for ConfirmCard."""
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _require_consent(profile)
+    doc_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
+    if not doc_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded document is empty.")
+    raw_mime = (file.content_type or "application/octet-stream").split(";", 1)[0].strip().lower()
+    if raw_mime not in ALLOWED_DOC_MIME_TYPES:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Unsupported document type ({raw_mime}). Upload PDF, PNG, JPG, or WEBP.",
+        )
+    safe_name = _sanitize_upload_filename(file.filename)
+    try:
+        doc_res = await parse_document_with_sarvam(
+            doc_bytes,
+            filename=safe_name,
+            content_type=raw_mime,
+            language_code=normalize_language_code(language_code),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SarvamQuotaError as exc:
+        raise HTTPException(status_code=402, detail={"message": str(exc), "fallback": "manual"}) from exc
+    except (SarvamError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail={"message": str(exc), "fallback": "manual"}) from exc
+
+    extracted_text = doc_res["text"][:2000]
+    ext = await extract_proposal(extracted_text)
+    if not ext["ok"] or ext["proposal"] is None:
+        return {
+            "status": "parsed_only",
+            "document_job_id": doc_res["job_id"],
+            "raw_text": extracted_text,
+            "error": ext.get("error"),
+            "fallback": "manual",
+        }
+    proposal: RippleExtractionProposal = ext["proposal"]
+    resolved = await resolve_meal_items(db, [m.model_dump() for m in proposal.meal_items])
+    interp = Interpretation(
+        id=f"int_{uuid.uuid4().hex[:16]}",
+        user_id=user.id,
+        raw_text=extracted_text,
+        model="sarvam-doc-ai+105b",
+        proposal_json=json.dumps(proposal.model_dump(), ensure_ascii=False),
+        resolved_json=json.dumps(resolved, ensure_ascii=False),
+        status="pending",
+        latency_ms=ext["latency_ms"],
+        created_at=utc_now_iso(),
+    )
+    db.add(interp)
+    db.commit()
+    return {
+        "interpretation_id": interp.id,
+        "status": "pending",
+        "document_job_id": doc_res["job_id"],
+        "raw_text": extracted_text,
+        "proposal": proposal.model_dump(),
+        "resolved_meals": resolved,
+        "needs_clarification": proposal.needs_clarification,
+        "latency_ms": ext["latency_ms"],
+        "attempts": ext.get("attempts", 1),
+    }
+
+
+@router.post("/progress/recap")
+async def progress_weekly_recap(
+    body: ProgressRecapRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Generate a grounded 2-sentence weekly recap via Sarvam Token Factory (+ optional translation)."""
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    nutr = assess_nutrition_window(db, user.id, days=7)
+    sets_logged = int(
+        db.scalar(
+            select(func.count(Event.id)).where(
+                Event.user_id == user.id,
+                Event.event_type == "workout_logged",
+            )
+        )
+        or 0
+    )
+    plans_count = int(db.scalar(select(func.count(Plan.id)).where(Plan.user_id == user.id)) or 0)
+    fb_rows = db.execute(
+        select(RecommendationFeedback.action, func.count(RecommendationFeedback.id))
+        .where(RecommendationFeedback.user_id == user.id)
+        .group_by(RecommendationFeedback.action)
+    ).all()
+    fb_counts = {action: int(cnt) for action, cnt in fb_rows}
+    stats = {
+        "complete_food_days": nutr["complete_days"],
+        "window_days": nutr["days"],
+        "sets_logged": sets_logged,
+        "plans_generated": plans_count,
+        "feedback_accept": fb_counts.get("accept", 0),
+        "feedback_reject": fb_counts.get("reject", 0),
+    }
+    lang = normalize_language_code(body.language_code or profile.preferred_language)
+    if settings.sarvam_mode() != "live" or not profile.consent_sarvam_at:
+        return {
+            "recap": deterministic_weekly_recap(stats),
+            "model": "deterministic",
+            "source": "deterministic_fallback",
+            "language_code": lang,
+            "translated": False,
+            "latency_ms": 0.0,
+            "stats": stats,
+        }
+    res = await generate_weekly_recap(stats)
+    recap_text = res["recap"]
+    was_translated = False
+    if lang != "en-IN":
+        recap_text, was_translated = await translate_text(
+            recap_text, source_language_code="en-IN", target_language_code=lang
+        )
+    res["recap"] = recap_text
+    res["language_code"] = lang
+    res["translated"] = was_translated
+    res["stats"] = stats
+    return res

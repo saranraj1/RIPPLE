@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from "react";
-import { Bone, Calendar, Check, Droplet, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Bone, Calendar, Check, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
   fetchNutritionAssessment,
   fetchNutritionDay,
   logMealApi,
+  parseDocumentMenu,
   searchFoodsApi,
   toggleDayComplete,
   updateFoodPriceApi,
 } from "../services/api";
 import type {
   FoodSearchItem,
+  InterpretResponse,
   NutritionAssessmentResponse,
   NutritionDayResponse,
   PlanBundle,
@@ -58,11 +60,25 @@ const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) =>
 
 interface Props {
   refreshToken: number;
+  hasConsent?: boolean;
+  sarvamMode?: "live" | "degraded_manual";
+  onRequireConsent?: () => void;
+  onDocumentParsed?: (interp: InterpretResponse) => void;
   onPlanUpdated?: (pb: PlanBundle) => void;
   onMealLogged?: () => void;
 }
 
-export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated, onMealLogged }) => {
+export const NutritionView: React.FC<Props> = ({
+  refreshToken,
+  hasConsent = false,
+  sarvamMode = "live",
+  onRequireConsent,
+  onDocumentParsed,
+  onPlanUpdated,
+  onMealLogged,
+}) => {
+  const docInputRef = useRef<HTMLInputElement | null>(null);
+  const [docBusy, setDocBusy] = useState(false);
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
   const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
   const [query, setQuery] = useState("");
@@ -379,9 +395,55 @@ export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated, on
           <h2 className="text-sm font-semibold text-ink">
             Quick Food Log{foodTotal !== null ? ` (${foodTotal} South Indian & Hostel Foods)` : ""}
           </h2>
-          <span className="text-xs text-ink-muted tabular-nums">
-            Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={docInputRef}
+              type="file"
+              accept="application/pdf,image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (!hasConsent) {
+                  onRequireConsent?.();
+                  return;
+                }
+                setDocBusy(true);
+                setError(null);
+                try {
+                  const res = await parseDocumentMenu(file, "en-IN");
+                  if (res.status === "pending" && res.proposal) {
+                    onDocumentParsed?.(res);
+                  } else {
+                    setError(res.error || "Document parsed, but no meal items were extracted.");
+                  }
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not parse document.");
+                } finally {
+                  setDocBusy(false);
+                }
+              }}
+            />
+            <button
+              type="button"
+              disabled={docBusy || sarvamMode === "degraded_manual"}
+              onClick={() => {
+                if (!hasConsent) {
+                  onRequireConsent?.();
+                  return;
+                }
+                docInputRef.current?.click();
+              }}
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-ember/45 bg-[#1D160B] px-3 text-[11px] font-semibold text-champagne hover:border-ember disabled:opacity-45"
+            >
+              <FileUp className="h-3.5 w-3.5 text-ember" />
+              {docBusy ? "Scanning…" : "Scan Menu / Label (Document AI)"}
+            </button>
+            <span className="text-xs text-ink-muted tabular-nums">
+              Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g
+            </span>
+          </div>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <select

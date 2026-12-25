@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { ArrowRight, Globe2, LogIn, Sparkles, UserPlus, X } from "lucide-react";
-import { loginAccount, parseOnboardingText, registerAccount } from "../services/api";
+import React, { useRef, useState } from "react";
+import { ArrowRight, Globe2, LogIn, Mic, Sparkles, Square, UserPlus, X } from "lucide-react";
+import { dictateVoice, loginAccount, parseOnboardingText, registerAccount } from "../services/api";
 import type { DemoSessionResponse, LanguageOption } from "../types/api";
 
 interface Props {
@@ -30,6 +30,52 @@ export const OnboardingModal: React.FC<Props> = ({
 
   // 1-sentence Sarvam 105B onboarding input
   const [introText, setIntroText] = useState("");
+  const [dictating, setDictating] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+
+  const handleToggleDictate = async () => {
+    if (dictating) {
+      recorderRef.current?.stop();
+      setDictating(false);
+      return;
+    }
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size < 100) return;
+        setParsing(true);
+        try {
+          const res = await dictateVoice(
+            blob,
+            preferredLanguage,
+            "First-time fitness onboarding intro: age, height, weight, diet, dinner budget, gym access, injuries."
+          );
+          if (res.text) setIntroText((prev) => (prev ? `${prev} ${res.text}` : res.text));
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Voice dictation failed.");
+        } finally {
+          setParsing(false);
+        }
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setDictating(true);
+    } catch {
+      setError("Microphone permission denied or unavailable.");
+    }
+  };
 
   // Auth fields
   const [username, setUsername] = useState("");
@@ -292,20 +338,36 @@ export const OnboardingModal: React.FC<Props> = ({
                 placeholder='e.g. "I am Karthik, 21, 68kg, hostel veg, 30 min evenings, ₹70 dinner budget, right knee hurts when squatting"'
                 className="w-full rounded-xl border border-hairline bg-[#0B120E] px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-ember focus:outline-none"
               />
-              <div className="mt-2 flex items-center justify-between gap-2">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-ink-muted">
                   {sarvamMode === "live"
                     ? "Auto-fills the form below — you confirm before saving."
                     : "Manual mode active — fill in the quick form below."}
                 </span>
-                <button
-                  type="button"
-                  disabled={parsing || !introText.trim() || sarvamMode !== "live"}
-                  onClick={handleMagicParse}
-                  className="shrink-0 rounded-full bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
-                >
-                  {parsing ? "Parsing…" : "Auto-fill"}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={parsing || sarvamMode !== "live"}
+                    onClick={handleToggleDictate}
+                    title="Dictate your intro with Sarvam Dictate"
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                      dictating
+                        ? "bg-danger text-white"
+                        : "border border-ember/45 bg-[#1D160B] text-champagne hover:border-ember disabled:opacity-45"
+                    }`}
+                  >
+                    {dictating ? <Square className="h-3 w-3" /> : <Mic className="h-3 w-3 text-ember" />}
+                    {dictating ? "Stop" : "Dictate"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={parsing || !introText.trim() || sarvamMode !== "live"}
+                    onClick={handleMagicParse}
+                    className="shrink-0 rounded-full bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
+                  >
+                    {parsing ? "Parsing…" : "Auto-fill"}
+                  </button>
+                </div>
               </div>
               {welcomeNote && (
                 <p className="mt-2 rounded-lg border border-sage/30 bg-sage-soft px-2.5 py-1.5 text-[11px] text-sage">

@@ -20,9 +20,29 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 - **Epistemically Honest Nutrition:** `NULL` stays `NULL` (never zero), lower-bound totals with mass-based data coverage %, explicit incomplete-day states, unit-scaled `% RDA / ₹` dinner recommendations, per-user editable hostel/mess food prices (`UserFoodPriceOverride`), and B12/Vitamin D marked `"Not assessable from food logs"`.
 - **Tamil-English Voice Loop (Server-Side Sarvam AI):**
   - **Saaras v4** (`POST /speech-to-text`, `mode="codemix"`) — Tanglish push-to-talk STT
-  - **Sarvam 105B Conversations** (`POST /v2/chat/completions`, `json_object` + 2-shot) — structured proposal extraction (never mutates state without user confirmation)
-  - **Bulbul v3** (`POST /text-to-speech`) — cached on-click Tamil spoken explanation of Plan Diff & Exercise Form Cues
-  - **Transliterate** (`POST /transliterate`) — lazy LRU-cached fallback for Tamil food alias matching
+  - **Sarvam 105B Conversations** (`POST /v2/chat/completions`, `json_object` + 2-shot) — structured proposal & 1-sentence onboarding extraction (never mutates state without user confirmation)
+  - **Bulbul v3** (`POST /text-to-speech`) — cached on-click Tamil/Indian-language spoken explanations
+  - **Mayura / Sarvam Translate** (`POST /translate`) — 10 Indian languages with bounded LRU cache
+  - **Sarvam Document AI** (`POST /doc-ai/v1/job/parse`) — hostel mess menu / nutrition label scan into **ConfirmCard**
+  - **Sarvam Dictate** (`POST /v2/dictate`) — clean voice dictation with custom Indian food/gym vocabulary (Onboarding & Mid-Workout Coach)
+  - **Sarvam Prism** (`POST /v2/systemone`) — structured `pain_risk` / `intent_domain` / `urgency` safety triage gate
+  - **Sarvam Token Factory** (`POST /v2/chat/completions`, open-weight `glm5.3-flash`) — grounded weekly Progress recap brief
+
+---
+
+## Sarvam AI Product Matrix
+
+| Product | Status | Backend Client / Route | UI Entry Point | Fallback (`degraded_manual`) |
+| :--- | :---: | :--- | :--- | :--- |
+| **Sarvam 105B** | Live | `sarvam/llm.py`, `interpret/extraction.py`, `interpret/onboarding.py` | Living Plan parser & 1-Sentence Onboarding | Manual form entry |
+| **Saaras v4** | Live | `sarvam/stt.py` · `POST /api/voice/transcribe` | Sticky `MicBar` push-to-talk | Text input |
+| **Bulbul v3** | Live | `sarvam/tts.py` · `POST /api/tts` | Plan Diff `Listen`, Exercise Guide & Coach cues | On-screen text |
+| **Mayura Translate** | Live | `sarvam/translate.py` · `POST /api/tts`, `/api/progress/recap` | Settings 10-language selector | Original English/Tamil text |
+| **Document AI** | Live | `sarvam/doc_ai.py` · `POST /api/document/parse` | Nutrition → **Scan Menu / Label** | Quick food search / paste |
+| **Dictate** | Live | `sarvam/dictate.py` · `POST /api/voice/dictate` | Onboarding **Dictate** & Train **Mid-Workout Coach** | Text input |
+| **Sarvam Prism** | Live | `sarvam/prism.py` · `POST /api/triage/prism` | Train → **Mid-Workout Voice Coach** triage | Deterministic keyword triage |
+| **Token Factory** | Live | `sarvam/token_factory.py` · `POST /api/progress/recap` | Progress → **Weekly Recap Brief** | Deterministic SQLite recap |
+| **Content Studio** | Dashboard-only | *No public REST API on `docs.sarvam.ai`* | Not faked in code (manual dubbing optional) | — |
 
 ---
 

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ExerciseGuideDrawer, type GuideExerciseInput } from "./ExerciseGuideDrawer";
 import { ExerciseVisual } from "./ExerciseVisual";
+import { WorkoutCoachPanel } from "./WorkoutCoachPanel";
 import { clearSafetyFlag, fetchExercises, logWorkoutSet, savePreferredExercises, submitFeedback } from "../services/api";
 import type { ExerciseCatalogItem, ExerciseSubstitute, PlanBundle, WorkoutItem } from "../types/api";
 
@@ -31,6 +32,7 @@ interface Props {
   onRequireConsent?: () => void;
   onPreferredSaved: (ids: string[], nextPlan: PlanBundle) => void;
   onPlanUpdated?: (nextPlan: PlanBundle) => void;
+  onCoachText?: (text: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -46,6 +48,7 @@ export const TrainView: React.FC<Props> = ({
   onRequireConsent,
   onPreferredSaved,
   onPlanUpdated,
+  onCoachText,
   onNotify,
 }) => {
   const [doneSets, setDoneSets] = useState<Record<string, boolean>>({});
@@ -290,6 +293,16 @@ export const TrainView: React.FC<Props> = ({
           </div>
         </div>
       </div>
+
+      <WorkoutCoachPanel
+        preferredLanguage={preferredLanguage}
+        preferredLanguageLabel={preferredLanguageLabel}
+        hasConsent={hasConsent}
+        sarvamMode={sarvamMode}
+        onRequireConsent={onRequireConsent}
+        onCoachText={onCoachText}
+        onNotify={onNotify}
+      />
 
       {/* Collapsible Exercise Preference Picker (46-exercise library) */}
       {pickerOpen && (

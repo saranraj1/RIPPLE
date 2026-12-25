@@ -1003,6 +1003,13 @@ export default function App() {
             {tab === "nutrition" && !pending?.proposal && (
               <NutritionView
                 refreshToken={nutritionRefresh}
+                hasConsent={Boolean(consentAt)}
+                sarvamMode={sarvamMode}
+                onRequireConsent={() => setConsentOpen(true)}
+                onDocumentParsed={(interp) => {
+                  setPending(interp);
+                  setStatusMsg("Document AI extracted items — please review and confirm before logging.");
+                }}
                 onPlanUpdated={(pb) => {
                   setPlanBundle(pb);
                   setSnapshotHash(pb.snapshot_hash);
@@ -1029,11 +1036,23 @@ export default function App() {
                   setPlanBundle(nextPlan);
                   setSnapshotHash(nextPlan.snapshot_hash);
                 }}
+                onCoachText={(t) => {
+                  setTranscript(t);
+                  setTab("living");
+                }}
                 onNotify={handleNotify}
               />
             )}
 
-            {tab === "progress" && !pending?.proposal && <ProgressView />}
+            {tab === "progress" && !pending?.proposal && (
+              <ProgressView
+                preferredLanguage={preferredLanguage}
+                preferredLanguageLabel={activeLangMeta?.native || "தமிழ்"}
+                hasConsent={Boolean(consentAt)}
+                sarvamMode={sarvamMode}
+                onRequireConsent={() => setConsentOpen(true)}
+              />
+            )}
 
             {tab === "settings" && !pending?.proposal && (
               <div className="ripple-card mx-auto w-full max-w-3xl space-y-5 rounded-2xl p-6 sm:p-8">

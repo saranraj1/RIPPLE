@@ -168,6 +168,70 @@ export async function clearSafetyFlag(region?: string): Promise<PlanBundle> {
   return handleJson(res);
 }
 
+export async function dictateVoice(
+  blob: Blob,
+  languageCode: string,
+  contextText?: string
+): Promise<{ text: string; language_code: string; latency_ms: number; product: string }> {
+  const form = new FormData();
+  const ext = blob.type.includes("mp4") ? "mp4" : blob.type.includes("ogg") ? "ogg" : "webm";
+  form.append("file", blob, `dictate.${ext}`);
+  form.append("language_code", languageCode);
+  if (contextText) form.append("context_text", contextText);
+  const res = await fetch("/api/voice/dictate", {
+    method: "POST",
+    headers: authHeaders(),
+    body: form,
+  });
+  return handleJson(res);
+}
+
+export async function triageWithPrism(text: string): Promise<{
+  pain_risk: boolean;
+  intent_domain: string;
+  urgency: string;
+  source: string;
+  latency_ms: number;
+}> {
+  const res = await fetch("/api/triage/prism", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ text }),
+  });
+  return handleJson(res);
+}
+
+export async function parseDocumentMenu(
+  file: File,
+  languageCode = "en-IN"
+): Promise<InterpretResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("language_code", languageCode);
+  const res = await fetch("/api/document/parse", {
+    method: "POST",
+    headers: authHeaders(),
+    body: form,
+  });
+  return handleJson(res);
+}
+
+export async function generateWeeklyRecap(languageCode?: string): Promise<{
+  recap: string;
+  model: string;
+  source: string;
+  language_code: string;
+  translated: boolean;
+  latency_ms: number;
+}> {
+  const res = await fetch("/api/progress/recap", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ language_code: languageCode || null }),
+  });
+  return handleJson(res);
+}
+
 export async function acceptConsent(): Promise<{ accepted: boolean; consent_sarvam_at: string }> {
   const res = await fetch("/api/consent", {
     method: "POST",

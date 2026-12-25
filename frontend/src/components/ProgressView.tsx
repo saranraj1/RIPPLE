@@ -1,17 +1,77 @@
-import React, { useEffect, useState } from "react";
-import { Activity, Calendar, Check, Layers, ThumbsUp } from "lucide-react";
-import { fetchProgressWeek } from "../services/api";
+import React, { useEffect, useRef, useState } from "react";
+import { Activity, Calendar, Check, Layers, Sparkles, ThumbsUp, Volume2 } from "lucide-react";
+import { fetchProgressWeek, generateWeeklyRecap, synthesizeTts } from "../services/api";
 import type { ProgressWeekResponse } from "../types/api";
 
-export const ProgressView: React.FC = () => {
+interface Props {
+  preferredLanguage?: string;
+  preferredLanguageLabel?: string;
+  hasConsent?: boolean;
+  sarvamMode?: "live" | "degraded_manual";
+  onRequireConsent?: () => void;
+}
+
+export const ProgressView: React.FC<Props> = ({
+  preferredLanguage = "ta-IN",
+  preferredLanguageLabel = "தமிழ்",
+  hasConsent = false,
+  sarvamMode = "live",
+  onRequireConsent,
+}) => {
   const [data, setData] = useState<ProgressWeekResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recap, setRecap] = useState<{ text: string; source: string; model: string } | null>(null);
+  const [recapBusy, setRecapBusy] = useState(false);
+  const [ttsBusy, setTtsBusy] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     fetchProgressWeek()
       .then(setData)
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load progress."));
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
   }, []);
+
+  const handleGenerateRecap = async () => {
+    setRecapBusy(true);
+    setError(null);
+    try {
+      const res = await generateWeeklyRecap(preferredLanguage);
+      setRecap({ text: res.recap, source: res.source, model: res.model });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not generate weekly recap.");
+    } finally {
+      setRecapBusy(false);
+    }
+  };
+
+  const handleSpeakRecap = async () => {
+    if (!recap) return;
+    if (!hasConsent) {
+      onRequireConsent?.();
+      return;
+    }
+    setTtsBusy(true);
+    try {
+      const res = await synthesizeTts(recap.text, {
+        languageCode: preferredLanguage,
+        translate: false,
+      });
+      if (audioRef.current) audioRef.current.pause();
+      const audio = new Audio(`data:audio/${res.codec || "wav"};base64,${res.audio_base64}`);
+      audioRef.current = audio;
+      await audio.play();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not play recap audio.");
+    } finally {
+      setTtsBusy(false);
+    }
+  };
 
   if (error) {
     return (
@@ -72,6 +132,49 @@ export const ProgressView: React.FC = () => {
             <span className="text-ember">↓{data.feedback_summary.reject}</span>
           </p>
         </div>
+      </div>
+
+      <div className="ripple-card-ember flex flex-col gap-3 rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-champagne">
+              <Sparkles className="h-4 w-4 text-ember" />
+              Weekly Recap Brief (Token Factory)
+            </p>
+            <p className="text-[11px] text-ink-muted">
+              Grounded strictly in your SQLite counts · translated into {preferredLanguageLabel} via Mayura.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={recapBusy}
+              onClick={handleGenerateRecap}
+              className="min-h-[36px] rounded-full bg-ember px-4 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
+            >
+              {recapBusy ? "Generating…" : recap ? "Regenerate Recap" : "Generate Recap"}
+            </button>
+            {recap && sarvamMode === "live" && (
+              <button
+                type="button"
+                disabled={ttsBusy}
+                onClick={handleSpeakRecap}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-hairline bg-surface-inner px-3.5 text-xs font-semibold text-champagne hover:border-ember/50 disabled:opacity-45"
+              >
+                <Volume2 className="h-3.5 w-3.5 text-ember" />
+                {ttsBusy ? "Speaking…" : `Listen · ${preferredLanguageLabel}`}
+              </button>
+            )}
+          </div>
+        </div>
+        {recap && (
+          <div className="rounded-xl border border-hairline bg-canvas/70 px-4 py-3 text-xs leading-relaxed text-ink">
+            <p>{recap.text}</p>
+            <p className="mt-2 font-mono text-[10px] text-ink-muted">
+              source: {recap.source} · model: {recap.model}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5">

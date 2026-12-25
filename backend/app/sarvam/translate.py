@@ -4,6 +4,7 @@ from collections import OrderedDict
 
 import httpx
 
+from app.core.config import settings
 from app.core.languages import normalize_language_code
 from app.sarvam.client import SarvamError, sarvam_request
 
@@ -47,7 +48,7 @@ async def translate_text(
     try:
         resp = await sarvam_request(
             "POST",
-            "/translate",
+            f"{settings.sarvam_base_url}/translate",
             json_body=payload,
             timeout_s=10.0,
             transport=transport,
