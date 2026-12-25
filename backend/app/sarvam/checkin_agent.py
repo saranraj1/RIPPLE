@@ -18,8 +18,8 @@ STEP_PROMPTS_EN: dict[str, str] = {
         "Got it. Any joint pain, sharp pinching, or sore muscles I should protect today?"
     ),
     "constraints": (
-        "Last one — is the gym open or home workout today, how many minutes do you have, "
-        "and what is your dinner budget?"
+        "Final question: is the gym open or are you doing a home workout today, "
+        "how many minutes do you have, and what is your dinner budget?"
     ),
     "done": (
         "All set! I've pulled everything together for your review. "

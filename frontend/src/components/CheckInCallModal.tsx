@@ -15,8 +15,8 @@ import {
 import {
   checkinComplete,
   checkinTurn,
-  dictateVoice,
   synthesizeTts,
+  transcribeAudioBlob,
   type CheckInStep,
 } from "../services/api";
 import type { InterpretResponse } from "../types/api";
@@ -263,7 +263,13 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
     }
     let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       if (!mountedRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -280,25 +286,29 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         stream?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
         if (!mountedRef.current) return;
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-        if (blob.size < 100) return;
+        const actualMime = (recorder.mimeType || "audio/webm").split(";")[0];
+        const ext = actualMime.includes("mp4") ? "mp4" : "webm";
+        const blob = new Blob(chunksRef.current, { type: actualMime });
+        if (blob.size < 1500) {
+          setError("Recording was too short or silent. Speak clearly for 2+ seconds or type your reply.");
+          return;
+        }
         setBusy(true);
         try {
-          const d = await dictateVoice(
-            blob,
-            preferredLanguage,
-            "Daily fitness check-in call: sleep hours, fatigue, pain/soreness, gym access, workout time, dinner budget."
-          );
+          // Use live-verified Saaras v4 codemix STT (avoids /v2/dictate silence hallucinations like "ஆமாம்.")
+          const res = await transcribeAudioBlob(blob, `checkin.${ext}`);
           if (!mountedRef.current) return;
           busyRef.current = false;
           setBusy(false);
-          if (d.text) {
-            await submitUserTurn(d.text, true);
+          const transcriptText = (res.transcript || "").trim();
+          if (transcriptText) {
+            await submitUserTurn(transcriptText, true);
           } else {
-            setError("Didn't catch that — try speaking closer or typing your reply.");
+            setError("Didn't catch clear speech — try speaking closer or typing your reply.");
           }
         } catch (err) {
           if (mountedRef.current) {
+            busyRef.current = false;
             setBusy(false);
             setError(err instanceof Error ? err.message : "Voice transcription failed.");
           }
@@ -561,7 +571,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
             </div>
           )}
           <p className="mt-2 text-center text-[10px] text-ink-muted/70">
-            Powered by Dictate · Prism · 105B · Bulbul v3 — nothing mutates until you confirm.
+            Powered by Saaras v4 · Prism · 105B · Bulbul v3 — nothing mutates until you confirm.
           </p>
         </div>
       </div>
