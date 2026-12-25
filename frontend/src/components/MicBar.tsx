@@ -175,15 +175,15 @@ export const MicBar: React.FC<Props> = ({
   return (
     <div className="space-y-3">
       {showChips && (
-        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
           {SAMPLE_CHIPS.map(({ icon: Icon, text }) => (
             <button
               key={text}
               type="button"
               onClick={() => onTranscriptChange(text)}
-              className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-white/10 bg-[#111917] px-3.5 py-1.5 text-xs text-ink transition hover:border-volt/50 hover:bg-[#16221E]"
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs text-ink transition hover:border-ember/50 hover:bg-surface-inner"
             >
-              <Icon className="h-3.5 w-3.5 text-volt" />
+              <Icon className="h-3.5 w-3.5 text-ember" />
               <span>{text}</span>
             </button>
           ))}
@@ -196,16 +196,16 @@ export const MicBar: React.FC<Props> = ({
           onClick={recording ? stopRecording : startRecording}
           disabled={disabled || transcribing || parsing}
           aria-label={recording ? "Stop recording" : "Start push-to-talk recording"}
-          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-semibold transition ${
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border font-semibold transition ${
             recording
-              ? "bg-red-500 text-white shadow-[0_0_20px_rgba(239,68,68,0.5)]"
-              : "volt-glow bg-volt text-[#0A0F0D] hover:bg-volt-hover disabled:opacity-40"
+              ? "border-danger bg-danger text-[#140A09] shadow-[0_0_20px_rgba(229,115,104,0.45)]"
+              : "ember-glow border-ember/50 bg-[#1B160D] text-ember hover:bg-ember hover:text-[#140E05] disabled:opacity-40"
           }`}
         >
           {recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
         </button>
 
-        <div className="flex min-h-[52px] flex-1 items-center gap-2 rounded-full border border-white/10 bg-[#0D1312] pl-4 pr-1.5 focus-within:border-volt/50">
+        <div className="flex min-h-[52px] flex-1 items-center gap-2 rounded-full border border-hairline bg-[#0B1410] pl-4 pr-1.5 focus-within:border-ember/55">
           <input
             type="text"
             value={transcript}
@@ -223,7 +223,7 @@ export const MicBar: React.FC<Props> = ({
                   : `Recording (${seconds}s) — speak closer / check mic`
                 : transcribing
                 ? "Transcribing Tanglish via Saaras v4…"
-                : "Tell me what changed today..."
+                : "Talk to RIPPLE or type what changed today..."
             }
             aria-live="polite"
             className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
@@ -236,7 +236,7 @@ export const MicBar: React.FC<Props> = ({
               onParse();
             }}
             disabled={!transcript.trim() || parsing || recording || transcribing}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-volt px-5 py-2 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover disabled:opacity-40"
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-ember px-5 py-2 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>{parsing ? "Parsing..." : "Parse"}</span>

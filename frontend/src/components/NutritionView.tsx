@@ -36,7 +36,7 @@ const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) =>
   return (
     <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
       <svg className="h-12 w-12 -rotate-90" viewBox="0 0 52 52">
-        <circle cx="26" cy="26" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4.5" />
+        <circle cx="26" cy="26" r={r} fill="none" stroke="rgba(234,216,183,0.14)" strokeWidth="4.5" />
         <circle
           cx="26"
           cy="26"
@@ -139,19 +139,20 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-3">
-            <span className="h-8 w-1 rounded-full bg-volt" aria-hidden="true" />
-            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              Logged intake with <span className="text-volt">honest coverage</span>
-            </h1>
-          </div>
-          <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-white/10 bg-[#111917] px-3.5 py-1.5 text-xs text-ink-muted">
-            <Calendar className="h-3.5 w-3.5 text-ink" />
+          <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
+            <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
+            Nutrition
+          </p>
+          <h1 className="font-display text-3xl font-semibold italic tracking-tight text-champagne sm:text-4xl">
+            Logged intake with honest coverage
+          </h1>
+          <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs text-ink-muted">
+            <Calendar className="h-3.5 w-3.5 text-champagne" />
             <span className="font-medium text-ink tabular-nums">
               {assess ? `${assess.complete_days} of ${assess.days} days complete` : "Loading…"}
             </span>
             <span>· Incomplete days are never counted as zero</span>
-            <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
+            <span className="rounded-full border border-sage/35 bg-sage-soft px-2 py-0.5 text-[10px] font-medium text-sage">
               Live SQLite
             </span>
           </div>
@@ -162,10 +163,10 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
             type="button"
             disabled={busy}
             onClick={handleToggleComplete}
-            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+            className={`min-h-[42px] rounded-full px-5 py-2 text-xs font-semibold transition ${
               day.is_complete
-                ? "border border-volt/40 bg-[#122017] text-volt"
-                : "bg-volt text-[#0A0F0D] hover:bg-volt-hover"
+                ? "border border-sage/45 bg-sage-soft text-sage"
+                : "ember-glow bg-ember text-[#140E05] hover:bg-ember-hover"
             }`}
           >
             {day.is_complete ? "✓ Today marked complete" : "Mark today complete"}
@@ -206,14 +207,14 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
                     </p>
                     <p className="mt-0.5 truncate text-lg font-bold text-ink tabular-nums">{displayVal}</p>
                   </div>
-                  <RadialRing pct={cov} color={isWarn ? "#F5B041" : "#C6F94A"} />
+                  <RadialRing pct={cov} color={isWarn ? "#E6A44C" : "#8AB870"} />
                 </div>
               </div>
               <div
                 className={`mt-4 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
                   isWarn
-                    ? "border-amber/35 bg-amber/10 text-amber"
-                    : "border-volt/25 bg-volt/10 text-volt"
+                    ? "border-ember/35 bg-[#1E170C] text-ember"
+                    : "border-sage/30 bg-sage-soft text-sage"
                 }`}
               >
                 <Info className="h-3.5 w-3.5 shrink-0" />
@@ -274,19 +275,19 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
               ? "Insufficient logging"
               : `${Math.round(cov)}% covered`;
           return (
-            <div key={code} className="min-w-0 rounded-xl border border-white/10 bg-surface-inner p-3.5">
+            <div key={code} className="min-w-0 rounded-xl border border-hairline bg-surface-inner p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate whitespace-nowrap text-xs font-medium text-ink-muted">
                   {entry?.label || NUTRIENT_LABELS[code] || code}
                 </span>
-                <span className={`shrink-0 text-[10px] font-semibold tabular-nums ${isWarn ? "text-amber" : "text-volt"}`}>
+                <span className={`shrink-0 text-[10px] font-semibold tabular-nums ${isWarn ? "text-ember" : "text-sage"}`}>
                   {Math.round(cov)}%
                 </span>
               </div>
-              <p className="mt-1 text-base font-bold text-ink tabular-nums">{displayVal}</p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <p className="mt-1 text-base font-bold text-champagne tabular-nums">{displayVal}</p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[rgba(234,216,183,0.12)]">
                 <div
-                  className={`h-full rounded-full ${isWarn ? "bg-amber" : "bg-volt"}`}
+                  className={`h-full rounded-full ${isWarn ? "bg-ember" : "bg-sage"}`}
                   style={{ width: `${Math.max(0, Math.min(100, cov))}%` }}
                 />
               </div>
@@ -366,7 +367,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
                   type="button"
                   disabled={busy}
                   onClick={() => handleAdd(f)}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-volt px-2.5 py-1 text-xs font-semibold text-[#0A0F0D] hover:bg-volt-hover disabled:opacity-40"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-ember px-3 py-1 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-40"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add

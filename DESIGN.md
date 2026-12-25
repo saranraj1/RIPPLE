@@ -1,48 +1,54 @@
-# RIPPLE — UI/UX & Visual Design System
+# RIPPLE — Design System (`DESIGN.md`)
 
-- **Version:** `2.0.0` *(Updated 2026-12-25 — Obsidian + Volt Athletic Telemetry, matching user-approved mockups)*
+- **Version:** `3.0.0` (Forest-Obsidian Editorial)
 - **Last Updated:** `2026-12-25`
-- **Status:** `LOCKED & IMPLEMENTED`
-- **Direction:** **Obsidian + Volt Telemetry** — Carbon-black canvas, flowing lime-emerald "ripple" wave ribbons, high-contrast electric lime accent, crisp `1px` translucent borders, `tabular-nums`, and balanced `Inter` + `Noto Sans Tamil` typography.
-- **Related Docs:** [PRD.md](PRD.md) · [TRD.md](TRD.md) · [SPECS.md](SPECS.md)
+- **Status:** Implemented in `frontend/` (synced with Tailwind config & components)
 
 ---
 
-## 1. Exact Design Tokens
+## 1. Visual Direction
+**Forest-Obsidian Editorial** — calm, warm dark telemetry pairing deep forest-obsidian surfaces with champagne italic serif display typography (`Cormorant Garamond`), sage-green healthy states (`#8AB870`), ember-amber primary CTAs and `R11` overrides (`#E6A44C`), and crisp 1px warm hairline borders.
 
-| Token | Value | Usage |
-| :--- | :--- | :--- |
-| `canvas` | `#080C0B` | Matte obsidian background |
-| `rail` | `#0B100F` | Persistent left sidebar rail |
-| `surface` | `#101715` | Primary bento cards & modals |
-| `surface-inner` | `#141D1A` | Nested exercise/meal/diff rows |
-| `surface-muted` | `#13181A` | Non-assessable neutral cards (B12, Vitamin D) |
-| `ink` | `#F2F6F4` | Primary text |
-| `ink-muted` | `#8C9A94` | Secondary labels, muted strikethrough deltas |
-| `volt` | `#C6F94A` | Brand mark, active nav pill, mic button, changed metrics, `Parse`/`Confirm`/`Listen` CTAs (`#0A0F0D` ink) |
-| `amber` | `#F5B041` | Amber readiness, Iron insufficient-data ring & pill |
-| `danger` | `#F87171` | Removed exercise (`R2`), pain flag (`R8`) |
-| `border-subtle` | `rgba(255,255,255,0.08)` | Default hairline card/row borders |
-| `border-volt` | `rgba(198,249,74,0.28)` | Active emerald/lime card & input highlights |
-| `border-amber` | `rgba(245,176,65,0.35)` | Amber alert card/strip borders |
-| `border-danger` | `rgba(248,113,113,0.35)` | Red removal / pain flag borders |
-
-**Typography:** `Inter` + `Noto Sans Tamil` (`tabular-nums` on every metric, duration, ₹ price, percentage, and set/rep prescription).
+### Non-Negotiable Honesty Rules
+- Never display fabricated readiness percentages (`78%`) or fake trendline deltas (`+12% ↑`).
+- Show real `Green / Amber / Red` readiness states with explicit deterministic reasons.
+- Keep `NULL` as `Unknown` (never `0`) and Vitamin B12 / D as `"Not assessable from food logs"`.
+- Zero heavy stock photos or 3D renders — lightweight CSS hairlines + inline SVG (`RippleWaves`, `ExerciseMotion`, `ProgressView` bars) keep cold loads fast and `360px` mobile readable.
 
 ---
 
-## 2. Core Screens
+## 2. Color Tokens (`frontend/tailwind.config.js`)
 
-1. **Living Plan (`/`):** Left sidebar rail (`RIPPLE` wave logo + lime active pill), top bar (date pill + `Synthetic demo` badge), `Living Plan` heading with lime underline, unified Readiness + Constraints strip, 3-column grid (**Workout**, **Dinner**, **Plan Diff & Why** with `▶ Listen · தமிழ்` button), bottom 3 Tanglish chips + glowing lime mic pill dock, and live persisted Day 1 events feed.
-2. **Confirm Input (overlay/focused card):** Quoted Tanglish transcript container, 3-column parsed constraint strip (`time_min`, `budget_inr`, `past workout`) + editable meals, green `No pain flag detected` / red pain warning bar, `✦ Confirm & Replan` + `Cancel`.
-3. **Honest Nutrition View (`Nutrition` tab):** `Logged intake with honest coverage`, 5-column nutrient cards with SVG radial coverage rings (`Protein`, `Calcium`, `Iron`) and neutral non-assessable cards (`Vitamin B12`, `Vitamin D`), 7-day completeness tile strip, and non-diagnostic footer disclaimer.
-4. **Secondary Views (`Train`, `Progress`, `Settings`):** Clean placeholders wired to existing session/consent/delete controls ready for Days 2–4 backend endpoints.
+| Token | Value | Role |
+|---|---|---|
+| `canvas` | `#070E0B` | Main viewport background |
+| `rail` | `#0A130F` | Desktop sidebar rail |
+| `surface` | `#0F1A15` | Primary bento cards |
+| `surface-inner` | `#13201A` | Nested rows, inputs, pills |
+| `surface-muted` | `#111917` | Honest non-assessable cards (`B12`, `Vit D`) |
+| `ink` | `#F3EADA` | Primary warm text |
+| `ink-muted` | `#9BA398` | Secondary labels & metadata |
+| `champagne` | `#EAD8B7` | Serif headings & hero numbers |
+| `hairline` | `rgba(234, 216, 183, 0.14)` | Thin 1px warm borders |
+| `sage` | `#8AB870` | Healthy states, complete days, radial rings, checks |
+| `sage-soft` | `#132318` | Healthy tinted pills & badges |
+| `ember` | `#E6A44C` | Primary CTAs (`Confirm & Replan`, `Listen · தமிழ்`, `Make default`, `Save`, `Mark today complete`), active sidebar hairline, `R11` overrides |
+| `ember-hover` | `#F0B562` | Ember hover state |
+| `danger` | `#E57368` | `R8` pain exclusions & `Delete All My Data` |
 
 ---
 
-## 3. Guardrails & Accessibility
+## 3. Typography
+- **Display Serif:** `Cormorant Garamond` (italic `500/600/700`) + `Noto Sans Tamil` fallback — page titles, hero metrics (`28 min`, `₹53`, `5 / 7`), modal titles.
+- **UI Sans:** `Inter` + `Noto Sans Tamil` — body copy, pills, buttons, Tamil script clarity, `tabular-nums` alignment on all numbers.
 
-- Minimum `44×44px` tap targets on mobile; responsive collapse at `768px` and `390px` (zero horizontal overflow).
-- Wave background SVG uses `pointer-events: none` and respects `prefers-reduced-motion`.
-- Never display fake certainty for `NULL` or non-assessable nutrients (`B12`, `Vitamin D`).
-- Clearly badge **Arun**'s synthetic preview state (`Synthetic demo`).
+---
+
+## 4. Navigation & Core Surfaces (5 Working Tabs Only)
+1. **Living Plan** — Readiness/constraints strip, 3-column bento (`Workout`, `Dinner`, `Plan Diff & Why` + ember `Listen · தமிழ்`), standing constraint promotion banner, collapsible raw event log.
+2. **Nutrition** — 5 hero nutrient honesty cards (`Protein`, `Calcium`, `Iron`, `B12`, `Vit D`), `Macros & Fibre`, `More Micronutrients`, live-count `Quick Food Log`, `7-Day Completeness`.
+3. **Train** — `Customize Library` grid/list picker with lightweight SVG `ExerciseMotion` previews, `Swap`, ember-highlighted `R11 · Suggested override` card + `+ Add to preferred`, set toggles, 60s rest timer.
+4. **Progress** — Champagne serif KPIs, `7-Day Food Log Consistency`, real-data inline SVG bar chart (`logged_item_count` per day).
+5. **Settings** — Centered warm hairline card with `Sarvam API` status pill, `Sarvam AI Consent` (`Revoke` / `Review`), and `Delete All My Data`.
+- **Persistent Bottom Dock:** Push-to-talk `MicBar` (live RMS meter) + text input + 3 Tanglish sample chips.
+- **Overlays:** `ConsentModal` (ember CTA) & `ConfirmCard` (champagne constraint strip, editable meal rows, ambiguity `<select>`, ember `Confirm & Replan`).

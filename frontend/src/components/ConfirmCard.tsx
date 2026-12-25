@@ -75,13 +75,15 @@ export const ConfirmCard: React.FC<Props> = ({
   );
 
   return (
-    <div className="ripple-card rounded-2xl p-5 shadow-2xl sm:p-6">
+    <div className="ripple-card-ember rounded-2xl p-5 shadow-2xl sm:p-6">
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <MessageSquare className="h-5 w-5 text-volt" />
+          <MessageSquare className="h-5 w-5 text-ember" />
           <div>
-            <h3 className="text-base font-semibold text-ink">Confirm Input</h3>
-            <p className="text-xs text-ink-muted tabular-nums">
+            <h3 className="font-display text-2xl font-semibold italic leading-none text-champagne">
+              Confirm Input
+            </h3>
+            <p className="mt-1 text-xs text-ink-muted tabular-nums">
               Parsed in {latencyMs} ms · Nothing saves until you confirm
             </p>
           </div>
@@ -90,52 +92,52 @@ export const ConfirmCard: React.FC<Props> = ({
           type="button"
           onClick={onCancel}
           aria-label="Cancel proposal"
-          className="rounded-lg p-1.5 text-ink-muted hover:bg-white/5 hover:text-ink"
+          className="rounded-full border border-hairline p-1.5 text-ink-muted hover:text-ink"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
       {/* Quoted Tanglish input box */}
-      <div className="mb-4 rounded-xl border border-volt/25 bg-[#0F1915] px-4 py-3.5 text-sm leading-relaxed text-ink sm:text-base">
-        <span className="mr-1.5 font-serif text-lg text-volt">&ldquo;</span>
+      <div className="mb-4 rounded-xl border border-hairline bg-[#09120E] px-4 py-3.5 text-sm leading-relaxed text-ink sm:text-base">
+        <span className="mr-1.5 font-serif text-xl text-ember">&ldquo;</span>
         {rawText}
-        <span className="ml-1.5 font-serif text-lg text-volt">&rdquo;</span>
+        <span className="ml-1.5 font-serif text-xl text-ember">&rdquo;</span>
       </div>
 
-      {/* 3-column horizontal parsed strip matching mockup */}
-      <div className="mb-4 grid grid-cols-1 divide-y divide-white/10 rounded-xl border border-white/10 bg-surface-inner sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      {/* 3-column horizontal parsed strip */}
+      <div className="mb-4 grid grid-cols-1 divide-y divide-[rgba(234,216,183,0.12)] rounded-xl border border-hairline bg-surface-inner sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="flex items-center gap-3 px-4 py-3">
-          <Timer className="h-5 w-5 shrink-0 text-volt" />
+          <Timer className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
             <p className="text-ink-muted">time_min</p>
-            <p className="text-sm font-semibold text-ink tabular-nums">
+            <p className="font-display text-2xl font-semibold leading-tight text-champagne tabular-nums">
               {timeConstraint ? String(timeConstraint.value) : "—"}{" "}
-              <span className="text-xs font-normal text-ink-muted">
+              <span className="font-sans text-xs font-normal text-ink-muted">
                 ({timeConstraint?.applies_to || "workout"})
               </span>
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3 px-4 py-3">
-          <Wallet className="h-5 w-5 shrink-0 text-volt" />
+          <Wallet className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
             <p className="text-ink-muted">budget_inr</p>
-            <p className="text-sm font-semibold text-ink tabular-nums">
+            <p className="font-display text-2xl font-semibold leading-tight text-champagne tabular-nums">
               {budgetConstraint ? `₹${budgetConstraint.value}` : "—"}{" "}
-              <span className="text-xs font-normal text-ink-muted">
+              <span className="font-sans text-xs font-normal text-ink-muted">
                 ({budgetConstraint?.applies_to || "dinner"})
               </span>
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3 px-4 py-3">
-          <Dumbbell className="h-5 w-5 shrink-0 text-volt" />
+          <Dumbbell className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
             <p className="text-ink-muted">past workout</p>
-            <p className="text-sm font-semibold text-ink">
+            <p className="font-display text-2xl font-semibold leading-tight text-champagne">
               {edited.workout_reference.muscle || "—"}{" "}
-              <span className="text-xs font-normal text-ink-muted">
+              <span className="font-sans text-xs font-normal text-ink-muted">
                 ({edited.workout_reference.when || "none"})
               </span>
             </p>
@@ -288,7 +290,7 @@ export const ConfirmCard: React.FC<Props> = ({
           type="button"
           onClick={handleConfirm}
           disabled={busy}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-volt px-7 py-2.5 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover disabled:opacity-40"
+          className="ember-glow inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-ember px-8 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
         >
           <Sparkles className="h-4 w-4" />
           <span>{busy ? "Saving..." : "Confirm & Replan"}</span>
@@ -296,7 +298,7 @@ export const ConfirmCard: React.FC<Props> = ({
         <button
           type="button"
           onClick={onCancel}
-          className="min-h-[44px] rounded-xl border border-white/15 bg-surface-inner px-7 py-2.5 text-sm font-medium text-ink-muted hover:text-ink"
+          className="min-h-[44px] rounded-full border border-hairline bg-surface-inner px-8 py-2.5 text-sm font-medium text-ink-muted hover:text-ink"
         >
           Cancel
         </button>

@@ -24,63 +24,131 @@ export const ProgressView: React.FC = () => {
     return <div className="ripple-card rounded-2xl p-6 text-sm text-ink-muted">Loading weekly progress…</div>;
   }
 
+  const maxLogged = Math.max(1, ...data.day_completeness.map((d) => d.logged_item_count));
+
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold text-ink sm:text-3xl">
-          Weekly <span className="text-volt">Progress</span>
+        <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
+          <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
+          Progress
+        </p>
+        <h1 className="font-display text-4xl font-semibold italic text-champagne sm:text-5xl">
+          Weekly Progress
         </h1>
-        <p className="mt-1 text-xs text-ink-muted">Live rollup from SQLite events and plan history.</p>
+        <p className="mt-1 text-xs text-ink-muted">
+          Live rollup from SQLite events and plan history.
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="ripple-card-volt rounded-2xl p-4">
-          <Calendar className="mb-2 h-5 w-5 text-volt" />
+        <div className="ripple-card-sage rounded-2xl p-4 sm:p-5">
+          <Calendar className="mb-2 h-4 w-4 text-sage" />
           <p className="text-xs text-ink-muted">Complete Food Days</p>
-          <p className="mt-1 text-2xl font-bold text-ink tabular-nums">
-            {data.complete_food_days} / {data.window_days}
+          <p className="mt-1 font-display text-4xl font-semibold italic text-champagne tabular-nums">
+            {data.complete_food_days} <span className="text-2xl text-ink-muted">/ {data.window_days}</span>
           </p>
         </div>
-        <div className="ripple-card rounded-2xl p-4">
-          <Activity className="mb-2 h-5 w-5 text-volt" />
+        <div className="ripple-card rounded-2xl p-4 sm:p-5">
+          <Activity className="mb-2 h-4 w-4 text-champagne" />
           <p className="text-xs text-ink-muted">Sets Logged</p>
-          <p className="mt-1 text-2xl font-bold text-ink tabular-nums">{data.sets_logged}</p>
+          <p className="mt-1 font-display text-4xl font-semibold italic text-champagne tabular-nums">
+            {data.sets_logged}
+          </p>
         </div>
-        <div className="ripple-card rounded-2xl p-4">
-          <Layers className="mb-2 h-5 w-5 text-volt" />
+        <div className="ripple-card rounded-2xl p-4 sm:p-5">
+          <Layers className="mb-2 h-4 w-4 text-champagne" />
           <p className="text-xs text-ink-muted">Plans Generated</p>
-          <p className="mt-1 text-2xl font-bold text-ink tabular-nums">{data.plans_generated}</p>
+          <p className="mt-1 font-display text-4xl font-semibold italic text-champagne tabular-nums">
+            {data.plans_generated}
+          </p>
         </div>
-        <div className="ripple-card rounded-2xl p-4">
-          <ThumbsUp className="mb-2 h-5 w-5 text-volt" />
+        <div className="ripple-card-ember rounded-2xl p-4 sm:p-5">
+          <ThumbsUp className="mb-2 h-4 w-4 text-ember" />
           <p className="text-xs text-ink-muted">Plan Feedback</p>
-          <p className="mt-1 text-2xl font-bold text-ink tabular-nums">
-            {data.feedback_summary.accept} ↑ · {data.feedback_summary.reject} ↓
+          <p className="mt-1 font-display text-4xl font-semibold italic text-champagne tabular-nums">
+            <span className="text-sage">↑{data.feedback_summary.accept}</span>{" "}
+            <span className="text-ink-muted">·</span>{" "}
+            <span className="text-ember">↓{data.feedback_summary.reject}</span>
           </p>
         </div>
       </div>
 
-      <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5">
-        <span className="shrink-0 text-sm font-semibold text-ink">7-Day Food Log Consistency</span>
-        <div className="grid flex-1 grid-cols-4 gap-2.5 sm:grid-cols-7">
+      <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:p-5">
+        <div className="flex items-center gap-2">
+          <Calendar className="h-4 w-4 text-champagne" />
+          <span className="text-sm font-semibold text-ink">7-Day Food Log Consistency</span>
+        </div>
+        <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-7">
           {data.day_completeness.map((d) => (
             <div
               key={d.date}
               className={`flex flex-col items-center gap-2 rounded-xl border py-3 ${
-                d.is_complete ? "border-volt/35 bg-[#122017]" : "border-white/10 bg-[#0E1415]"
+                d.is_complete
+                  ? "border-sage/40 bg-sage-soft"
+                  : "border-hairline bg-surface-inner"
               }`}
             >
               <span className="text-xs font-medium text-ink">{d.label}</span>
               {d.is_complete ? (
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-volt text-[#0A0F0D]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[#09120D]">
                   <Check className="h-3.5 w-3.5 stroke-[3]" />
                 </span>
               ) : (
-                <span className="h-6 w-6 rounded-full border-2 border-white/25" />
+                <span className="h-6 w-6 rounded-full border-2 border-[rgba(234,216,183,0.22)]" />
               )}
+              <span className="text-[10px] text-ink-muted tabular-nums">
+                {d.logged_item_count} item{d.logged_item_count === 1 ? "" : "s"}
+              </span>
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Real-data inline SVG bar chart (no fabricated series!) */}
+      <div className="ripple-card rounded-2xl p-4 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-ink">Logged Food Items per Day (Real 7-Day Count)</h2>
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
+            <span className="h-2.5 w-2.5 rounded-sm bg-sage" />
+            Complete
+            <span className="ml-2 h-2.5 w-2.5 rounded-sm bg-ember/70" />
+            Incomplete
+          </span>
+        </div>
+        <svg viewBox="0 0 560 130" className="h-36 w-full" role="img" aria-label="Logged food items per day">
+          <line x1="20" y1="102" x2="540" y2="102" stroke="rgba(234,216,183,0.16)" strokeWidth="1" />
+          {data.day_completeness.map((d, idx) => {
+            const x = 44 + idx * 72;
+            const ratio = d.logged_item_count / maxLogged;
+            const barH = d.logged_item_count === 0 ? 4 : Math.max(12, Math.round(ratio * 76));
+            const y = 102 - barH;
+            const fill =
+              d.logged_item_count === 0
+                ? "rgba(234,216,183,0.12)"
+                : d.is_complete
+                ? "#8AB870"
+                : "#E6A44C";
+            return (
+              <g key={d.date}>
+                <rect x={x} y={y} width="36" height={barH} rx="6" fill={fill} />
+                <text
+                  x={x + 18}
+                  y={y - 6}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fill="#EAD8B7"
+                  opacity={d.logged_item_count > 0 ? 1 : 0.4}
+                >
+                  {d.logged_item_count}
+                </text>
+                <text x={x + 18} y="120" textAnchor="middle" fontSize="11" fill="#9BA398">
+                  {d.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
       </div>
     </div>
   );

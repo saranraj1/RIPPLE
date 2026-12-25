@@ -28,11 +28,13 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="ripple-card-volt w-full max-w-md rounded-2xl p-6 shadow-2xl">
-        <div className="mb-3 flex items-center gap-2 text-volt">
-          <ShieldCheck className="h-5 w-5" />
-          <h2 className="text-lg font-semibold text-ink">Voice &amp; AI Processing Consent</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div className="ripple-card-ember w-full max-w-md rounded-2xl p-6 shadow-2xl">
+        <div className="mb-3 flex items-center gap-2.5 text-ember">
+          <ShieldCheck className="h-5 w-5 shrink-0" />
+          <h2 className="font-display text-2xl font-semibold italic text-champagne">
+            Voice &amp; AI Processing Consent
+          </h2>
         </div>
         <p className="mb-3 text-sm leading-relaxed text-ink-muted">
           Audio clips and meal/workout text you submit are sent from RIPPLE&apos;s server to{" "}
@@ -46,18 +48,18 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
             href="https://www.sarvam.ai/privacy-policy"
             target="_blank"
             rel="noreferrer"
-            className="text-volt underline"
+            className="text-ember underline"
           >
             Sarvam AI Privacy Policy
           </a>
         </p>
 
-        <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/10 bg-surface-inner p-3 text-sm text-ink">
+        <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-hairline bg-surface-inner p-3 text-sm text-ink">
           <input
             type="checkbox"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-[#C6F94A]"
+            className="mt-0.5 h-4 w-4 accent-[#E6A44C]"
           />
           <span>I consent to sending my voice/text inputs to Sarvam AI for processing.</span>
         </label>
@@ -69,14 +71,14 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
             type="button"
             disabled={!checked || busy}
             onClick={handleAccept}
-            className="min-h-[44px] flex-1 rounded-xl bg-volt px-4 py-2.5 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover disabled:opacity-40"
+            className="min-h-[44px] flex-1 rounded-full bg-ember px-4 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
           >
             {busy ? "Saving..." : "Accept & Continue"}
           </button>
           <button
             type="button"
             onClick={onManualOnly}
-            className="min-h-[44px] rounded-xl border border-white/15 bg-surface-inner px-4 py-2.5 text-sm font-medium text-ink-muted hover:text-ink"
+            className="min-h-[44px] rounded-full border border-hairline bg-surface-inner px-4 py-2.5 text-sm font-medium text-ink-muted hover:text-ink"
           >
             Manual Only
           </button>
