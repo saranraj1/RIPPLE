@@ -2,9 +2,19 @@
 
 **Your day changes. Your fitness plan adapts.**
 
+**Live App:** https://ripple-hj5b.onrender.com · **9 Sarvam AI APIs** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **57/57 Tests Passing** · **Docker Verified**
+
 RIPPLE is an adaptive, context-aware personal fitness intelligence system built for the **Sarvam AI Year-End Hackathon (Track 02: Hit the Gym)**. It coordinates nutrition, exercise, and recovery through one evolving `ContextSnapshot` and speaks natural Tamil-English (Tanglish).
 
 > **Engineering Principle:** Sarvam understands and communicates. Deterministic engines calculate and decide. The context engine remembers. The Ripple planner coordinates. The user remains in control.
+
+---
+
+## Screenshots (Live Build)
+
+| Living Plan & Full-Day Meals (`₹180` Split) | Tamil Check-In Call Voice Agent | Honest Nutrition & Quick Food Log |
+| :---: | :---: | :---: |
+| ![Living Plan](docs/screenshots/living-plan.png) | ![Check-In Call](docs/screenshots/checkin-call.png) | ![Nutrition](docs/screenshots/nutrition-log.png) |
 
 ---
 
@@ -37,7 +47,7 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
   - **Sarvam Dictate** (`POST /v2/dictate`) — clean voice dictation with custom Indian food/gym vocabulary (Onboarding & Mid-Workout Coach)
   - **Sarvam Prism** (`POST /v2/systemone`) — structured `pain_risk` / `intent_domain` / `urgency` safety triage gate
   - **Sarvam Token Factory** (`POST /v2/chat/completions`, open-weight `glm5.3-flash`) — grounded weekly Progress recap brief
-  - **In-App Check-In Call Voice Agent** (`POST /api/checkin/turn`, `POST /api/checkin/complete`) — 3-turn `Dictate` → `Prism` → `Mayura` → `Bulbul v3` → `105B` check-in handing off strictly to **ConfirmCard** (never mutates DB directly)
+  - **In-App Check-In Call Voice Agent** (`POST /api/checkin/turn`, `POST /api/checkin/complete`) — 3-turn `Saaras v4` codemix → `Prism` → `Mayura` → `Bulbul v3` → `105B` check-in handing off strictly to **ConfirmCard** (never mutates DB directly)
 - **Full-Day Meals & Budget (`₹180` Default):** Slot-aware `Breakfast (₹45) · Lunch (₹65) · Dinner (₹70)` planning with cross-slot variety, backward-compatible `plan["dinner"]`, explicit `Today · X% mass covered` vs `7d:` status labeling, and live dinner budget adaptation.
 
 ---
@@ -107,13 +117,13 @@ cd C:\project\RIPPLE\backend
 ### Deploy on Render (Blueprint — Single Origin Docker)
 1. Push this repo to GitHub.
 2. In [Render Dashboard](https://dashboard.render.com/), click **New + → Blueprint** and select `saranraj1/RIPPLE`.
-3. Render automatically reads [render.yaml](render.yaml) (Docker runtime, health check `/api/health`, `RIPPLE_ENV=production`, `RIPPLE_ENABLE_DEMO=true`, auto-generated `RIPPLE_SESSION_SECRET`). Note: Render free tier SQLite storage is ephemeral.
+3. Render automatically reads [render.yaml](render.yaml) (Docker runtime, managed Postgres `ripple-db` wired to `DATABASE_URL`, health check `/api/health`, `RIPPLE_ENV=production`, `RIPPLE_ENABLE_DEMO=true`, auto-generated `RIPPLE_SESSION_SECRET`).
 4. Paste your **`SARVAM_API_KEY`** when prompted and click **Apply**.
 
 ### Deploy via Docker Manually
 ```powershell
 docker build -t ripple-app .
-docker run -p 8000:8000 -e RIPPLE_ENV=demo -e SARVAM_API_KEY="YOUR_KEY" ripple-app
+docker run -p 8000:8000 -e RIPPLE_ENV=production -e RIPPLE_ENABLE_DEMO=true -e RIPPLE_SESSION_SECRET="CHANGE_ME" -e SARVAM_API_KEY="YOUR_KEY" ripple-app
 ```
 
 ---
