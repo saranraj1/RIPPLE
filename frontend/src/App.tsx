@@ -100,6 +100,8 @@ export default function App() {
   const [promotions, setPromotions] = useState<ConstraintPromotion[]>([]);
   const [replanning, setReplanning] = useState(false);
   const [showRawEvents, setShowRawEvents] = useState(false);
+  const [xrayMode, setXrayMode] = useState(false);
+  const [ripplePulseKey, setRipplePulseKey] = useState(0);
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Listen · தமிழ்");
   const [languages, setLanguages] = useState<LanguageOption[]>([
@@ -290,21 +292,34 @@ export default function App() {
     }
   };
 
-  const handleToggleGym = async () => {
+  const triggerQuickRipple = async (
+    body: { gym_ok?: boolean; time_min?: number; budget_inr?: number },
+    labelText: string
+  ) => {
     if (!planBundle) return;
     setReplanning(true);
+    setErrorMsg(null);
     try {
-      const nextGymOk = !planBundle.plan.constraints.gym_ok;
-      const pb = await replanToday({ gym_ok: nextGymOk });
+      const pb = await replanToday(body);
       setPlanBundle(pb);
       setSnapshotHash(pb.snapshot_hash);
+      setRipplePulseKey((k) => k + 1);
       fetchConstraintPromotions().then((pr) => setPromotions(pr.items)).catch(() => {});
-      setStatusMsg(nextGymOk ? "Gym set to open — gym movements restored." : "Gym closed (R3) — swapped to home-suitable exercises.");
+      setStatusMsg(`Ripple applied: ${labelText}. Workout & dinner adapted together.`);
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : "Could not replan.");
     } finally {
       setReplanning(false);
     }
+  };
+
+  const handleToggleGym = async () => {
+    if (!planBundle) return;
+    const nextGymOk = !planBundle.plan.constraints.gym_ok;
+    await triggerQuickRipple(
+      { gym_ok: nextGymOk },
+      nextGymOk ? "Gym open — gym movements restored" : "Gym closed — swapped to home-suitable exercises"
+    );
   };
 
   const handleLanguageChange = async (code: string) => {
@@ -607,12 +622,90 @@ export default function App() {
                     <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
                     Daily Adaptive Plan
                   </p>
-                  <h1 className="font-display text-4xl font-semibold italic tracking-tight text-champagne sm:text-5xl">
-                    Living Plan
-                  </h1>
-                  <p className="mt-1 font-display text-base italic text-ink-muted">
-                    Your day changes. Your fitness plan adapts.
-                  </p>
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
+                        <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
+                        Living Plan
+                      </p>
+                      <h1 className="font-display text-4xl font-semibold italic tracking-tight text-champagne sm:text-5xl">
+                        {(() => {
+                          const hr = new Date().getHours();
+                          const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+                          const first = (userLabel || "friend").split(" ")[0];
+                          return `${greet}, ${first}.`;
+                        })()}
+                      </h1>
+                      <p className="mt-1 font-display text-base italic text-ink-muted">
+                        Change one thing about your day — watch both workout &amp; dinner bend together.
+                      </p>
+                    </div>
+
+                    {/* Coach View vs Judge/Engineer X-Ray Toggle */}
+                    <div className="inline-flex rounded-full border border-hairline bg-surface-inner p-1 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setXrayMode(false)}
+                        className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
+                          !xrayMode ? "bg-ember text-[#140E05]" : "text-ink-muted hover:text-champagne"
+                        }`}
+                      >
+                        Coach View
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setXrayMode(true)}
+                        className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
+                          xrayMode ? "bg-sage text-[#09120D]" : "text-ink-muted hover:text-champagne"
+                        }`}
+                      >
+                        Why / X-Ray
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Interactive 1-Tap Ripple Trigger Strip */}
+                  {planBundle && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
+                        Test a ripple:
+                      </span>
+                      <button
+                        type="button"
+                        disabled={replanning}
+                        onClick={() => triggerQuickRipple({ time_min: 20 }, "Only 20 min today")}
+                        className="min-h-[32px] rounded-full border border-hairline bg-surface-inner px-3 font-medium text-champagne transition hover:border-ember/60 disabled:opacity-50"
+                      >
+                        Only 20 min
+                      </button>
+                      <button
+                        type="button"
+                        disabled={replanning}
+                        onClick={() => triggerQuickRipple({ budget_inr: 60 }, "₹60 dinner budget")}
+                        className="min-h-[32px] rounded-full border border-hairline bg-surface-inner px-3 font-medium text-champagne transition hover:border-ember/60 disabled:opacity-50"
+                      >
+                        ₹60 dinner
+                      </button>
+                      <button
+                        type="button"
+                        disabled={replanning}
+                        onClick={handleToggleGym}
+                        className="min-h-[32px] rounded-full border border-hairline bg-surface-inner px-3 font-medium text-champagne transition hover:border-ember/60 disabled:opacity-50"
+                      >
+                        {planBundle.plan.constraints.gym_ok ? "No gym today" : "Back in gym"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={replanning}
+                        onClick={() =>
+                          triggerQuickRipple({ time_min: 45, budget_inr: 120, gym_ok: true }, "Reset to full day")
+                        }
+                        className="min-h-[32px] rounded-full border border-white/10 px-3 text-ink-muted transition hover:border-sage/50 hover:text-sage disabled:opacity-50"
+                      >
+                        Full day
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Unified Status & Constraints Strip (Live from Ripple Planner — NO fake %!) */}
@@ -698,7 +791,12 @@ export default function App() {
                 {planBundle && (
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
                     {/* Workout Card */}
-                    <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
+                    <section
+                      key={`wk-${ripplePulseKey}`}
+                      className={`ripple-card flex flex-col justify-between rounded-2xl p-5 ${
+                        ripplePulseKey > 0 ? "ripple-pulse-wave" : ""
+                      }`}
+                    >
                       <div>
                         <div className="mb-3 flex items-center justify-between">
                           <div className="flex items-center gap-2">
@@ -707,9 +805,11 @@ export default function App() {
                               Workout
                             </h2>
                           </div>
-                          <span className="rounded-full border border-sage/35 bg-sage-soft px-2.5 py-0.5 text-[10px] font-medium text-sage">
-                            Live Planner
-                          </span>
+                          {xrayMode && (
+                            <span className="rounded-full border border-sage/35 bg-sage-soft px-2.5 py-0.5 text-[10px] font-medium text-sage">
+                              Live Planner
+                            </span>
+                          )}
                         </div>
 
                         <div className="mb-4 flex items-baseline gap-2">
@@ -793,18 +893,25 @@ export default function App() {
                     </section>
 
                     {/* Dinner Card */}
-                    <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
+                    <section
+                      key={`dn-${ripplePulseKey}`}
+                      className={`ripple-card flex flex-col justify-between rounded-2xl p-5 ${
+                        ripplePulseKey > 0 ? "ripple-pulse-wave" : ""
+                      }`}
+                    >
                       <div>
                         <div className="mb-3 flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <Utensils className="h-4 w-4 text-champagne" />
                             <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne">
-                              Dinner
+                              Mess / Home Dinner
                             </h2>
                           </div>
-                          <span className="rounded-full border border-sage/35 bg-sage-soft px-2.5 py-0.5 text-[10px] font-medium text-sage">
-                            Live Planner
-                          </span>
+                          {xrayMode && (
+                            <span className="rounded-full border border-sage/35 bg-sage-soft px-2.5 py-0.5 text-[10px] font-medium text-sage">
+                              Live Planner
+                            </span>
+                          )}
                         </div>
 
                         <div className="mb-4 flex items-baseline gap-2.5">
@@ -951,7 +1058,8 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Collapsible Event Log (default closed for clean Living Plan view) */}
+                {/* Collapsible Event Log — visible in Why / X-Ray Mode */}
+                {xrayMode && (
                 <section className="ripple-card rounded-2xl px-4 py-3">
                   <button
                     type="button"
@@ -997,6 +1105,7 @@ export default function App() {
                     </div>
                   )}
                 </section>
+                )}
               </>
             )}
 

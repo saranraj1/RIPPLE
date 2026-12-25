@@ -1,5 +1,18 @@
 import React, { useRef, useState } from "react";
-import { ArrowRight, Globe2, LogIn, Mic, Sparkles, Square, UserPlus, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Dumbbell,
+  Globe2,
+  LogIn,
+  Mic,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Utensils,
+  X,
+} from "lucide-react";
 import { dictateVoice, loginAccount, parseOnboardingText, registerAccount } from "../services/api";
 import type { DemoSessionResponse, LanguageOption } from "../types/api";
 
@@ -13,6 +26,7 @@ interface Props {
 }
 
 const ALLERGEN_OPTIONS = ["dairy", "egg", "nuts", "soy", "gluten"];
+const QUICK_LANGS = ["ta-IN", "hi-IN", "te-IN", "en-IN"];
 
 export const OnboardingModal: React.FC<Props> = ({
   open,
@@ -22,11 +36,12 @@ export const OnboardingModal: React.FC<Props> = ({
   onTryDemo,
   onClose,
 }) => {
-  const [mode, setMode] = useState<"welcome" | "signup" | "login">("welcome");
+  const [step, setStep] = useState<"welcome" | "step1" | "step2" | "reveal" | "login">("welcome");
   const [busy, setBusy] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [welcomeNote, setWelcomeNote] = useState<string | null>(null);
+  const [createdSession, setCreatedSession] = useState<DemoSessionResponse | null>(null);
 
   // 1-sentence Sarvam 105B onboarding input
   const [introText, setIntroText] = useState("");
@@ -34,6 +49,25 @@ export const OnboardingModal: React.FC<Props> = ({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+
+  // Auth fields
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+
+  // Profile fields
+  const [label, setLabel] = useState("");
+  const [preferredLanguage, setPreferredLanguage] = useState("ta-IN");
+  const [goal, setGoal] = useState<"muscle_gain" | "fat_loss" | "general_fitness">("muscle_gain");
+  const [experienceLevel, setExperienceLevel] = useState<"beginner" | "intermediate">("beginner");
+  const [dietType, setDietType] = useState<"veg" | "vegan" | "eggetarian" | "non_veg">("eggetarian");
+  const [allergens, setAllergens] = useState<string[]>([]);
+  const [dinnerBudget, setDinnerBudget] = useState<string>("90");
+  const [timeMin, setTimeMin] = useState<string>("40");
+  const [gymOk, setGymOk] = useState(true);
+  const [painInput, setPainInput] = useState("");
+  const [consentSarvam, setConsentSarvam] = useState(true);
+
+  if (!open) return null;
 
   const handleToggleDictate = async () => {
     if (dictating) {
@@ -60,7 +94,7 @@ export const OnboardingModal: React.FC<Props> = ({
           const res = await dictateVoice(
             blob,
             preferredLanguage,
-            "First-time fitness onboarding intro: age, height, weight, diet, dinner budget, gym access, injuries."
+            "First-time fitness onboarding intro: name, diet, dinner budget, workout time, gym access, injuries."
           );
           if (res.text) setIntroText((prev) => (prev ? `${prev} ${res.text}` : res.text));
         } catch (err) {
@@ -77,28 +111,6 @@ export const OnboardingModal: React.FC<Props> = ({
     }
   };
 
-  // Auth fields
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-
-  // Profile fields
-  const [label, setLabel] = useState("");
-  const [preferredLanguage, setPreferredLanguage] = useState("ta-IN");
-  const [goal, setGoal] = useState<"muscle_gain" | "fat_loss" | "general_fitness">("muscle_gain");
-  const [experienceLevel, setExperienceLevel] = useState<"beginner" | "intermediate">("beginner");
-  const [dietType, setDietType] = useState<"veg" | "vegan" | "eggetarian" | "non_veg">("eggetarian");
-  const [allergens, setAllergens] = useState<string[]>([]);
-  const [age, setAge] = useState<string>("");
-  const [heightCm, setHeightCm] = useState<string>("");
-  const [weightKg, setWeightKg] = useState<string>("");
-  const [dinnerBudget, setDinnerBudget] = useState<string>("90");
-  const [timeMin, setTimeMin] = useState<string>("40");
-  const [gymOk, setGymOk] = useState(true);
-  const [painInput, setPainInput] = useState("");
-  const [consentSarvam, setConsentSarvam] = useState(true);
-
-  if (!open) return null;
-
   const handleMagicParse = async () => {
     if (!introText.trim()) return;
     setParsing(true);
@@ -107,7 +119,7 @@ export const OnboardingModal: React.FC<Props> = ({
     try {
       const res = await parseOnboardingText(introText.trim(), preferredLanguage);
       if (!res.ok || !res.proposal) {
-        setError(res.error || "Could not parse your intro. Fill in the fields below manually.");
+        setError(res.error || "Could not parse your intro. Pick your preferences below.");
         return;
       }
       const p = res.proposal;
@@ -117,9 +129,6 @@ export const OnboardingModal: React.FC<Props> = ({
       if (p.experience_level) setExperienceLevel(p.experience_level);
       if (p.diet_type) setDietType(p.diet_type);
       if (p.allergens?.length) setAllergens(p.allergens);
-      if (p.age != null) setAge(String(p.age));
-      if (p.height_cm != null) setHeightCm(String(p.height_cm));
-      if (p.weight_kg != null) setWeightKg(String(p.weight_kg));
       if (p.dinner_budget_inr != null) setDinnerBudget(String(Math.round(p.dinner_budget_inr)));
       if (p.time_min != null) setTimeMin(String(p.time_min));
       if (p.gym_ok != null) setGymOk(p.gym_ok);
@@ -144,9 +153,9 @@ export const OnboardingModal: React.FC<Props> = ({
         preferred_language: preferredLanguage,
         goal,
         experience_level: experienceLevel,
-        age: age ? Number(age) : null,
-        height_cm: heightCm ? Number(heightCm) : null,
-        weight_kg: weightKg ? Number(weightKg) : null,
+        age: null,
+        height_cm: null,
+        weight_kg: null,
         diet_type: dietType,
         allergens,
         dinner_budget_inr: Number(dinnerBudget) || 90,
@@ -159,7 +168,8 @@ export const OnboardingModal: React.FC<Props> = ({
           .filter(Boolean),
         consent_sarvam: consentSarvam,
       });
-      onAuthenticated(session);
+      setCreatedSession(session);
+      setStep("reveal");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create your account.");
     } finally {
@@ -197,25 +207,60 @@ export const OnboardingModal: React.FC<Props> = ({
     setAllergens((prev) => (prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]));
   };
 
+  const displayName = (createdSession?.label || label || username || "friend").split(" ")[0];
+  const day1Plan = createdSession?.plan_bundle?.plan;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040806]/88 p-4 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040806]/90 p-4 backdrop-blur-md">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="onboarding-title"
-        className="ripple-card max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl border-hairline p-6 sm:p-7"
+        className="ripple-card max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border-hairline p-6 sm:p-8"
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
+        {/* Minimal step dots for guided flow */}
+        {(step === "step1" || step === "step2" || step === "reveal") && (
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              {["step1", "step2", "reveal"].map((s, idx) => {
+                const active = step === s;
+                const done =
+                  (step === "step2" && idx === 0) ||
+                  (step === "reveal" && idx < 2);
+                return (
+                  <span
+                    key={s}
+                    className={`h-1.5 rounded-full transition-all ${
+                      active ? "w-7 bg-ember" : done ? "w-3 bg-sage" : "w-3 bg-white/15"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-muted">
+              {step === "step1" ? "Step 1 of 3" : step === "step2" ? "Step 2 of 3" : "Your Day 1"}
+            </span>
+          </div>
+        )}
+
+        <div className="mb-5 flex items-start justify-between gap-3">
           <div>
             <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
               <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />
-              Adaptive Fitness Intelligence
+              RIPPLE
             </p>
-            <h2 id="onboarding-title" className="font-display text-3xl font-semibold italic text-champagne sm:text-4xl">
-              {mode === "welcome" ? "Welcome to RIPPLE" : mode === "signup" ? "Create Your Plan" : "Sign In"}
+            <h2
+              id="onboarding-title"
+              className="font-display text-3xl font-semibold italic leading-tight text-champagne sm:text-4xl"
+            >
+              {step === "welcome" && "Your plan should bend with your day."}
+              {step === "step1" && "First, what should I call you?"}
+              {step === "step2" && `Tell me your rhythm, ${label.trim().split(" ")[0] || "friend"}.`}
+              {step === "reveal" && `Ready, ${displayName}.`}
+              {step === "login" && "Welcome back."}
             </h2>
           </div>
-          {onClose && (
+          {onClose && step !== "reveal" && (
             <button
               type="button"
               aria-label="Close"
@@ -233,32 +278,30 @@ export const OnboardingModal: React.FC<Props> = ({
           </div>
         )}
 
-        {mode === "welcome" && (
+        {/* WELCOME */}
+        {step === "welcome" && (
           <div className="space-y-4">
             <p className="text-sm leading-relaxed text-ink-muted">
-              Your day changes. Your fitness plan adapts. Create your own private plan in 30 seconds using one sentence with <span className="text-champagne">Sarvam 105B</span>, or jump straight into the live demo.
+              Slept 5 hours? Only 20 minutes? ₹60 for dinner? RIPPLE adapts <span className="text-champagne">both</span> your workout and hostel meal together — in your Indian language.
             </p>
-
             <button
               type="button"
               disabled={busy}
               onClick={() => {
                 setError(null);
-                setMode("signup");
+                setStep("step1");
               }}
               className="ember-glow flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-ember px-5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover"
             >
-              <UserPlus className="h-4 w-4" />
-              Start My Plan (1-Sentence AI Onboarding)
+              Build My Plan
               <ArrowRight className="h-4 w-4" />
             </button>
-
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleDemoClick}
-                className="flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-sage/45 bg-sage-soft px-4 text-xs font-semibold text-sage transition hover:bg-sage/20"
+                className="flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-sage/45 bg-sage-soft px-4 text-xs font-semibold text-sage transition hover:bg-sage/20"
               >
                 <Sparkles className="h-4 w-4" />
                 {busy ? "Loading…" : "Try Live Demo (Arun)"}
@@ -268,9 +311,9 @@ export const OnboardingModal: React.FC<Props> = ({
                 disabled={busy}
                 onClick={() => {
                   setError(null);
-                  setMode("login");
+                  setStep("login");
                 }}
-                className="flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-hairline bg-surface-inner px-4 text-xs font-semibold text-champagne transition hover:border-ember/50"
+                className="flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-hairline bg-surface-inner px-4 text-xs font-semibold text-champagne transition hover:border-ember/50"
               >
                 <LogIn className="h-4 w-4" />
                 Sign In
@@ -279,7 +322,326 @@ export const OnboardingModal: React.FC<Props> = ({
           </div>
         )}
 
-        {mode === "login" && (
+        {/* STEP 1: Name & Language */}
+        {step === "step1" && (
+          <div className="space-y-5">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-champagne">Your Name</label>
+              <input
+                type="text"
+                autoFocus
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="e.g. Saran, Karthik, Priya"
+                className="min-h-[46px] w-full rounded-2xl border border-hairline bg-surface-inner px-4 text-sm text-ink placeholder:text-ink-muted focus:border-ember focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-champagne">
+                <Globe2 className="h-3.5 w-3.5 text-ember" />
+                Voice &amp; Explanation Language
+              </label>
+              <div className="mb-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {QUICK_LANGS.map((code) => {
+                  const meta = languages.find((l) => l.code === code);
+                  if (!meta) return null;
+                  const active = preferredLanguage === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => setPreferredLanguage(code)}
+                      className={`min-h-[42px] rounded-xl border px-2 text-xs font-semibold transition ${
+                        active
+                          ? "border-ember bg-ember text-[#140E05]"
+                          : "border-hairline bg-surface-inner text-champagne hover:border-ember/50"
+                      }`}
+                    >
+                      {meta.native}
+                    </button>
+                  );
+                })}
+              </div>
+              <select
+                value={preferredLanguage}
+                onChange={(e) => setPreferredLanguage(e.target.value)}
+                aria-label="All supported languages"
+                className="min-h-[38px] w-full rounded-xl border border-hairline bg-canvas px-3 text-xs text-ink-muted focus:border-ember focus:outline-none"
+              >
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.native} — {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                if (!username && label.trim()) {
+                  setUsername(
+                    label
+                      .trim()
+                      .toLowerCase()
+                      .replace(/[^a-z0-9_.-]+/g, "_")
+                      .replace(/^_+|_+$/g, "")
+                      .slice(0, 24)
+                  );
+                }
+                setStep("step2");
+              }}
+              className="ember-glow flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-ember text-sm font-semibold text-[#140E05] hover:bg-ember-hover"
+            >
+              Continue
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStep("welcome")}
+              className="flex items-center gap-1 text-xs text-ink-muted hover:text-champagne"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </button>
+          </div>
+        )}
+
+        {/* STEP 2: AI Sentence / Dictate OR Quick Visual Taps */}
+        {step === "step2" && (
+          <form onSubmit={handleRegister} className="space-y-4">
+            <div className="rounded-2xl border border-ember/35 bg-[#19140C] p-3.5">
+              <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ember">
+                <Sparkles className="h-3.5 w-3.5" />
+                Speak or type one sentence (optional)
+              </p>
+              <textarea
+                rows={2}
+                value={introText}
+                onChange={(e) => setIntroText(e.target.value)}
+                placeholder='"Hostel veg, 30 min evenings, ₹70 dinner, right knee hurts"'
+                className="w-full rounded-xl border border-hairline bg-[#0B120E] px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-ember focus:outline-none"
+              />
+              <div className="mt-2 flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  disabled={parsing || sarvamMode !== "live"}
+                  onClick={handleToggleDictate}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    dictating
+                      ? "bg-danger text-white"
+                      : "border border-ember/45 bg-[#1D160B] text-champagne hover:border-ember disabled:opacity-45"
+                  }`}
+                >
+                  {dictating ? <Square className="h-3 w-3" /> : <Mic className="h-3 w-3 text-ember" />}
+                  {dictating ? "Stop" : "Dictate"}
+                </button>
+                <button
+                  type="button"
+                  disabled={parsing || !introText.trim() || sarvamMode !== "live"}
+                  onClick={handleMagicParse}
+                  className="rounded-full bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
+                >
+                  {parsing ? "Filling…" : "Auto-fill"}
+                </button>
+              </div>
+              {welcomeNote && (
+                <p className="mt-2 rounded-lg border border-sage/30 bg-sage-soft px-2.5 py-1.5 text-[11px] text-sage">
+                  {welcomeNote}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <select
+                value={goal}
+                onChange={(e) => setGoal(e.target.value as typeof goal)}
+                aria-label="Goal"
+                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
+              >
+                <option value="muscle_gain">Muscle Gain</option>
+                <option value="fat_loss">Fat Loss</option>
+                <option value="general_fitness">General Fitness</option>
+              </select>
+              <select
+                value={dietType}
+                onChange={(e) => setDietType(e.target.value as typeof dietType)}
+                aria-label="Diet type"
+                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
+              >
+                <option value="veg">Vegetarian</option>
+                <option value="vegan">Vegan</option>
+                <option value="eggetarian">Eggetarian</option>
+                <option value="non_veg">Non-Veg</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setGymOk((v) => !v)}
+                className={`min-h-[40px] rounded-xl border px-3 text-xs font-semibold ${
+                  gymOk
+                    ? "border-sage/45 bg-sage-soft text-sage"
+                    : "border-ember/45 bg-[#1D160B] text-ember"
+                }`}
+              >
+                {gymOk ? "Gym access" : "Home / No gym"}
+              </button>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={20}
+                  max={5000}
+                  value={dinnerBudget}
+                  onChange={(e) => setDinnerBudget(e.target.value)}
+                  aria-label="Dinner budget INR"
+                  className="min-h-[40px] w-1/2 rounded-xl border border-hairline bg-surface-inner px-2.5 text-xs text-ink"
+                  title="Dinner budget (₹)"
+                />
+                <input
+                  type="number"
+                  min={10}
+                  max={180}
+                  value={timeMin}
+                  onChange={(e) => setTimeMin(e.target.value)}
+                  aria-label="Workout minutes"
+                  className="min-h-[40px] w-1/2 rounded-xl border border-hairline bg-surface-inner px-2.5 text-xs text-ink"
+                  title="Workout time (min)"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] text-ink-muted">Avoid:</span>
+              {ALLERGEN_OPTIONS.map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => toggleAllergen(a)}
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] capitalize ${
+                    allergens.includes(a)
+                      ? "border-ember bg-ember text-[#140E05]"
+                      : "border-hairline bg-surface-inner text-ink-muted"
+                  }`}
+                >
+                  {a}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="text"
+              value={painInput}
+              onChange={(e) => setPainInput(e.target.value)}
+              placeholder="Any pain/injury to protect? (e.g. right shoulder, knee — optional)"
+              className="min-h-[38px] w-full rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
+            />
+
+            <div className="grid grid-cols-1 gap-2.5 border-t border-hairline pt-3 sm:grid-cols-2">
+              <input
+                type="text"
+                required
+                minLength={3}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Username or email*"
+                aria-label="Username"
+                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember focus:outline-none"
+              />
+              <input
+                type="password"
+                required
+                minLength={4}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Passcode (4+)*"
+                aria-label="Passcode"
+                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember focus:outline-none"
+              />
+            </div>
+
+            <label className="flex items-start gap-2 text-[11px] text-ink-muted">
+              <input
+                type="checkbox"
+                checked={consentSarvam}
+                onChange={(e) => setConsentSarvam(e.target.checked)}
+                className="mt-0.5 accent-[#E6A44C]"
+              />
+              <span>Allow Sarvam AI (India data residency) for voice, translation &amp; parsing.</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="ember-glow flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-ember text-sm font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-50"
+            >
+              {busy ? "Crafting your Day 1…" : "Build My Day 1 Plan"}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStep("step1")}
+              className="flex items-center gap-1 text-xs text-ink-muted hover:text-champagne"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </button>
+          </form>
+        )}
+
+        {/* STEP 3: Calm Personal Day 1 Reveal (not a dashboard dump!) */}
+        {step === "reveal" && createdSession && day1Plan && (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted">
+              Built around your real day — {day1Plan.constraints.gym_ok ? "gym" : "home"}, {dietType}, ≈₹{Math.round(day1Plan.constraints.budget_inr)} dinner budget.
+            </p>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-hairline bg-surface-inner p-4">
+                <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-champagne">
+                  <Dumbbell className="h-3.5 w-3.5 text-ember" />
+                  Today&apos;s Session
+                </p>
+                <p className="font-display text-3xl font-semibold italic text-champagne tabular-nums">
+                  {Math.round(day1Plan.workout.estimated_min)} min
+                </p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  {day1Plan.workout.items.slice(0, 2).map((i) => i.name).join(" · ")}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-hairline bg-surface-inner p-4">
+                <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-champagne">
+                  <Utensils className="h-3.5 w-3.5 text-ember" />
+                  Mess / Home Dinner
+                </p>
+                <p className="font-display text-3xl font-semibold italic text-champagne tabular-nums">
+                  ≈₹{Math.round(day1Plan.dinner.approx_price_inr)}
+                </p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  {day1Plan.dinner.items.slice(0, 2).map((i) => i.name).join(" + ")}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-xl border border-sage/30 bg-sage-soft px-3.5 py-2.5 text-xs text-sage">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span>Kept safe: {day1Plan.preserved.join(" · ")}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onAuthenticated(createdSession)}
+              className="ember-glow flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-ember text-sm font-semibold text-[#140E05] hover:bg-ember-hover"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Enter My Living Plan
+            </button>
+          </div>
+        )}
+
+        {/* LOGIN */}
+        {step === "login" && (
           <form onSubmit={handleLogin} className="space-y-3.5">
             <div>
               <label className="mb-1 block text-xs text-ink-muted">Username or Email</label>
@@ -313,272 +675,11 @@ export const OnboardingModal: React.FC<Props> = ({
               {busy ? "Signing in…" : "Sign In"}
             </button>
             <div className="flex items-center justify-between pt-1 text-xs text-ink-muted">
-              <button type="button" onClick={() => setMode("welcome")} className="hover:text-champagne">
+              <button type="button" onClick={() => setStep("welcome")} className="hover:text-champagne">
                 ← Back
               </button>
-              <button type="button" onClick={() => setMode("signup")} className="text-ember hover:underline">
-                Need an account? Start My Plan
-              </button>
-            </div>
-          </form>
-        )}
-
-        {mode === "signup" && (
-          <form onSubmit={handleRegister} className="space-y-4">
-            {/* 1-Sentence Sarvam 105B Quick Fill */}
-            <div className="rounded-2xl border border-ember/35 bg-[#19140C] p-3.5">
-              <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ember">
-                <Sparkles className="h-3.5 w-3.5" />
-                1-Sentence AI Onboarding (Sarvam 105B)
-              </p>
-              <textarea
-                rows={2}
-                value={introText}
-                onChange={(e) => setIntroText(e.target.value)}
-                placeholder='e.g. "I am Karthik, 21, 68kg, hostel veg, 30 min evenings, ₹70 dinner budget, right knee hurts when squatting"'
-                className="w-full rounded-xl border border-hairline bg-[#0B120E] px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-ember focus:outline-none"
-              />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-ink-muted">
-                  {sarvamMode === "live"
-                    ? "Auto-fills the form below — you confirm before saving."
-                    : "Manual mode active — fill in the quick form below."}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={parsing || sarvamMode !== "live"}
-                    onClick={handleToggleDictate}
-                    title="Dictate your intro with Sarvam Dictate"
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                      dictating
-                        ? "bg-danger text-white"
-                        : "border border-ember/45 bg-[#1D160B] text-champagne hover:border-ember disabled:opacity-45"
-                    }`}
-                  >
-                    {dictating ? <Square className="h-3 w-3" /> : <Mic className="h-3 w-3 text-ember" />}
-                    {dictating ? "Stop" : "Dictate"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={parsing || !introText.trim() || sarvamMode !== "live"}
-                    onClick={handleMagicParse}
-                    className="shrink-0 rounded-full bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
-                  >
-                    {parsing ? "Parsing…" : "Auto-fill"}
-                  </button>
-                </div>
-              </div>
-              {welcomeNote && (
-                <p className="mt-2 rounded-lg border border-sage/30 bg-sage-soft px-2.5 py-1.5 text-[11px] text-sage">
-                  {welcomeNote}
-                </p>
-              )}
-            </div>
-
-            {/* Preferred Interaction Language */}
-            <div>
-              <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-champagne">
-                <Globe2 className="h-3.5 w-3.5 text-ember" />
-                Preferred Interaction Language (Voice & Explanations)
-              </label>
-              <select
-                value={preferredLanguage}
-                onChange={(e) => setPreferredLanguage(e.target.value)}
-                className="min-h-[40px] w-full rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember focus:outline-none"
-              >
-                {languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.native} — {l.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Account Credentials */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <input
-                type="text"
-                required
-                minLength={3}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Username or email*"
-                title="Letters, numbers, _, ., -, or @ (no spaces)"
-                aria-label="Username"
-                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember focus:outline-none"
-              />
-              <input
-                type="password"
-                required
-                minLength={4}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Passcode (4+)*"
-                aria-label="Passcode"
-                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember focus:outline-none"
-              />
-              <input
-                type="text"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="Display name"
-                aria-label="Display name"
-                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember focus:outline-none"
-              />
-            </div>
-
-            {/* Goal / Experience / Diet */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <select
-                value={goal}
-                onChange={(e) => setGoal(e.target.value as typeof goal)}
-                aria-label="Goal"
-                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-              >
-                <option value="muscle_gain">Muscle Gain</option>
-                <option value="fat_loss">Fat Loss</option>
-                <option value="general_fitness">General Fitness</option>
-              </select>
-              <select
-                value={experienceLevel}
-                onChange={(e) => setExperienceLevel(e.target.value as typeof experienceLevel)}
-                aria-label="Experience level"
-                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-              >
-                <option value="beginner">Beginner</option>
-                <option value="intermediate">Intermediate</option>
-              </select>
-              <select
-                value={dietType}
-                onChange={(e) => setDietType(e.target.value as typeof dietType)}
-                aria-label="Diet type"
-                className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-              >
-                <option value="veg">Vegetarian</option>
-                <option value="vegan">Vegan</option>
-                <option value="eggetarian">Eggetarian</option>
-                <option value="non_veg">Non-Veg</option>
-              </select>
-            </div>
-
-            {/* Optional body stats */}
-            <div className="grid grid-cols-3 gap-2.5">
-              <input
-                type="number"
-                min={13}
-                max={100}
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                placeholder="Age (opt)"
-                className="min-h-[38px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-              />
-              <input
-                type="number"
-                min={100}
-                max={250}
-                value={heightCm}
-                onChange={(e) => setHeightCm(e.target.value)}
-                placeholder="Height cm (opt)"
-                className="min-h-[38px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-              />
-              <input
-                type="number"
-                min={25}
-                max={300}
-                value={weightKg}
-                onChange={(e) => setWeightKg(e.target.value)}
-                placeholder="Weight kg (opt)"
-                className="min-h-[38px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-              />
-            </div>
-
-            {/* Standing defaults */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <input
-                type="number"
-                min={20}
-                max={5000}
-                value={dinnerBudget}
-                onChange={(e) => setDinnerBudget(e.target.value)}
-                placeholder="Dinner budget ₹"
-                aria-label="Dinner budget INR"
-                className="min-h-[38px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-              />
-              <input
-                type="number"
-                min={10}
-                max={180}
-                value={timeMin}
-                onChange={(e) => setTimeMin(e.target.value)}
-                placeholder="Workout min"
-                aria-label="Workout duration minutes"
-                className="min-h-[38px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-              />
-              <button
-                type="button"
-                onClick={() => setGymOk((v) => !v)}
-                className={`min-h-[38px] rounded-xl border px-3 text-xs font-medium ${
-                  gymOk
-                    ? "border-sage/45 bg-sage-soft text-sage"
-                    : "border-ember/45 bg-[#1D160B] text-ember"
-                }`}
-              >
-                {gymOk ? "Gym access: Yes" : "Home / Bodyweight"}
-              </button>
-            </div>
-
-            {/* Allergens & Pain */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[11px] text-ink-muted">Allergens:</span>
-              {ALLERGEN_OPTIONS.map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  onClick={() => toggleAllergen(a)}
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] capitalize ${
-                    allergens.includes(a)
-                      ? "border-ember bg-ember text-[#140E05]"
-                      : "border-hairline bg-surface-inner text-ink-muted"
-                  }`}
-                >
-                  {a}
-                </button>
-              ))}
-            </div>
-
-            <input
-              type="text"
-              value={painInput}
-              onChange={(e) => setPainInput(e.target.value)}
-              placeholder="Existing pain/injuries? e.g. right shoulder, knee (comma-separated, optional)"
-              className="min-h-[38px] w-full rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
-            />
-
-            <label className="flex items-start gap-2 text-[11px] text-ink-muted">
-              <input
-                type="checkbox"
-                checked={consentSarvam}
-                onChange={(e) => setConsentSarvam(e.target.checked)}
-                className="mt-0.5 accent-[#E6A44C]"
-              />
-              <span>Allow Sarvam AI (India data residency) to process my voice/text &amp; spoken cues.</span>
-            </label>
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex min-h-[44px] w-full items-center justify-center rounded-full bg-ember text-sm font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-50"
-            >
-              {busy ? "Building your Day 1 plan…" : "Create Account & Build Day 1 Plan"}
-            </button>
-
-            <div className="flex items-center justify-between text-xs text-ink-muted">
-              <button type="button" onClick={() => setMode("welcome")} className="hover:text-champagne">
-                ← Back
-              </button>
-              <button type="button" onClick={handleDemoClick} className="text-sage hover:underline">
-                Or Try Live Demo (Arun)
+              <button type="button" onClick={() => setStep("step1")} className="text-ember hover:underline">
+                New here? Build My Plan
               </button>
             </div>
           </form>
