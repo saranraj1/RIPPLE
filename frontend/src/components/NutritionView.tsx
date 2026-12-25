@@ -237,7 +237,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
       {/* Quick manual food search & log (uses 55-food DB + Tamil aliases) */}
       <div className="ripple-card rounded-2xl p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">Quick Food Log (55 South Indian &amp; Hostel Foods)</h2>
+          <h2 className="text-sm font-semibold text-ink">Quick Food Log (80 South Indian &amp; Hostel Foods)</h2>
           <span className="text-xs text-ink-muted tabular-nums">
             Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g
           </span>

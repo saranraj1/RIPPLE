@@ -40,7 +40,7 @@ Browser mic/text (Living Plan PWA — React/TS/Vite/Tailwind)
 ## Verified Status & Evaluation Results (2026-12-25)
 
 - **All 5 phases + final polish complete** on `feat/day1-vertical-slice` (`day1-demo` → `day5-ship-ready` + polish fixes).
-- **Automated suite (`pytest`):** **23 passed, 0 failed** (`12.50s`) — consent grant/revoke/gate, idempotent confirm, cascade delete, NULL≠0, coverage %, incomplete-day gating, realistic dinner composition, compound split, Tamil aliases (`milk` resolved), `R8` pain exclusion (`shoulder`/`knee`/`back`/`wrist`/`elbow`/`neck`/`ankle`), `R3` gym-closed swap + substitutes, `R1` honest time calc, 72h `recent_muscles` cutoff, constraint scope precedence, determinism, cross-domain ripple, TTS SHA-256 cache, progress rollup.
+- **Automated suite (`pytest`):** **25 passed, 0 failed** (`17.00s`) — consent grant/revoke/gate, idempotent confirm, cascade delete, NULL≠0, coverage %, incomplete-day gating, realistic dinner composition, compound split, Tamil aliases (`milk`, `அடை`, `சுண்டல்`, `whey`, `கடலை மிட்டாய்`), `R8` pain exclusion (`shoulder`/`knee`/`back`/`wrist`/`elbow`/`neck`/`ankle`) + non-dead-end alternatives (`landmine_press`, hip thrust/bridge), zero-equipment bodyweight workout, `R3` gym-closed swap + substitutes, `R1` honest time calc, 72h `recent_muscles` cutoff, constraint scope precedence, determinism, cross-domain ripple, TTS SHA-256 cache, progress rollup.
 - **Offline / `degraded_manual` check:** Verified (`SARVAM_API_KEY=""` → `sarvam_mode: "degraded_manual"`, planner rules `R3, R1, R7, R4, R5`, Nutrition, and Progress all continue working).
 - **Live 15-Utterance Tanglish Eval (`scripts/eval_tanglish.py`, 2026-12-25):**
   - Strict Pydantic v2 pass rate: **15/15 (100.0%)**
@@ -59,7 +59,7 @@ Browser mic/text (Living Plan PWA — React/TS/Vite/Tailwind)
 Copy-Item .env.example .env
 # Paste your SARVAM_API_KEY into .env
 
-# 2. Backend (seeds 55 foods, 28 exercises, and Arun's synthetic 7-day history)
+# 2. Backend (seeds 80 foods, 46 exercises, and Arun's synthetic 7-day history)
 cd C:\project\RIPPLE\backend
 .\.venv\Scripts\python.exe -m app.db.seed
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
@@ -102,7 +102,7 @@ docker run -p 8000:8000 -e SARVAM_API_KEY="YOUR_KEY" ripple-app
 
 - Voice/text is sent server-side to Sarvam AI (India data residency) only after explicit user consent.
 - Demo user **Arun** uses clearly badged synthetic 7-day history.
-- Nutrient data (`55` foods) carries `source_name: "IFCT_2017_USDA_cooked_est"` (cooked-dish estimates informed by IFCT 2017 / USDA). Reference values follow ICMR-NIN 2020 sedentary male RDAs (`protein_g: 60 g` prototype goal vs `54 g` sedentary RDA).
+- Nutrient data (`80` foods) carries `source_name: "IFCT_2017_USDA_cooked_est"` (cooked-dish estimates informed by IFCT 2017 / USDA). Reference values follow ICMR-NIN 2020 sedentary male RDAs (`protein_g: 60 g` prototype goal vs `54 g` sedentary RDA).
 - Exercise heuristic `S(e)` is an experimental engineering heuristic, not validated physiology.
 - Food prices are approximate and user-editable. RIPPLE never diagnoses deficiencies, prescribes supplements, or gives injury-rehab instructions.
 

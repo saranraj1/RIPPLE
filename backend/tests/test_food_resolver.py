@@ -59,3 +59,19 @@ async def test_milk_alias_resolves_without_ambiguity(db_session):
     )
     assert res[0]["status"] == "resolved"
     assert res[0]["food_id"] == "milk"
+
+
+@pytest.mark.asyncio
+async def test_expanded_high_value_tamil_and_gym_aliases(db_session):
+    res = await resolve_meal_items(
+        db_session,
+        [
+            {"name_as_said": "அடை", "qty": 2, "unit": None, "slot": "breakfast"},
+            {"name_as_said": "சுண்டல்", "qty": 1, "unit": None, "slot": "snack"},
+            {"name_as_said": "whey", "qty": 1, "unit": "scoop", "slot": "snack"},
+            {"name_as_said": "கடலை மிட்டாய்", "qty": 1, "unit": None, "slot": "snack"},
+        ],
+        allow_transliterate=False,
+    )
+    assert [r["food_id"] for r in res] == ["adai", "sundal", "whey_protein", "groundnut_chikki"]
+    assert all(r["status"] == "resolved" for r in res)

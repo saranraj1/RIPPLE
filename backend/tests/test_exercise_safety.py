@@ -105,3 +105,52 @@ def test_elbow_pain_excludes_tagged_and_low_time_is_not_clamped(db_session):
         tiny["superset_applied"],
     )
     assert tiny["estimated_min"] == expected_min
+
+
+def test_zero_equipment_and_r8_alternatives_exist(db_session):
+    assert db_session.query(Exercise).count() == 46
+
+    # Pure bodyweight (zero equipment, no gym)
+    bw = build_workout_session(
+        db_session,
+        goal="muscle_gain",
+        experience_level="beginner",
+        available_time_min=45,
+        gym_ok=False,
+        equipment=["bodyweight"],
+        readiness_level="green",
+        sore_regions=set(),
+        pain_items=[],
+    )
+    assert len(bw["items"]) >= 4
+    for it in bw["items"]:
+        ex = db_session.get(Exercise, it["id"])
+        assert "bodyweight" in json.loads(ex.equipment_json)
+
+    # Shoulder pain still has Landmine Angled Press (no dead-end)
+    sh = build_workout_session(
+        db_session,
+        goal="muscle_gain",
+        experience_level="beginner",
+        available_time_min=60,
+        gym_ok=True,
+        equipment=["gym_full", "dumbbells", "bodyweight"],
+        readiness_level="green",
+        sore_regions=set(),
+        pain_items=[{"region": "shoulder"}],
+    )
+    assert "landmine_press" in {i["id"] for i in sh["items"]}
+
+    # Knee pain still has hinge/glute lower-body loading
+    kn = build_workout_session(
+        db_session,
+        goal="muscle_gain",
+        experience_level="beginner",
+        available_time_min=60,
+        gym_ok=True,
+        equipment=["gym_full", "dumbbells", "bodyweight"],
+        readiness_level="green",
+        sore_regions=set(),
+        pain_items=[{"region": "knee"}],
+    )
+    assert any(i["id"] in {"seated_hip_thrust", "glute_bridge", "single_leg_glute_bridge", "bb_rdl", "db_rdl"} for i in kn["items"])
