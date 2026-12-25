@@ -85,6 +85,7 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding 
   const pointerRef = useRef({ tx: 0, ty: 0, x: 0, y: 0 });
   const exitingRef = useRef(false);
   const exitStartRef = useRef(0);
+  const exitTimerRef = useRef<number | null>(null);
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
@@ -92,8 +93,22 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding 
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prevOverflow;
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
     };
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        triggerExit(onEnterDemo);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -107,6 +122,8 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding 
 
     let width = 340;
     let height = 240;
+    let rafId = 0;
+    let drawFn: ((now: number) => void) | null = null;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -116,12 +133,14 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding 
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (prefersReduced && drawFn) {
+        drawFn(performance.now());
+      }
     };
 
     resize();
     window.addEventListener("resize", resize);
 
-    let rafId = 0;
     const t0 = performance.now();
 
     const drawFrame = (now: number) => {
@@ -359,11 +378,13 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding 
 
       if (!prefersReduced || exitingRef.current) {
         if (portal < 1) {
-          rafId = requestAnimationFrame(drawFrame);
+          drawFn = drawFrame;
+    rafId = requestAnimationFrame(drawFrame);
         }
       }
     };
 
+    drawFn = drawFrame;
     rafId = requestAnimationFrame(drawFrame);
 
     return () => {
@@ -397,7 +418,10 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding 
     exitingRef.current = true;
     exitStartRef.current = performance.now();
     setExiting(true);
-    window.setTimeout(cb, 480);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      cb();
+    }, 480);
   };
 
   return (

@@ -516,6 +516,7 @@ export default function App() {
       audioRef.current = null;
     }
     setTtsBusy(false);
+    setTtsPlaying(false);
     const activeLangNative =
       languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
     setTtsLabel(`Listen · ${activeLangNative}`);
