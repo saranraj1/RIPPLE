@@ -275,7 +275,7 @@ export const MicBar: React.FC<Props> = ({
           disabled={disabled || transcribing || parsing}
           aria-label={recording ? "Stop recording" : "Start push-to-talk recording"}
           aria-pressed={recording}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg font-semibold transition ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-semibold transition ${
             recording
               ? "bg-danger text-[#140A09]"
               : "bg-surface-inner text-ember hover:bg-ember hover:text-[#140E05] disabled:opacity-40"
@@ -284,7 +284,7 @@ export const MicBar: React.FC<Props> = ({
           {recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
         </button>
 
-        <div className="flex min-h-[46px] flex-1 items-center gap-2 rounded-lg bg-surface-inner pl-3.5 pr-1.5 focus-within:ring-1 focus-within:ring-ember">
+        <div className="flex min-h-[46px] flex-1 items-center gap-2 rounded-full bg-surface-inner pl-4 pr-1.5 focus-within:ring-1 focus-within:ring-ember">
           <input
             type="text"
             value={transcript}
@@ -325,7 +325,7 @@ export const MicBar: React.FC<Props> = ({
               onParse();
             }}
             disabled={disabled || !transcript.trim() || parsing || recording || transcribing}
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40 sm:px-4 sm:text-sm"
+            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full bg-ember px-4 py-1.5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40 sm:px-5 sm:text-sm"
           >
             <span>{parsing ? "Updating…" : "Update"}</span>
             {!parsing && <ArrowUp className="h-3.5 w-3.5" />}
