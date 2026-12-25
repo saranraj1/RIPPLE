@@ -935,6 +935,9 @@ export default function App() {
               <TrainView
                 planBundle={planBundle}
                 preferredExercises={preferredExercises}
+                sarvamMode={sarvamMode}
+                hasConsent={Boolean(consentAt)}
+                onRequireConsent={() => setConsentOpen(true)}
                 onPreferredSaved={(ids, nextPlan) => {
                   setPreferredExercises(ids);
                   setPlanBundle(nextPlan);

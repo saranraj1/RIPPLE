@@ -187,6 +187,8 @@ export interface ExerciseCatalogItem {
 export interface ExerciseSubstitute {
   id: string;
   name: string;
+  movement_pattern?: string;
+  equipment?: string[];
   primary_muscles: string[];
   secondary_muscles: string[];
   is_compound: boolean;
@@ -197,6 +199,8 @@ export interface ExerciseSubstitute {
 export interface WorkoutItem {
   id: string;
   name: string;
+  movement_pattern?: string;
+  equipment?: string[];
   primary_muscles: string[];
   secondary_muscles: string[];
   sets: number;
@@ -250,6 +254,7 @@ export interface PlanData {
     estimated_min: number;
     superset_applied: boolean;
     excluded_by_pain: string[];
+    pain_regions?: string[];
     removed_for_recovery: string[];
     heuristic_note: string;
   };

@@ -1,0 +1,380 @@
+{
+  "bb_bench": {
+    "frames": [
+      "/exercises/bb_bench/0.jpg",
+      "/exercises/bb_bench/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Barbell_Bench_Press_-_Medium_Grip"
+  },
+  "bb_ohp": {
+    "frames": [
+      "/exercises/bb_ohp/0.jpg",
+      "/exercises/bb_ohp/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Standing_Military_Press"
+  },
+  "bb_rdl": {
+    "frames": [
+      "/exercises/bb_rdl/0.jpg",
+      "/exercises/bb_rdl/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Romanian_Deadlift"
+  },
+  "bb_squat": {
+    "frames": [
+      "/exercises/bb_squat/0.jpg",
+      "/exercises/bb_squat/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Barbell_Full_Squat"
+  },
+  "bw_squat": {
+    "frames": [
+      "/exercises/bw_squat/0.jpg",
+      "/exercises/bw_squat/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Bodyweight_Squat"
+  },
+  "cable_curl": {
+    "frames": [
+      "/exercises/cable_curl/0.jpg",
+      "/exercises/cable_curl/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Cable_Hammer_Curls_-_Rope_Attachment"
+  },
+  "cable_row": {
+    "frames": [
+      "/exercises/cable_row/0.jpg",
+      "/exercises/cable_row/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Seated_Cable_Rows"
+  },
+  "calf_raise": {
+    "frames": [
+      "/exercises/calf_raise/0.jpg",
+      "/exercises/calf_raise/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Standing_Calf_Raises"
+  },
+  "chest_supported_row": {
+    "frames": [
+      "/exercises/chest_supported_row/0.jpg",
+      "/exercises/chest_supported_row/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Dumbbell_Incline_Row"
+  },
+  "db_curl": {
+    "frames": [
+      "/exercises/db_curl/0.jpg",
+      "/exercises/db_curl/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Dumbbell_Bicep_Curl"
+  },
+  "db_floor_press": {
+    "frames": [
+      "/exercises/db_floor_press/0.jpg",
+      "/exercises/db_floor_press/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Dumbbell_Floor_Press"
+  },
+  "db_hammer_curl": {
+    "frames": [
+      "/exercises/db_hammer_curl/0.jpg",
+      "/exercises/db_hammer_curl/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Hammer_Curls"
+  },
+  "db_ohp": {
+    "frames": [
+      "/exercises/db_ohp/0.jpg",
+      "/exercises/db_ohp/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Standing_Dumbbell_Press"
+  },
+  "db_overhead_ext": {
+    "frames": [
+      "/exercises/db_overhead_ext/0.jpg",
+      "/exercises/db_overhead_ext/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Tricep_Dumbbell_Kickback"
+  },
+  "db_rdl": {
+    "frames": [
+      "/exercises/db_rdl/0.jpg",
+      "/exercises/db_rdl/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Stiff-Legged_Dumbbell_Deadlift"
+  },
+  "db_row": {
+    "frames": [
+      "/exercises/db_row/0.jpg",
+      "/exercises/db_row/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "One-Arm_Dumbbell_Row"
+  },
+  "db_squeeze_press": {
+    "frames": [
+      "/exercises/db_squeeze_press/0.jpg",
+      "/exercises/db_squeeze_press/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Dumbbell_Bench_Press"
+  },
+  "db_step_up": {
+    "frames": [
+      "/exercises/db_step_up/0.jpg",
+      "/exercises/db_step_up/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Dumbbell_Step_Ups"
+  },
+  "dead_bug": {
+    "frames": [
+      "/exercises/dead_bug/0.jpg",
+      "/exercises/dead_bug/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Dead_Bug"
+  },
+  "face_pull": {
+    "frames": [
+      "/exercises/face_pull/0.jpg",
+      "/exercises/face_pull/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Face_Pull"
+  },
+  "farmer_carry": {
+    "frames": [
+      "/exercises/farmer_carry/0.jpg",
+      "/exercises/farmer_carry/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Farmers_Walk"
+  },
+  "glute_bridge": {
+    "frames": [
+      "/exercises/glute_bridge/0.jpg",
+      "/exercises/glute_bridge/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Butt_Lift_Bridge"
+  },
+  "goblet_squat": {
+    "frames": [
+      "/exercises/goblet_squat/0.jpg",
+      "/exercises/goblet_squat/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Goblet_Squat"
+  },
+  "incline_db_press": {
+    "frames": [
+      "/exercises/incline_db_press/0.jpg",
+      "/exercises/incline_db_press/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Incline_Dumbbell_Press"
+  },
+  "incline_push_up": {
+    "frames": [
+      "/exercises/incline_push_up/0.jpg",
+      "/exercises/incline_push_up/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Incline_Push-Up"
+  },
+  "inverted_row": {
+    "frames": [
+      "/exercises/inverted_row/0.jpg",
+      "/exercises/inverted_row/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Inverted_Row"
+  },
+  "landmine_press": {
+    "frames": [
+      "/exercises/landmine_press/0.jpg",
+      "/exercises/landmine_press/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Landmine_Linear_Jammer"
+  },
+  "lat_pulldown": {
+    "frames": [
+      "/exercises/lat_pulldown/0.jpg",
+      "/exercises/lat_pulldown/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Wide-Grip_Lat_Pulldown"
+  },
+  "lateral_raise": {
+    "frames": [
+      "/exercises/lateral_raise/0.jpg",
+      "/exercises/lateral_raise/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Side_Lateral_Raise"
+  },
+  "leg_press": {
+    "frames": [
+      "/exercises/leg_press/0.jpg",
+      "/exercises/leg_press/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Leg_Press"
+  },
+  "lying_leg_curl": {
+    "frames": [
+      "/exercises/lying_leg_curl/0.jpg",
+      "/exercises/lying_leg_curl/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Lying_Leg_Curls"
+  },
+  "pec_deck_fly": {
+    "frames": [
+      "/exercises/pec_deck_fly/0.jpg",
+      "/exercises/pec_deck_fly/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Butterfly"
+  },
+  "pike_push_up": {
+    "frames": [
+      "/exercises/pike_push_up/0.jpg",
+      "/exercises/pike_push_up/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Handstand_Push-Ups"
+  },
+  "plank": {
+    "frames": [
+      "/exercises/plank/0.jpg",
+      "/exercises/plank/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Plank"
+  },
+  "pull_up": {
+    "frames": [
+      "/exercises/pull_up/0.jpg",
+      "/exercises/pull_up/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Pullups"
+  },
+  "push_up": {
+    "frames": [
+      "/exercises/push_up/0.jpg",
+      "/exercises/push_up/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Pushups"
+  },
+  "seated_calf_raise": {
+    "frames": [
+      "/exercises/seated_calf_raise/0.jpg",
+      "/exercises/seated_calf_raise/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Seated_Calf_Raise"
+  },
+  "seated_hip_thrust": {
+    "frames": [
+      "/exercises/seated_hip_thrust/0.jpg",
+      "/exercises/seated_hip_thrust/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Barbell_Hip_Thrust"
+  },
+  "single_leg_glute_bridge": {
+    "frames": [
+      "/exercises/single_leg_glute_bridge/0.jpg",
+      "/exercises/single_leg_glute_bridge/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Single_Leg_Glute_Bridge"
+  },
+  "split_squat": {
+    "frames": [
+      "/exercises/split_squat/0.jpg",
+      "/exercises/split_squat/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Split_Squat_with_Dumbbells"
+  },
+  "superman_hold": {
+    "frames": [
+      "/exercises/superman_hold/0.jpg",
+      "/exercises/superman_hold/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Superman"
+  },
+  "tricep_pushdown": {
+    "frames": [
+      "/exercises/tricep_pushdown/0.jpg",
+      "/exercises/tricep_pushdown/1.jpg"
+    ],
+    "license": "Unlicense (public domain)",
+    "source": "free-exercise-db",
+    "sourceId": "Triceps_Pushdown"
+  }
+}

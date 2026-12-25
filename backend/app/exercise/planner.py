@@ -101,6 +101,8 @@ def build_workout_session(
                     {
                         "id": mob.id,
                         "name": mob.name,
+                        "movement_pattern": mob.movement_pattern,
+                        "equipment": json.loads(mob.equipment_json),
                         "primary_muscles": json.loads(mob.primary_muscles_json),
                         "secondary_muscles": json.loads(mob.secondary_muscles_json),
                         "sets": 2,
@@ -191,6 +193,8 @@ def build_workout_session(
             {
                 "id": pick.id,
                 "name": pick.name,
+                "movement_pattern": pick.movement_pattern,
+                "equipment": json.loads(pick.equipment_json),
                 "primary_muscles": json.loads(pick.primary_muscles_json),
                 "secondary_muscles": json.loads(pick.secondary_muscles_json),
                 "sets": sets,
@@ -242,6 +246,8 @@ def build_workout_session(
                 {
                     "id": alt.id,
                     "name": alt.name,
+                    "movement_pattern": alt.movement_pattern,
+                    "equipment": json.loads(alt.equipment_json),
                     "primary_muscles": json.loads(alt.primary_muscles_json),
                     "secondary_muscles": json.loads(alt.secondary_muscles_json),
                     "is_compound": alt.is_compound,

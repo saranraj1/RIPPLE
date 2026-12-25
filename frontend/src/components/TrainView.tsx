@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Dumbbell,
+  HelpCircle,
   LayoutGrid,
   List,
   Plus,
@@ -15,13 +16,17 @@ import {
   ThumbsUp,
   Timer,
 } from "lucide-react";
-import { ExerciseMotion } from "./ExerciseMotion";
+import { ExerciseGuideDrawer, type GuideExerciseInput } from "./ExerciseGuideDrawer";
+import { ExerciseVisual } from "./ExerciseVisual";
 import { fetchExercises, logWorkoutSet, savePreferredExercises, submitFeedback } from "../services/api";
 import type { ExerciseCatalogItem, ExerciseSubstitute, PlanBundle, WorkoutItem } from "../types/api";
 
 interface Props {
   planBundle: PlanBundle | null;
   preferredExercises: string[];
+  sarvamMode?: "live" | "degraded_manual";
+  hasConsent?: boolean;
+  onRequireConsent?: () => void;
   onPreferredSaved: (ids: string[], nextPlan: PlanBundle) => void;
   onNotify: (msg: string) => void;
 }
@@ -31,6 +36,9 @@ type EquipFilter = "all" | "bodyweight" | "home" | "gym";
 export const TrainView: React.FC<Props> = ({
   planBundle,
   preferredExercises,
+  sarvamMode = "live",
+  hasConsent = false,
+  onRequireConsent,
   onPreferredSaved,
   onNotify,
 }) => {
@@ -38,6 +46,7 @@ export const TrainView: React.FC<Props> = ({
   const [pendingSets, setPendingSets] = useState<Record<string, boolean>>({});
   const [restSec, setRestSec] = useState<number>(0);
   const [swaps, setSwaps] = useState<Record<string, number>>({});
+  const [guideExercise, setGuideExercise] = useState<GuideExerciseInput | null>(null);
 
   // Exercise library preference picker state
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -346,7 +355,7 @@ export const TrainView: React.FC<Props> = ({
                 ? "Loading exercise library…"
                 : `Showing ${filteredCatalog.length} of ${catalog.length} exercises`}
             </span>
-            <span>Full exercise animations are on the way · tap any card to select</span>
+            <span>Tap any card to select · 2-step guides bundled offline</span>
           </div>
 
           {viewMode === "grid" ? (
@@ -364,7 +373,12 @@ export const TrainView: React.FC<Props> = ({
                         : "border-hairline bg-surface-inner text-ink-muted hover:border-ember/40"
                     }`}
                   >
-                    <ExerciseMotion pattern={ex.movement_pattern} size="md" />
+                    <ExerciseVisual
+                      exerciseId={ex.id}
+                      name={ex.name}
+                      pattern={ex.movement_pattern}
+                      size="md"
+                    />
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className={`truncate text-sm font-semibold ${checked ? "text-sage" : "text-ink"}`}>
@@ -402,7 +416,12 @@ export const TrainView: React.FC<Props> = ({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <ExerciseMotion pattern={ex.movement_pattern} size="sm" />
+                      <ExerciseVisual
+                        exerciseId={ex.id}
+                        name={ex.name}
+                        pattern={ex.movement_pattern}
+                        size="sm"
+                      />
                       <div className="min-w-0">
                         <p className={`truncate text-sm font-semibold ${checked ? "text-sage" : "text-ink"}`}>
                           {ex.name}
@@ -439,44 +458,101 @@ export const TrainView: React.FC<Props> = ({
                 !isSwapped && ex.is_override ? "ripple-card-ember" : "ripple-card"
               }`}
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Dumbbell className="h-4 w-4 shrink-0 text-champagne" />
-                    <h2 className="text-base font-semibold text-ink">{active.name}</h2>
-                    {isSwapped && (
-                      <span className="rounded-full bg-amber/15 px-2 py-0.5 text-[10px] font-medium text-amber">
-                        Swapped (from {ex.name})
-                      </span>
-                    )}
-                    {!isSwapped && ex.is_override && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber/40 bg-amber/15 px-2 py-0.5 text-[10px] font-semibold text-amber">
-                        <AlertTriangle className="h-3 w-3" />
-                        R11 · Suggested override
-                      </span>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <button
+                    type="button"
+                    aria-label={`How to perform ${active.name}`}
+                    onClick={() =>
+                      setGuideExercise({
+                        id: active.id,
+                        name: active.name,
+                        movement_pattern: active.movement_pattern ?? ex.movement_pattern,
+                        equipment: active.equipment ?? ex.equipment,
+                        primary_muscles: active.primary_muscles,
+                        secondary_muscles: active.secondary_muscles,
+                        cues: active.cues,
+                        sets: ex.sets,
+                        reps: ex.reps,
+                        rir: ex.rir,
+                        is_override: !isSwapped && ex.is_override,
+                        override_reason: !isSwapped ? ex.override_reason : null,
+                      })
+                    }
+                    className="group relative shrink-0 overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-ember/60"
+                  >
+                    <ExerciseVisual
+                      exerciseId={active.id}
+                      name={active.name}
+                      pattern={active.movement_pattern ?? ex.movement_pattern ?? "recovery"}
+                      size="sm"
+                      autoPlay={false}
+                      className="h-16 w-16 sm:h-20 sm:w-20"
+                    />
+                    <span className="pointer-events-none absolute inset-0 flex items-end justify-center bg-gradient-to-t from-[#070E0B]/85 via-transparent to-transparent pb-1 text-[9px] font-semibold uppercase tracking-wide text-champagne opacity-90 transition group-hover:text-ember">
+                      Guide
+                    </span>
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Dumbbell className="h-4 w-4 shrink-0 text-champagne" />
+                      <h2 className="text-base font-semibold text-ink">{active.name}</h2>
+                      {isSwapped && (
+                        <span className="rounded-full bg-amber/15 px-2 py-0.5 text-[10px] font-medium text-amber">
+                          Swapped (from {ex.name})
+                        </span>
+                      )}
+                      {!isSwapped && ex.is_override && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber/40 bg-amber/15 px-2 py-0.5 text-[10px] font-semibold text-amber">
+                          <AlertTriangle className="h-3 w-3" />
+                          R11 · Suggested override
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs capitalize text-ink-muted">
+                      Primary: {active.primary_muscles.join(", ")} · Target RIR {ex.rir}
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{active.cues}</p>
+                    {!isSwapped && ex.is_override && ex.override_reason && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-xs text-amber">
+                        <span>{ex.override_reason}</span>
+                        <button
+                          type="button"
+                          disabled={savingPref}
+                          onClick={() => handleAddOverrideToPreferred(ex.id, ex.name)}
+                          className="inline-flex items-center gap-1 rounded-full bg-ember px-3 py-1 text-[11px] font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-40"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Add to preferred
+                        </button>
+                      </div>
                     )}
                   </div>
-                  <p className="mt-0.5 text-xs capitalize text-ink-muted">
-                    Primary: {active.primary_muscles.join(", ")} · Target RIR {ex.rir}
-                  </p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{active.cues}</p>
-
-                  {!isSwapped && ex.is_override && ex.override_reason && (
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-xs text-amber">
-                      <span>{ex.override_reason}</span>
-                      <button
-                        type="button"
-                        disabled={savingPref}
-                        onClick={() => handleAddOverrideToPreferred(ex.id, ex.name)}
-                        className="inline-flex items-center gap-1 rounded-full bg-ember px-3 py-1 text-[11px] font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-40"
-                      >
-                        <Plus className="h-3 w-3" />
-                        Add to preferred
-                      </button>
-                    </div>
-                  )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGuideExercise({
+                        id: active.id,
+                        name: active.name,
+                        movement_pattern: active.movement_pattern ?? ex.movement_pattern,
+                        equipment: active.equipment ?? ex.equipment,
+                        primary_muscles: active.primary_muscles,
+                        secondary_muscles: active.secondary_muscles,
+                        cues: active.cues,
+                        sets: ex.sets,
+                        reps: ex.reps,
+                        rir: ex.rir,
+                        is_override: !isSwapped && ex.is_override,
+                        override_reason: !isSwapped ? ex.override_reason : null,
+                      })
+                    }
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-hairline bg-surface-inner px-2.5 py-1 text-xs font-medium text-champagne hover:border-ember/50 hover:text-ember"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    How to
+                  </button>
                   {hasSubs && (
                     <button
                       type="button"
@@ -544,6 +620,15 @@ export const TrainView: React.FC<Props> = ({
           </button>
         </div>
       </div>
+      <ExerciseGuideDrawer
+        exercise={guideExercise}
+        painRegions={planBundle.plan.workout.pain_regions ?? []}
+        sarvamMode={sarvamMode}
+        hasConsent={hasConsent}
+        onRequireConsent={onRequireConsent}
+        onClose={() => setGuideExercise(null)}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

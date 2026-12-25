@@ -81,6 +81,39 @@ body {
   50% { opacity: 1; transform: scale(1.06); }
 }
 
+@keyframes rippleLandmine {
+  0%, 100% { transform: translate(0px, 0px); }
+  50% { transform: translate(8px, -8px); }
+}
+@keyframes rippleLatLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(36deg); }
+}
+@keyframes rippleLatRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-36deg); }
+}
+@keyframes rippleBreathe {
+  0%, 100% { opacity: 0.82; transform: translateY(0px); }
+  50% { opacity: 1; transform: translateY(-2px); }
+}
+@keyframes rippleBridge {
+  0%, 100% { transform: translateY(5px); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes rippleWalk {
+  0%, 100% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+}
+@keyframes rippleExtendRight {
+  0%, 100% { transform: translateX(-4px); opacity: 0.65; }
+  50% { transform: translateX(3px); opacity: 1; }
+}
+@keyframes rippleExtendLeft {
+  0%, 100% { transform: translateX(4px); opacity: 0.65; }
+  50% { transform: translateX(-3px); opacity: 1; }
+}
+
 .ex-anim-push { animation: ripplePush 2.0s ease-in-out infinite; }
 .ex-anim-pull { animation: ripplePull 2.0s ease-in-out infinite; }
 .ex-anim-vpush { animation: ripplePressUp 2.1s ease-in-out infinite; }
@@ -89,10 +122,25 @@ body {
 .ex-anim-hinge { animation: rippleHinge 2.4s ease-in-out infinite; transform-origin: 32px 34px; }
 .ex-anim-curl { animation: rippleCurl 1.9s ease-in-out infinite; transform-origin: 28px 34px; }
 .ex-anim-pulse { animation: ripplePulse 2.6s ease-in-out infinite; transform-origin: 32px 26px; }
+.ex-anim-landmine { animation: rippleLandmine 2.1s ease-in-out infinite; }
+.ex-anim-lat-left { animation: rippleLatLeft 2.0s ease-in-out infinite; transform-origin: 30px 22px; }
+.ex-anim-lat-right { animation: rippleLatRight 2.0s ease-in-out infinite; transform-origin: 34px 22px; }
+.ex-anim-breathe { animation: rippleBreathe 2.8s ease-in-out infinite; }
+.ex-anim-bridge { animation: rippleBridge 2.2s ease-in-out infinite; }
+.ex-anim-walk { animation: rippleWalk 2.2s ease-in-out infinite; }
+.ex-anim-extend-right { animation: rippleExtendRight 2.2s ease-in-out infinite; }
+.ex-anim-extend-left { animation: rippleExtendLeft 2.2s ease-in-out infinite; }
+
+.ripple-exercise-photo {
+  filter: grayscale(100%) sepia(16%) brightness(0.9) contrast(1.12);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .ex-anim-push, .ex-anim-pull, .ex-anim-vpush, .ex-anim-vpull,
-  .ex-anim-squat, .ex-anim-hinge, .ex-anim-curl, .ex-anim-pulse {
+  .ex-anim-squat, .ex-anim-hinge, .ex-anim-curl, .ex-anim-pulse,
+  .ex-anim-landmine, .ex-anim-lat-left, .ex-anim-lat-right,
+  .ex-anim-breathe, .ex-anim-bridge, .ex-anim-walk,
+  .ex-anim-extend-right, .ex-anim-extend-left {
     animation: none;
   }
 }
