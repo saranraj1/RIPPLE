@@ -121,7 +121,7 @@ export const MuscleMap: React.FC<Props> = ({
             <ellipse cx="36" cy="46" rx="9" ry="7" {...regionProps("shoulders")} />
             <ellipse cx="84" cy="46" rx="9" ry="7" {...regionProps("shoulders")} />
             {/* Chest */}
-            <path d="M43 40 H77 L75 64 H45 Z" rx="6" {...regionProps("chest")} />
+            <path d="M43 40 H77 L75 64 H45 Z" {...regionProps("chest")} />
             {/* Core / Abs */}
             <rect x="47" y="66" width="26" height="36" rx="5" {...regionProps("core")} />
             {/* Biceps */}
@@ -160,7 +160,7 @@ export const MuscleMap: React.FC<Props> = ({
             <ellipse cx="36" cy="46" rx="9" ry="7" {...regionProps("rear_delt")} />
             <ellipse cx="84" cy="46" rx="9" ry="7" {...regionProps("rear_delt")} />
             {/* Upper/Mid Back */}
-            <path d="M43 40 H77 L73 94 H47 Z" rx="6" {...regionProps("back")} />
+            <path d="M43 40 H77 L73 94 H47 Z" {...regionProps("back")} />
             {/* Triceps */}
             <rect x="26" y="54" width="10" height="24" rx="5" {...regionProps("triceps")} />
             <rect x="84" y="54" width="10" height="24" rx="5" {...regionProps("triceps")} />

@@ -302,8 +302,9 @@ export const NutritionView: React.FC<Props> = ({
           setBusy(true);
           setError(null);
           try {
-            const updated = await updateBodyMetrics(payload);
-            setEnergy(updated);
+            await updateBodyMetrics(payload);
+            const refreshed = await fetchEnergyMetrics(activity);
+            setEnergy(refreshed);
           } catch (err) {
             setError(err instanceof Error ? err.message : "Could not save body metrics.");
           } finally {

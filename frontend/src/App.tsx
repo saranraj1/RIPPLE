@@ -212,6 +212,7 @@ export default function App() {
     setSnapshotHash(s.snapshot_hash);
     setEvents(s.events);
     setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
+    setLoggedSlots({});
     const lang = s.profile.preferred_language || "ta-IN";
     setPreferredLanguage(lang);
     const pool = langList && langList.length > 0 ? langList : languagesRef.current;
@@ -600,6 +601,7 @@ export default function App() {
       setPending(null);
       setPromotions([]);
       setPreferredExercises([]);
+      setLoggedSlots({});
       setTranscript("");
       setConsentAt(null);
       setSnapshotHash("");
