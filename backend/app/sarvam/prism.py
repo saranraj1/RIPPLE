@@ -99,21 +99,53 @@ async def triage_input_with_prism(
     if not isinstance(answers, dict):
         return deterministic_triage_fallback(cleaned)
 
-    def _val(key: str, default: Any) -> Any:
-        raw = answers.get(key, default)
-        if isinstance(raw, dict):
-            return raw.get("value", raw.get("answer", raw.get("label", default)))
-        return raw
+    # Parse real Sarvam Prism (/v2/systemone) response schema:
+    # - noul:   {"type": "noul",   "noul": 0.0..1.0}
+    # - choice: {"type": "choice", "choice": "<label>", "confidence": 0.0..1.0}
+    # - score:  {"type": "score",  "score": float, "legend": {"0": "...", ...}}
+    pain_entry = answers.get("pain_risk")
+    if isinstance(pain_entry, dict) and "noul" in pain_entry:
+        pain_prob = float(pain_entry["noul"])
+        pain_bool = pain_prob >= 0.5
+    elif isinstance(pain_entry, dict):
+        raw_p = pain_entry.get("value", pain_entry.get("answer", False))
+        pain_prob = 1.0 if raw_p is True else 0.0
+        pain_bool = bool(raw_p) if isinstance(raw_p, bool) else str(raw_p).lower() in {"yes", "true", "1"}
+    else:
+        pain_prob = 1.0 if pain_entry else 0.0
+        pain_bool = bool(pain_entry)
 
-    pain_val = _val("pain_risk", False)
-    pain_bool = bool(pain_val) if isinstance(pain_val, bool) else str(pain_val).lower() in {"yes", "true", "1"}
-    domain_val = str(_val("intent_domain", "workout") or "workout").lower()
-    urgency_val = str(_val("urgency", "routine") or "routine").lower()
+    domain_entry = answers.get("intent_domain")
+    if isinstance(domain_entry, dict):
+        domain_val = str(
+            domain_entry.get("choice")
+            or domain_entry.get("value")
+            or domain_entry.get("label")
+            or "workout"
+        ).lower()
+    else:
+        domain_val = str(domain_entry or "workout").lower()
+
+    urgency_entry = answers.get("urgency")
+    urgency_score: float | None = None
+    if isinstance(urgency_entry, dict) and "score" in urgency_entry:
+        urgency_score = round(float(urgency_entry["score"]), 2)
+        legend = urgency_entry.get("legend") if isinstance(urgency_entry.get("legend"), dict) else {}
+        bucket = str(max(0, min(4, int(round(urgency_score)))))
+        urgency_val = str(legend.get(bucket, bucket)).lower()
+    elif isinstance(urgency_entry, dict):
+        urgency_val = str(
+            urgency_entry.get("value") or urgency_entry.get("label") or "routine"
+        ).lower()
+    else:
+        urgency_val = str(urgency_entry or "routine").lower()
 
     return {
         "pain_risk": pain_bool,
+        "pain_probability": round(pain_prob, 3),
         "intent_domain": domain_val,
         "urgency": urgency_val,
+        "urgency_score": urgency_score,
         "source": "sarvam_prism",
         "latency_ms": latency_ms,
     }

@@ -72,11 +72,22 @@ async def test_prism_triage_client_parses_decisions(monkeypatch):
         return httpx.Response(
             200,
             json={
+                "model": "sarvam-prism",
                 "answers": {
-                    "pain_risk": {"value": True},
-                    "intent_domain": {"value": "recovery"},
-                    "urgency": {"value": "stop_and_adapt"},
-                }
+                    "pain_risk": {"type": "noul", "noul": 0.86},
+                    "intent_domain": {"type": "choice", "choice": "recovery", "confidence": 0.82},
+                    "urgency": {
+                        "type": "score",
+                        "score": 3.6,
+                        "legend": {
+                            "0": "routine",
+                            "1": "minor",
+                            "2": "moderate",
+                            "3": "high",
+                            "4": "stop_and_adapt",
+                        },
+                    },
+                },
             },
         )
 
