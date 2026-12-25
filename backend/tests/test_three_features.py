@@ -19,10 +19,32 @@ def _demo_headers(client: TestClient) -> tuple[dict[str, str], str]:
 
 
 def test_gap_rescue_honesty_gate_and_unlocked_after_seed() -> None:
-    client = TestClient(app)
-    headers, _ = _demo_headers(client)
+    import uuid
 
-    # Fresh demo: should respect R10 gate (<4 complete days)
+    client = TestClient(app)
+    uname = f"gaptest_{uuid.uuid4().hex[:8]}"
+    r_reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": uname,
+            "password": "testpassword123",
+            "label": "Gap Test",
+            "goal": "muscle_gain",
+            "diet_type": "eggetarian",
+            "allergens": [],
+            "experience_level": "beginner",
+            "preferred_language": "en-IN",
+            "consent_sarvam": False,
+        },
+    )
+    assert r_reg.status_code == 200
+    reg = r_reg.json()
+    headers = {
+        "X-User-Id": reg["user_id"],
+        "Authorization": f"Bearer {reg['session_token']}",
+    }
+
+    # Fresh user: must respect R10 gate (<4 complete days)
     r_gated = client.get("/api/nutrition/gap-rescue", headers=headers)
     assert r_gated.status_code == 200
     d_gated = r_gated.json()
@@ -48,6 +70,9 @@ def test_gap_rescue_honesty_gate_and_unlocked_after_seed() -> None:
     d_open = r_open.json()
     assert d_open["gated"] is False
     assert d_open["complete_days"] >= 5
+
+    # Clean up test user
+    client.delete("/api/me", headers=headers)
 
 
 def test_simulate_plan_is_strictly_read_only() -> None:
