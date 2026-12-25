@@ -1,0 +1,15 @@
+.env
+.env.*
+.git
+.reentry
+.agent
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.db
+**/*.db-shm
+**/*.db-wal
+scripts/smoke_out
+scripts/audio
+frontend/dist
