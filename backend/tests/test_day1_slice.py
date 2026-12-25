@@ -65,6 +65,16 @@ def test_consent_gate_blocks_sarvam_calls(test_ctx):
     )
     assert r_stt.status_code == 403
 
+    # Grant then revoke consent — must clear timestamp and block again
+    granted = client.post("/api/consent", json={"accepted": True})
+    assert granted.status_code == 200
+    assert granted.json()["consent_sarvam_at"] is not None
+
+    revoked = client.post("/api/consent", json={"accepted": False})
+    assert revoked.status_code == 200
+    assert revoked.json()["consent_sarvam_at"] is None
+    assert client.post("/api/interpret", json={"text": "Morning moonu idli"}).status_code == 403
+
 
 def test_malformed_llm_output_never_mutates_events(test_ctx, monkeypatch):
     client, TestingSession = test_ctx

@@ -174,7 +174,23 @@ def build_workout_session(
         break
 
     for item in selected:
-        item.pop("_ex", None)
+        ex_obj: Exercise = item.pop("_ex")
+        subs = [
+            {
+                "id": alt.id,
+                "name": alt.name,
+                "primary_muscles": json.loads(alt.primary_muscles_json),
+                "secondary_muscles": json.loads(alt.secondary_muscles_json),
+                "is_compound": alt.is_compound,
+                "home_suitable": alt.home_suitable,
+                "cues": alt.cues,
+            }
+            for alt in safe_pool
+            if alt.substitution_group == ex_obj.substitution_group
+            and alt.id != ex_obj.id
+            and _equipment_ok(alt, gym_ok, user_eq)
+        ]
+        item["substitutes"] = subs[:3]
 
     est_total = _total_minutes(selected, use_superset)
     # Never lie by clamping duration — est_total reflects actual computed session time

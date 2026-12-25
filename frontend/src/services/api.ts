@@ -57,6 +57,15 @@ export async function acceptConsent(): Promise<{ accepted: boolean; consent_sarv
   return handleJson(res);
 }
 
+export async function revokeConsent(): Promise<{ accepted: boolean; consent_sarvam_at: string | null }> {
+  const res = await fetch("/api/consent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify({ accepted: false }),
+  });
+  return handleJson(res);
+}
+
 export async function deleteAllData(): Promise<{ deleted: boolean }> {
   const res = await fetch("/api/me", {
     method: "DELETE",

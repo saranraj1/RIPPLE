@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Check, Dumbbell, ThumbsDown, ThumbsUp, Timer } from "lucide-react";
+import { ArrowLeftRight, Check, Dumbbell, ThumbsDown, ThumbsUp, Timer } from "lucide-react";
 import { logWorkoutSet, submitFeedback } from "../services/api";
-import type { PlanBundle } from "../types/api";
+import type { ExerciseSubstitute, PlanBundle, WorkoutItem } from "../types/api";
 
 interface Props {
   planBundle: PlanBundle | null;
@@ -11,6 +11,7 @@ interface Props {
 export const TrainView: React.FC<Props> = ({ planBundle, onNotify }) => {
   const [doneSets, setDoneSets] = useState<Record<string, boolean>>({});
   const [restSec, setRestSec] = useState<number>(0);
+  const [swaps, setSwaps] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (restSec <= 0) return;
@@ -27,6 +28,23 @@ export const TrainView: React.FC<Props> = ({ planBundle, onNotify }) => {
   }
 
   const { workout } = planBundle.plan;
+
+  const getActiveExercise = (ex: WorkoutItem): { active: WorkoutItem | ExerciseSubstitute; isSwapped: boolean } => {
+    const subs = ex.substitutes ?? [];
+    const idx = swaps[ex.id] ?? 0;
+    if (idx === 0 || subs.length === 0) return { active: ex, isSwapped: false };
+    const picked = subs[(idx - 1) % subs.length];
+    return { active: picked, isSwapped: true };
+  };
+
+  const handleSwap = (ex: WorkoutItem) => {
+    const subs = ex.substitutes ?? [];
+    if (subs.length === 0) return;
+    const nextIdx = ((swaps[ex.id] ?? 0) + 1) % (subs.length + 1);
+    setSwaps((prev) => ({ ...prev, [ex.id]: nextIdx }));
+    const nextName = nextIdx === 0 ? ex.name : subs[nextIdx - 1].name;
+    onNotify(`Swapped ${ex.name} → ${nextName} (same substitution group, pain-safe).`);
+  };
 
   const handleToggleSet = async (exId: string, setNum: number, repsStr: string) => {
     const key = `${exId}:${setNum}`;
@@ -84,34 +102,54 @@ export const TrainView: React.FC<Props> = ({ planBundle, onNotify }) => {
       </div>
 
       <div className="space-y-3">
-        {workout.items.map((ex) => (
+        {workout.items.map((ex) => {
+          const { active, isSwapped } = getActiveExercise(ex);
+          const hasSubs = (ex.substitutes?.length ?? 0) > 0;
+          return (
           <div key={ex.id} className="ripple-card rounded-2xl p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Dumbbell className="h-4 w-4 text-volt" />
-                  <h2 className="text-base font-semibold text-ink">{ex.name}</h2>
+                  <h2 className="text-base font-semibold text-ink">{active.name}</h2>
+                  {isSwapped && (
+                    <span className="rounded-full bg-amber/15 px-2 py-0.5 text-[10px] font-medium text-amber">
+                      Swapped (from {ex.name})
+                    </span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-xs capitalize text-ink-muted">
-                  Primary: {ex.primary_muscles.join(", ")} · Target RIR {ex.rir}
+                  Primary: {active.primary_muscles.join(", ")} · Target RIR {ex.rir}
                 </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{ex.cues}</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{active.cues}</p>
               </div>
-              <span className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
-                {ex.sets} × {ex.reps}
-              </span>
+              <div className="flex items-center gap-2">
+                {hasSubs && (
+                  <button
+                    type="button"
+                    onClick={() => handleSwap(ex)}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-white/15 bg-surface-inner px-2.5 py-1 text-xs font-medium text-ink hover:border-volt/50 hover:text-volt"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    Swap
+                  </button>
+                )}
+                <span className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
+                  {ex.sets} × {ex.reps}
+                </span>
+              </div>
             </div>
 
             <div className="mt-3 flex flex-wrap gap-2">
               {Array.from({ length: ex.sets }).map((_, i) => {
                 const sNum = i + 1;
-                const key = `${ex.id}:${sNum}`;
+                const key = `${active.id}:${sNum}`;
                 const done = !!doneSets[key];
                 return (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => handleToggleSet(ex.id, sNum, ex.reps)}
+                    onClick={() => handleToggleSet(active.id, sNum, ex.reps)}
                     className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                       done
                         ? "bg-volt text-[#0A0F0D]"
@@ -125,7 +163,8 @@ export const TrainView: React.FC<Props> = ({ planBundle, onNotify }) => {
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="ripple-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-xs">

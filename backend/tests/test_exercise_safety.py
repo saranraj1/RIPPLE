@@ -83,6 +83,7 @@ def test_elbow_pain_excludes_tagged_and_low_time_is_not_clamped(db_session):
         pain_items=[{"region": "right elbow"}],
     )
     assert len(session["excluded_by_pain"]) > 0
+    assert any(len(it.get("substitutes", [])) > 0 for it in session["items"])
 
     tiny = build_workout_session(
         db_session,

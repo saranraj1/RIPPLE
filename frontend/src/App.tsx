@@ -40,6 +40,7 @@ import {
   fetchPlanToday,
   interpretText,
   replanToday,
+  revokeConsent,
   startDemoSession,
   synthesizeTts,
 } from "./services/api";
@@ -120,6 +121,13 @@ export default function App() {
     setConsentAt(res.consent_sarvam_at);
     setConsentOpen(false);
     setStatusMsg("Consent recorded. Voice and Tanglish parsing enabled.");
+  };
+
+  const handleRevokeConsent = async () => {
+    setErrorMsg(null);
+    await revokeConsent();
+    setConsentAt(null);
+    setStatusMsg("Consent revoked. External Sarvam AI calls are blocked (manual mode active).");
   };
 
   const handleParse = async () => {
@@ -701,9 +709,25 @@ export default function App() {
 
             {tab === "settings" && !pending?.proposal && (
               <div className="ripple-card space-y-4 rounded-2xl p-6">
-                <div>
-                  <h2 className="text-lg font-semibold text-ink">Settings &amp; Privacy</h2>
-                  <p className="text-xs text-ink-muted">Active session: {userLabel || "Loading…"}</p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold text-ink">Settings &amp; Privacy</h2>
+                    <p className="text-xs text-ink-muted">Active session: {userLabel || "Loading…"}</p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                      sarvamMode === "live"
+                        ? "border-volt/40 bg-volt/10 text-volt"
+                        : "border-amber/40 bg-amber/10 text-amber"
+                    }`}
+                  >
+                    {sarvamMode === "live" ? (
+                      <Wifi className="h-3.5 w-3.5" />
+                    ) : (
+                      <WifiOff className="h-3.5 w-3.5" />
+                    )}
+                    {sarvamMode === "live" ? "Sarvam API: Live" : "Sarvam API: Manual Fallback"}
+                  </span>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-surface-inner p-4 text-xs">
                   <div>
@@ -712,7 +736,15 @@ export default function App() {
                       {consentAt ? `Granted at ${consentAt}` : "Not granted yet (manual mode only)"}
                     </p>
                   </div>
-                  {!consentAt && (
+                  {consentAt ? (
+                    <button
+                      type="button"
+                      onClick={handleRevokeConsent}
+                      className="min-h-[40px] rounded-xl border border-amber/40 bg-amber/10 px-4 py-2 text-xs font-semibold text-amber hover:bg-amber/20"
+                    >
+                      Revoke Consent
+                    </button>
+                  ) : (
                     <button
                       type="button"
                       onClick={() => setConsentOpen(true)}

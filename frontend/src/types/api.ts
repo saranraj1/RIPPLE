@@ -169,6 +169,16 @@ export interface ConfirmResponse {
   plan_bundle?: PlanBundle;
 }
 
+export interface ExerciseSubstitute {
+  id: string;
+  name: string;
+  primary_muscles: string[];
+  secondary_muscles: string[];
+  is_compound: boolean;
+  home_suitable: boolean;
+  cues: string;
+}
+
 export interface WorkoutItem {
   id: string;
   name: string;
@@ -180,6 +190,7 @@ export interface WorkoutItem {
   is_compound: boolean;
   est_min: number;
   cues: string;
+  substitutes?: ExerciseSubstitute[];
 }
 
 export interface DinnerItem {

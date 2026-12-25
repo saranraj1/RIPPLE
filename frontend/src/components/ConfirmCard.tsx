@@ -29,14 +29,31 @@ export const ConfirmCard: React.FC<Props> = ({
   onCancel,
 }) => {
   const [edited, setEdited] = useState<RippleExtractionProposal>(proposal);
+  const [resolvedState, setResolvedState] = useState<ResolvedMealItem[]>(resolvedMeals ?? []);
   const [busy, setBusy] = useState(false);
+
+  const handlePickCandidate = (idx: number, foodId: string) => {
+    const item = resolvedState[idx];
+    if (!item) return;
+    const picked = item.candidates.find((c) => c.food_id === foodId);
+    if (!picked) return;
+    const next = [...resolvedState];
+    next[idx] = {
+      ...item,
+      status: "resolved",
+      food_id: picked.food_id,
+      food_name: picked.name,
+      confidence: picked.score,
+    };
+    setResolvedState(next);
+  };
 
   const handleConfirm = async () => {
     setBusy(true);
     try {
       let syncedResolved: ResolvedMealItem[] | undefined;
-      if (resolvedMeals && resolvedMeals.length === edited.meal_items.length) {
-        syncedResolved = resolvedMeals.map((rm, idx) => ({
+      if (resolvedState.length > 0 && resolvedState.length === edited.meal_items.length) {
+        syncedResolved = resolvedState.map((rm, idx) => ({
           ...rm,
           name_as_said: edited.meal_items[idx].name_as_said,
           qty: edited.meal_items[idx].qty,
@@ -158,20 +175,38 @@ export const ConfirmCard: React.FC<Props> = ({
               <span className="rounded-full bg-volt/15 px-2.5 py-0.5 text-volt">
                 {item.slot || "unspecified"}
               </span>
-              {resolvedMeals?.[idx] && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    resolvedMeals[idx].status === "resolved"
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : resolvedMeals[idx].status === "ambiguous"
-                      ? "bg-amber/15 text-amber"
-                      : "bg-danger/15 text-danger"
-                  }`}
-                >
-                  {resolvedMeals[idx].status === "resolved"
-                    ? `✓ ${resolvedMeals[idx].food_name}`
-                    : resolvedMeals[idx].status}
-                </span>
+              {resolvedState[idx] && (
+                resolvedState[idx].status === "ambiguous" && resolvedState[idx].candidates.length > 0 ? (
+                  <select
+                    aria-label={`Choose match for ${item.name_as_said}`}
+                    defaultValue=""
+                    onChange={(e) => handlePickCandidate(idx, e.target.value)}
+                    className="rounded-lg border border-amber/50 bg-canvas px-2 py-1 text-xs font-medium text-amber focus:border-volt/50 focus:outline-none"
+                  >
+                    <option value="" disabled>
+                      Pick match ({resolvedState[idx].candidates.length})…
+                    </option>
+                    {resolvedState[idx].candidates.map((cand) => (
+                      <option key={cand.food_id} value={cand.food_id}>
+                        {cand.name} ({Math.round(cand.score)}%)
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      resolvedState[idx].status === "resolved"
+                        ? "bg-emerald-500/15 text-emerald-300"
+                        : resolvedState[idx].status === "ambiguous"
+                        ? "bg-amber/15 text-amber"
+                        : "bg-danger/15 text-danger"
+                    }`}
+                  >
+                    {resolvedState[idx].status === "resolved"
+                      ? `✓ ${resolvedState[idx].food_name}`
+                      : resolvedState[idx].status}
+                  </span>
+                )
               )}
             </div>
           ))}

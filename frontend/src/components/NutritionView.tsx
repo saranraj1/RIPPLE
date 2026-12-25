@@ -133,6 +133,9 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
             <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
               Live SQLite
             </span>
+            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+              Synthetic 7-day history
+            </span>
           </div>
         </div>
 

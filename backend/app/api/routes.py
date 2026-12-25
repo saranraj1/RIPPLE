@@ -219,12 +219,10 @@ def record_consent(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    if not body.accepted:
-        raise HTTPException(status_code=400, detail="Consent must be explicitly accepted.")
     _user, profile = _require_user(db, x_user_id)
-    profile.consent_sarvam_at = utc_now_iso()
+    profile.consent_sarvam_at = utc_now_iso() if body.accepted else None
     db.commit()
-    return {"accepted": True, "consent_sarvam_at": profile.consent_sarvam_at}
+    return {"accepted": body.accepted, "consent_sarvam_at": profile.consent_sarvam_at}
 
 
 @router.delete("/me")
