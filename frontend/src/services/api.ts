@@ -1,5 +1,6 @@
 import type {
   ConfirmResponse,
+  ConstraintPromotion,
   DemoSessionResponse,
   ExerciseCatalogItem,
   FoodSearchItem,
@@ -226,6 +227,26 @@ export async function savePreferredExercises(
     method: "PUT",
     headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
     body: JSON.stringify({ preferred_exercises }),
+  });
+  return handleJson(res);
+}
+
+export async function fetchConstraintPromotions(): Promise<{ items: ConstraintPromotion[] }> {
+  const res = await fetch("/api/constraints/promotions", {
+    headers: { "X-User-Id": getSavedUserId() },
+  });
+  return handleJson(res);
+}
+
+export async function respondConstraintPromotion(payload: {
+  type: ConstraintPromotion["type"];
+  value: number | boolean;
+  action: "accept" | "dismiss";
+}): Promise<{ promoted: boolean; plan_bundle?: PlanBundle; promotions: ConstraintPromotion[] }> {
+  const res = await fetch("/api/constraints/promote", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify(payload),
   });
   return handleJson(res);
 }

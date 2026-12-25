@@ -36,15 +36,18 @@ import {
   acceptConsent,
   confirmInterpretation,
   deleteAllData,
+  fetchConstraintPromotions,
   fetchHealth,
   fetchPlanToday,
   interpretText,
   replanToday,
+  respondConstraintPromotion,
   revokeConsent,
   startDemoSession,
   synthesizeTts,
 } from "./services/api";
 import type {
+  ConstraintPromotion,
   InterpretResponse,
   PlanBundle,
   ResolvedMealItem,
@@ -88,6 +91,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [planBundle, setPlanBundle] = useState<PlanBundle | null>(null);
   const [preferredExercises, setPreferredExercises] = useState<string[]>([]);
+  const [promotions, setPromotions] = useState<ConstraintPromotion[]>([]);
   const [replanning, setReplanning] = useState(false);
   const [showRawEvents, setShowRawEvents] = useState(false);
   const [ttsBusy, setTtsBusy] = useState(false);
@@ -103,8 +107,9 @@ export default function App() {
     setSnapshotHash(s.snapshot_hash);
     setEvents(s.events);
     setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
-    const pb = await fetchPlanToday();
+    const [pb, pr] = await Promise.all([fetchPlanToday(), fetchConstraintPromotions()]);
     setPlanBundle(pb);
+    setPromotions(pr.items);
   };
 
   useEffect(() => {
@@ -174,6 +179,7 @@ export default function App() {
     setPending(null);
     setTranscript("");
     setNutritionRefresh((n) => n + 1);
+    fetchConstraintPromotions().then((pr) => setPromotions(pr.items)).catch(() => {});
     setStatusMsg(`Saved ${res.events_created.length} event(s). Plan & diff recalculated.`);
   };
 
@@ -185,6 +191,7 @@ export default function App() {
       const pb = await replanToday({ gym_ok: nextGymOk });
       setPlanBundle(pb);
       setSnapshotHash(pb.snapshot_hash);
+      fetchConstraintPromotions().then((pr) => setPromotions(pr.items)).catch(() => {});
       setStatusMsg(nextGymOk ? "Gym set to open — gym movements restored." : "Gym closed (R3) — swapped to home-suitable exercises.");
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : "Could not replan.");
@@ -221,6 +228,32 @@ export default function App() {
       setErrorMsg(e instanceof Error ? e.message : "TTS playback unavailable — text explanation remains visible.");
     } finally {
       setTtsBusy(false);
+    }
+  };
+
+  const handlePromotionAction = async (
+    promo: ConstraintPromotion,
+    action: "accept" | "dismiss"
+  ) => {
+    setErrorMsg(null);
+    try {
+      const res = await respondConstraintPromotion({
+        type: promo.type,
+        value: promo.value,
+        action,
+      });
+      setPromotions(res.promotions);
+      if (res.plan_bundle) {
+        setPlanBundle(res.plan_bundle);
+        setSnapshotHash(res.plan_bundle.snapshot_hash);
+      }
+      setStatusMsg(
+        action === "accept"
+          ? `Promoted ${promo.label} to your standing default.`
+          : `Dismissed suggestion for ${promo.label}.`
+      );
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Could not update default constraint.");
     }
   };
 
@@ -438,6 +471,32 @@ export default function App() {
                     </div>
                   );
                 })()}
+
+                {/* Standing Constraint Promotion banner (evolving context memory) */}
+                {promotions.length > 0 && (
+                  <div className="ripple-card-volt flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Zap className="h-4 w-4 shrink-0 text-volt" />
+                      <span className="text-ink">{promotions[0].message}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePromotionAction(promotions[0], "dismiss")}
+                        className="min-h-[34px] rounded-xl border border-white/15 bg-surface-inner px-3 font-medium text-ink-muted hover:text-ink"
+                      >
+                        Dismiss
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePromotionAction(promotions[0], "accept")}
+                        className="min-h-[34px] rounded-xl bg-volt px-3.5 font-semibold text-[#0A0F0D] hover:bg-volt-hover"
+                      >
+                        Make default
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* 3-Column Bento Grid (100% Live Deterministic Ripple Output) */}
                 {planBundle && (

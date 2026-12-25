@@ -297,3 +297,12 @@ export interface ProgressWeekResponse {
     approx_cost_inr: number;
   }[];
 }
+
+export interface ConstraintPromotion {
+  key: string;
+  type: "time_min" | "budget_inr" | "gym_ok";
+  value: number | boolean;
+  count: number;
+  label: string;
+  message: string;
+}

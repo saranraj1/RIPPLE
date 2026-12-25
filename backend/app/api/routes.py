@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.context.events import append_event, list_user_events
+from app.context.promotions import _promo_key, detect_standing_promotions
 from app.context.snapshot import build_snapshot
 from app.core.config import settings
 from app.db.models import DayStatus, Event, Exercise, Food, Interpretation, Plan, Profile, RecommendationFeedback, User
@@ -97,6 +98,12 @@ class FeedbackRequest(BaseModel):
 
 class ExercisePreferencesRequest(BaseModel):
     preferred_exercises: list[str] = Field(default_factory=list)
+
+
+class ConstraintPromotionRequest(BaseModel):
+    type: str
+    value: int | float | bool
+    action: str = Field(pattern="^(accept|dismiss)$")
 
 
 class TTSRequest(BaseModel):
@@ -710,6 +717,62 @@ def update_preferred_exercises(
     db.commit()
     plan_bundle = _persist_new_plan(db, user.id)
     return {"preferred_exercises": cleaned, "plan_bundle": plan_bundle}
+
+
+@router.get("/constraints/promotions")
+def get_constraint_promotions(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    return {"items": detect_standing_promotions(db, user.id)}
+
+
+@router.post("/constraints/promote")
+def promote_constraint(
+    body: ConstraintPromotionRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, profile = _require_user(db, x_user_id)
+    if body.type not in {"time_min", "budget_inr", "gym_ok"}:
+        raise HTTPException(status_code=400, detail="Unsupported constraint type for promotion.")
+
+    standing = json.loads(profile.standing_constraints_json or "{}")
+    key = _promo_key(body.type, body.value)
+    dismissed = list(standing.get("dismissed_promotions") or [])
+
+    if body.action == "dismiss":
+        if key not in dismissed:
+            dismissed.append(key)
+        standing["dismissed_promotions"] = dismissed
+        profile.standing_constraints_json = json.dumps(standing)
+        db.commit()
+        return {"promoted": False, "promotions": detect_standing_promotions(db, user.id)}
+
+    # Accept: promote to standing default
+    if body.type == "time_min":
+        standing["time_min"] = int(body.value)
+    elif body.type == "budget_inr":
+        standing["dinner_budget_inr"] = float(body.value)
+    elif body.type == "gym_ok":
+        standing["gym_ok"] = bool(body.value)
+    standing["dismissed_promotions"] = [k for k in dismissed if k != key]
+    profile.standing_constraints_json = json.dumps(standing)
+    append_event(
+        db,
+        user_id=user.id,
+        event_type="constraint_set",
+        payload={"type": body.type, "value": body.value, "scope": "standing"},
+        provenance="user_stated",
+    )
+    db.commit()
+    plan_bundle = _persist_new_plan(db, user.id)
+    return {
+        "promoted": True,
+        "plan_bundle": plan_bundle,
+        "promotions": detect_standing_promotions(db, user.id),
+    }
 
 
 @router.post("/feedback")
