@@ -8,6 +8,16 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 
 ---
 
+## Why RIPPLE ≠ Typical Fitness AI
+
+| Typical Fitness AI / Tracker | RIPPLE |
+| :--- | :--- |
+| Separate **Workout** & **Diet** tabs that don't talk to each other | **Cross-domain causal rippling:** one sentence (*"5h sleep, legs sore, 30 min, ₹70 dinner"*) bends **both** workout and meal plan from one `ContextSnapshot` SHA-256 hash |
+| LLM writes calories, workouts & DB state directly (hallucinations, unsafe swaps) | **AI understands, deterministic Python decides:** 9 Sarvam products handle voice, OCR, triage & speech; Pydantic v2 (`extra="forbid"`), `ConfirmCard` (`Explicit` / `Interpreted` / `Clarify`), and rules **`R1–R11`** control every mutation — **pain (`R8`) always overrides preferences (`R11`)** |
+| Treats missing logs/nutrients as `0` and assumes Western meal prices | **Epistemic honesty + India reality:** `NULL ≠ 0` (today's mass coverage % kept separate from 7d logging completeness), B12/Vit D never falsely diagnosed, and **`₹180/day` (`₹45 / ₹65 / ₹70`) hostel/mess optimization** with editable local prices |
+
+---
+
 ## Key Capabilities
 
 - **Cross-Domain Ripple Planning (`R1`–`R11`):** A single update (e.g., 5 hrs sleep, legs sore, 30 min available, ₹70 dinner budget) causally adapts **both** today's workout and dinner priorities from the same deterministic `snapshot_hash`.
