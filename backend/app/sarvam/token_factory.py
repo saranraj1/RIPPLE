@@ -43,14 +43,20 @@ async def generate_weekly_recap(
     """Generate a concise weekly recap via Sarvam Token Factory open-weight models (/v2/chat/completions)."""
     chosen_model = (model or DEFAULT_TOKEN_FACTORY_MODEL).strip()
     baseline = deterministic_weekly_recap(stats)
+    food_days = _safe_int(stats.get("complete_food_days"), 0)
+    window_days = _safe_int(stats.get("window_days"), 7)
+    sets_logged = _safe_int(stats.get("sets_logged"), 0)
+    plans_generated = _safe_int(stats.get("plans_generated"), 0)
+    feedback_accept = _safe_int(stats.get("feedback_accept"), 0)
+    feedback_reject = _safe_int(stats.get("feedback_reject"), 0)
     prompt = (
         "Write a concise, grounded 2-sentence weekly fitness recap using ONLY these exact verified numbers. "
         "Do NOT invent calories, weight loss, streaks, or medical claims.\n"
-        f"Facts: complete_food_days={stats.get('complete_food_days', 0)}/{stats.get('window_days', 7)}, "
-        f"sets_logged={stats.get('sets_logged', 0)}, "
-        f"plans_generated={stats.get('plans_generated', 0)}, "
-        f"feedback_accept={stats.get('feedback_accept', 0)}, "
-        f"feedback_reject={stats.get('feedback_reject', 0)}."
+        f"Facts: complete_food_days={food_days}/{window_days}, "
+        f"sets_logged={sets_logged}, "
+        f"plans_generated={plans_generated}, "
+        f"feedback_accept={feedback_accept}, "
+        f"feedback_reject={feedback_reject}."
     )
 
     t0 = time.perf_counter()

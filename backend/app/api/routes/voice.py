@@ -24,6 +24,7 @@ router = APIRouter()
 
 @router.post("/voice/transcribe")
 async def voice_transcribe(
+    request: Request,
     file: UploadFile = File(...),
     language_code: str = Form(default="unknown"),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
@@ -31,7 +32,8 @@ async def voice_transcribe(
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("voice_transcribe", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     _require_consent(profile)
 
     content_type = (file.content_type or "audio/webm").split(";")[0].strip().lower()
@@ -74,12 +76,14 @@ async def voice_transcribe(
 @router.post("/interpret")
 async def interpret_text(
     body: InterpretRequest,
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("interpret", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     _require_consent(profile)
 
     text = body.text.strip()
@@ -111,8 +115,11 @@ async def interpret_text(
             latency_ms=result["latency_ms"],
             created_at=utc_now_iso(),
         )
-        db.add(row)
-        db.commit()
+        def _save_failed_interp() -> None:
+            db.add(row)
+            db.commit()
+
+        await run_in_threadpool(_save_failed_interp)
         return {
             "interpretation_id": interp_id,
             "status": "failed",
@@ -135,8 +142,12 @@ async def interpret_text(
         latency_ms=result["latency_ms"],
         created_at=utc_now_iso(),
     )
-    db.add(row)
-    db.commit()
+
+    def _save_pending_interp() -> None:
+        db.add(row)
+        db.commit()
+
+    await run_in_threadpool(_save_pending_interp)
 
     return {
         "interpretation_id": interp_id,
@@ -190,9 +201,17 @@ def confirm_interpretation(
         if body.resolved_meals is not None:
             meal_payload_items = []
             for rm in body.resolved_meals:
-                if rm.food_id is not None and db.get(Food, rm.food_id) is None:
-                    raise HTTPException(status_code=422, detail=f"Unknown food_id in resolved_meals: {rm.food_id}")
-                meal_payload_items.append(rm.model_dump(exclude_none=True))
+                rm_dict = rm.model_dump(exclude_none=True)
+                if rm.food_id is not None:
+                    food = db.get(Food, rm.food_id)
+                    if food is None:
+                        db.rollback()
+                        raise HTTPException(
+                            status_code=422,
+                            detail=f"Unknown food_id in resolved_meals: {rm.food_id}",
+                        )
+                    rm_dict["food_name"] = food.name
+                meal_payload_items.append(rm_dict)
         elif stored_resolved:
             meal_payload_items = [dict(x) for x in stored_resolved]
             # Preserve user edits made to qty/unit/slot/name in ConfirmCard
@@ -268,7 +287,9 @@ def confirm_interpretation(
         created_ids.append(ev.id)
 
     interp.status = "confirmed"
-    interp.resolved_json = json.dumps(p.model_dump(), ensure_ascii=False)
+    existing_resolved = (interp.resolved_json or "").strip()
+    if not existing_resolved or existing_resolved == "{}":
+        interp.resolved_json = json.dumps(p.model_dump(), ensure_ascii=False)
     db.flush()
 
     plan_bundle = _persist_new_plan(db, user.id)
@@ -292,12 +313,14 @@ def confirm_interpretation(
 @router.post("/tts")
 async def text_to_speech(
     body: TTSRequest,
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("tts", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     _require_consent(profile)
     lang = normalize_language_code(body.language_code or profile.preferred_language)
     text_to_speak = body.text
@@ -336,6 +359,7 @@ async def text_to_speech(
 
 @router.post("/voice/dictate")
 async def voice_dictate(
+    request: Request,
     file: UploadFile = File(...),
     language_code: str = Form("ta-IN"),
     context_text: str | None = Form(None),
@@ -344,7 +368,8 @@ async def voice_dictate(
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("voice_dictate", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     _require_consent(profile)
     audio_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
     if not audio_bytes:
@@ -388,6 +413,7 @@ async def prism_triage(
 
 @router.post("/document/parse")
 async def parse_document(
+    request: Request,
     file: UploadFile = File(...),
     language_code: str = Form("en-IN"),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
@@ -397,6 +423,7 @@ async def parse_document(
 ) -> dict[str, Any]:
     """Parse hostel mess menu / nutrition label via Document AI → pending Interpretation for ConfirmCard."""
     user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("document_parse", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     _require_consent(profile)
     doc_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
     if not doc_bytes:
@@ -554,8 +581,11 @@ async def checkin_call_complete(
             latency_ms=result["latency_ms"],
             created_at=utc_now_iso(),
         )
-        db.add(row)
-        db.commit()
+        def _save_failed_checkin() -> None:
+            db.add(row)
+            db.commit()
+
+        await run_in_threadpool(_save_failed_checkin)
         return {
             "interpretation_id": interp_id,
             "status": "failed",
@@ -578,8 +608,12 @@ async def checkin_call_complete(
         latency_ms=result["latency_ms"],
         created_at=utc_now_iso(),
     )
-    db.add(row)
-    db.commit()
+
+    def _save_pending_checkin() -> None:
+        db.add(row)
+        db.commit()
+
+    await run_in_threadpool(_save_pending_checkin)
     return {
         "interpretation_id": interp_id,
         "status": "pending",

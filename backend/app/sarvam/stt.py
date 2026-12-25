@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 from typing import Any
@@ -13,6 +14,21 @@ from app.sarvam.client import SarvamRequestError, SarvamUnavailableError, sarvam
 # Minimum language confidence to trust auto-detected transcripts (live silence probe hit 0.228; real speech hit 1.0)
 MIN_LANGUAGE_PROBABILITY = 0.45
 _PUNCT_RE = re.compile(r"[^\w\s\u0900-\u0D7F]")
+ALLOWED_AUDIO_MIME_TYPES = frozenset({
+    "audio/webm",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/mp4",
+    "audio/m4a",
+    "audio/x-m4a",
+    "audio/ogg",
+    "audio/aac",
+    "audio/flac",
+    "audio/opus",
+    "video/webm",
+})
 
 
 def _looks_like_hallucination_loop(text: str) -> bool:
@@ -32,22 +48,16 @@ def _looks_like_hallucination_loop(text: str) -> bool:
         else:
             run = 1
 
-    # 2-word loop repeated >= 3 times (e.g. "100 rupees 100 rupees 100 rupees")
+    # 2-word consecutive loop repeated >= 3 times in a row (e.g. "100 rupees 100 rupees 100 rupees")
     if len(words) >= 6:
-        bi_counts: dict[tuple[str, str], int] = {}
-        for i in range(len(words) - 1):
-            bi = (words[i], words[i + 1])
-            bi_counts[bi] = bi_counts.get(bi, 0) + 1
-            if bi_counts[bi] >= 3:
+        for i in range(len(words) - 5):
+            if words[i : i + 2] == words[i + 2 : i + 4] == words[i + 4 : i + 6]:
                 return True
 
-    # 3-word loop repeated >= 3 times
+    # 3-word consecutive loop repeated >= 3 times in a row
     if len(words) >= 9:
-        tri_counts: dict[tuple[str, str, str], int] = {}
-        for i in range(len(words) - 2):
-            tri = (words[i], words[i + 1], words[i + 2])
-            tri_counts[tri] = tri_counts.get(tri, 0) + 1
-            if tri_counts[tri] >= 3:
+        for i in range(len(words) - 8):
+            if words[i : i + 3] == words[i + 3 : i + 6] == words[i + 6 : i + 9]:
                 return True
     return False
 
@@ -75,6 +85,8 @@ async def transcribe_audio(
         raise SarvamRequestError("Audio payload exceeds maximum allowed size.")
 
     clean_mime = (content_type or "audio/webm").split(";", 1)[0].strip().lower() or "audio/webm"
+    if clean_mime not in ALLOWED_AUDIO_MIME_TYPES:
+        raise SarvamRequestError(f"Unsupported audio type ({clean_mime}).")
     clean_name = re.sub(r"[/\\:\x00-\x1f]+", "_", (filename or "recording.webm")).strip() or "recording.webm"
 
     multipart_fields: list[tuple[str, Any]] = [
@@ -107,7 +119,11 @@ async def transcribe_audio(
 
     if (
         not transcript
-        or (isinstance(lang_prob, (int, float)) and lang_prob < MIN_LANGUAGE_PROBABILITY)
+        or (
+            isinstance(lang_prob, (int, float))
+            and not isinstance(lang_prob, bool)
+            and (not math.isfinite(lang_prob) or lang_prob < MIN_LANGUAGE_PROBABILITY)
+        )
         or _looks_like_hallucination_loop(transcript)
     ):
         raise SarvamRequestError(

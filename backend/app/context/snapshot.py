@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.context.events import to_local_date
 from app.db.models import Event, Profile
 
 
@@ -65,14 +66,35 @@ def _is_within_recent_window(occurred_at: str, now_utc: datetime) -> bool:
         return False
 
 
-def _is_today_utc(occurred_at: str, today_iso: str) -> bool:
+def _is_today_ist(occurred_at: str, today_iso: str) -> bool:
     try:
-        dt = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc).date().isoformat() == today_iso
+        return to_local_date(occurred_at).isoformat() == today_iso
     except ValueError:
         return False
+
+
+def _parse_finite_float(val: Any) -> float | None:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _parse_positive_int(val: Any) -> int | None:
+    f = _parse_finite_float(val)
+    if f is None or int(f) <= 0:
+        return None
+    return int(f)
+
+
+def _parse_nonneg_float(val: Any) -> float | None:
+    f = _parse_finite_float(val)
+    if f is None or f < 0.0:
+        return None
+    return f
 
 
 def _canonical_sort_dicts(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -92,10 +114,13 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
         raise ValueError(f"Profile not found for user_id={user_id}")
 
     standing = json.loads(profile.standing_constraints_json or "{}")
+    standing_time = _parse_positive_int(standing.get("time_min"))
+    standing_budget = _parse_nonneg_float(standing.get("dinner_budget_inr"))
+    standing_gym_ok = standing.get("gym_ok") if isinstance(standing.get("gym_ok"), bool) else None
     constraints = EffectiveConstraints(
-        time_min=int(standing.get("time_min", DEFAULT_TIME_MIN)),
-        budget_inr=float(standing.get("dinner_budget_inr", DEFAULT_DINNER_BUDGET_INR)),
-        gym_ok=bool(standing.get("gym_ok", DEFAULT_GYM_OK)),
+        time_min=standing_time if standing_time is not None else DEFAULT_TIME_MIN,
+        budget_inr=standing_budget if standing_budget is not None else DEFAULT_DINNER_BUDGET_INR,
+        gym_ok=standing_gym_ok if standing_gym_ok is not None else DEFAULT_GYM_OK,
         equipment=list(standing.get("equipment", DEFAULT_EQUIPMENT)),
     )
     provenance: dict[str, str] = {
@@ -115,19 +140,19 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
         "gym_ok": {},
     }
     # Seed explicit profile standing values at scope="standing" so inferred events cannot override them
-    if "time_min" in standing and standing["time_min"] is not None:
-        scoped_values["time_min"]["standing"] = (int(standing["time_min"]), "standing")
+    if standing_time is not None:
+        scoped_values["time_min"]["standing"] = (standing_time, "standing")
         provenance["time_min"] = "standing"
-    if "dinner_budget_inr" in standing and standing["dinner_budget_inr"] is not None:
-        scoped_values["budget_inr"]["standing"] = (float(standing["dinner_budget_inr"]), "standing")
+    if standing_budget is not None:
+        scoped_values["budget_inr"]["standing"] = (standing_budget, "standing")
         provenance["budget_inr"] = "standing"
-    if "gym_ok" in standing and standing["gym_ok"] is not None:
-        scoped_values["gym_ok"]["standing"] = (bool(standing["gym_ok"]), "standing")
+    if standing_gym_ok is not None:
+        scoped_values["gym_ok"]["standing"] = (standing_gym_ok, "standing")
         provenance["gym_ok"] = "standing"
     recent_muscles: list[str] = []
     safety_flags: dict[str, dict[str, Any]] = {}
     now_utc = datetime.now(timezone.utc)
-    today_iso = now_utc.date().isoformat()
+    today_iso = to_local_date(now_utc).isoformat()
 
     events = db.scalars(
         select(Event)
@@ -144,24 +169,16 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
             if scope not in SCOPE_PRIORITY:
                 scope = "today"
             # Expire yesterday's/older 'today' overrides so they don't stick forever
-            if scope == "today" and not _is_today_utc(ev.occurred_at, today_iso):
+            if scope == "today" and not _is_today_ist(ev.occurred_at, today_iso):
                 continue
-            if (
-                ctype == "time_min"
-                and not isinstance(val, bool)
-                and isinstance(val, (int, float))
-                and math.isfinite(float(val))
-                and int(val) > 0
-            ):
-                scoped_values["time_min"][scope] = (int(val), ev.provenance)
-            elif (
-                ctype == "budget_inr"
-                and not isinstance(val, bool)
-                and isinstance(val, (int, float))
-                and math.isfinite(float(val))
-                and float(val) >= 0.0
-            ):
-                scoped_values["budget_inr"][scope] = (float(val), ev.provenance)
+            if ctype == "time_min":
+                parsed_time = _parse_positive_int(val)
+                if parsed_time is not None:
+                    scoped_values["time_min"][scope] = (parsed_time, ev.provenance)
+            elif ctype == "budget_inr":
+                parsed_budget = _parse_nonneg_float(val)
+                if parsed_budget is not None:
+                    scoped_values["budget_inr"][scope] = (parsed_budget, ev.provenance)
             elif ctype == "gym_ok" and isinstance(val, bool):
                 scoped_values["gym_ok"][scope] = (val, ev.provenance)
             elif ctype == "equipment" and isinstance(val, str):
@@ -180,18 +197,30 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
                     recent_muscles.append(m_norm)
         elif ev.event_type == "readiness_reported":
             if payload.get("sleep_hours") is not None:
-                readiness.sleep_hours = float(payload["sleep_hours"])
+                readiness.sleep_hours = _parse_finite_float(payload["sleep_hours"])
             if payload.get("fatigue") is not None:
-                readiness.fatigue = int(payload["fatigue"])
+                fatigue_val = _parse_finite_float(payload["fatigue"])
+                readiness.fatigue = int(fatigue_val) if fatigue_val is not None else None
             if "soreness" in payload and payload["soreness"] is not None:
-                readiness.soreness = list(payload["soreness"])
+                raw_sore = payload["soreness"]
+                readiness.soreness = (
+                    [item for item in raw_sore if isinstance(item, dict)]
+                    if isinstance(raw_sore, list)
+                    else []
+                )
             if "pain" in payload and payload["pain"] is not None:
-                readiness.pain = list(payload["pain"])
+                raw_pain = payload["pain"]
+                readiness.pain = (
+                    [item for item in raw_pain if isinstance(item, dict)]
+                    if isinstance(raw_pain, list)
+                    else []
+                )
             provenance["readiness"] = ev.provenance
         elif ev.event_type == "safety_flag_raised":
-            region = str(payload.get("region") or "").strip().lower()
-            if region:
-                safety_flags[region] = {"region": payload.get("region", region)}
+            raw_region = payload.get("region")
+            region_str = str(raw_region).strip() if raw_region is not None else ""
+            region = region_str.lower() if region_str else "joint"
+            safety_flags[region] = {"region": region_str if region_str else "joint"}
             provenance["safety"] = ev.provenance
         elif ev.event_type == "safety_flag_cleared":
             if payload.get("clear_all"):

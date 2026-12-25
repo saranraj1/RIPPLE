@@ -41,6 +41,7 @@ export const MicBar: React.FC<Props> = ({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const meterTimerRef = useRef<number | null>(null);
   const peakLevelRef = useRef<number>(0);
+  const sampledRef = useRef<boolean>(false);
 
   const stopStream = () => {
     if (streamRef.current) {
@@ -142,6 +143,7 @@ export const MicBar: React.FC<Props> = ({
       chunksRef.current = [];
       recorderRef.current = recorder;
       peakLevelRef.current = 0;
+      sampledRef.current = false;
 
       // Live RMS mic meter to detect muted/silent input before sending to Sarvam STT
       try {
@@ -156,6 +158,7 @@ export const MicBar: React.FC<Props> = ({
         src.connect(analyser);
         const buf = new Uint8Array(analyser.fftSize);
         meterTimerRef.current = window.setInterval(() => {
+          sampledRef.current = true;
           analyser.getByteTimeDomainData(buf);
           let sumSq = 0;
           for (let i = 0; i < buf.length; i++) {
@@ -187,7 +190,7 @@ export const MicBar: React.FC<Props> = ({
         cleanupMeter();
         stopStream();
         if (!mountedRef.current) return;
-        if (peakLevelRef.current < 0.015) {
+        if (sampledRef.current && peakLevelRef.current < 0.015) {
           setError(
             "No voice detected from your microphone (muted or wrong input device). Check mic settings and try again, or type below."
           );

@@ -191,3 +191,207 @@ async def test_prism_malformed_noul_falls_back(monkeypatch):
         res = await triage_input_with_prism("my knee hurts")
     assert res["source"] == "deterministic_fallback"
     assert res["pain_risk"] is True
+
+
+@pytest.mark.asyncio
+async def test_prism_non_dict_false_string_and_tanglish_vali(monkeypatch):
+    from app.sarvam.prism import deterministic_triage_fallback
+
+    monkeypatch.setattr(settings, "sarvam_api_key", "test-key")
+    for raw_val in ("false", "no", "0"):
+        fake_resp = type(
+            "Resp",
+            (),
+            {"json": lambda self, v=raw_val: {"answers": {"pain_risk": v, "intent_domain": "nutrition", "urgency": "routine"}}},
+        )()
+        with patch("app.sarvam.prism.sarvam_request", new_callable=AsyncMock, return_value=fake_resp):
+            res = await triage_input_with_prism("ate rice")
+        assert res["pain_risk"] is False
+        assert res["pain_probability"] == 0.0
+
+    assert deterministic_triage_fallback("knee vali irukku")["pain_risk"] is True
+    assert deterministic_triage_fallback("valid syntax")["pain_risk"] is False
+
+
+@pytest.mark.asyncio
+async def test_food_resolver_preserves_high_conf_fuzzy_dish_match(reg_ctx):
+    from app.interpret.food_resolver import resolve_meal_items
+
+    _, Session = reg_ctx
+    with Session() as db:
+        items = await resolve_meal_items(
+            db, [{"name_as_said": "egg dosai", "qty": 2, "unit": None, "slot": "breakfast"}]
+        )
+    assert len(items) == 1
+    assert items[0]["status"] in {"resolved", "ambiguous"}
+    assert items[0]["qty"] == 2
+    assert items[0]["candidates"][0]["food_id"] == "egg_dosa"
+
+
+def test_stt_bigram_loop_allows_legitimate_logs():
+    from app.sarvam.stt import _looks_like_hallucination_loop
+
+    assert _looks_like_hallucination_loop("morning 2 idli afternoon 2 idli night 2 idli") is False
+    assert _looks_like_hallucination_loop("bench 3 sets row 3 sets curl 3 sets") is False
+    assert _looks_like_hallucination_loop("idli dosa idli dosa idli dosa") is True
+
+
+def test_snapshot_malformed_readiness_and_blank_safety_flag(reg_ctx):
+    _, Session = reg_ctx
+    with Session() as db:
+        append_event(
+            db,
+            user_id=DEMO_USER_ID,
+            event_type="readiness_reported",
+            payload={"sleep_hours": "bad", "fatigue": float("inf"), "soreness": ["oops"], "pain": [123]},
+            provenance="user_explicit",
+        )
+        append_event(
+            db,
+            user_id=DEMO_USER_ID,
+            event_type="safety_flag_raised",
+            payload={"region": "   ", "note": "hurts"},
+            provenance="user_explicit",
+        )
+        db.commit()
+        snap = build_snapshot(db, DEMO_USER_ID)
+        assert snap.readiness.sleep_hours is None
+        assert snap.readiness.fatigue is None
+        assert any(p.get("region") == "joint" for p in snap.readiness.pain)
+
+
+def test_ist_date_bucketing_after_midnight(reg_ctx):
+    from app.nutrition.calculator import calculate_day_nutrition
+
+    _, Session = reg_ctx
+    with Session() as db:
+        append_event(
+            db,
+            user_id=DEMO_USER_ID,
+            event_type="meal_logged",
+            payload={"items": [{"food_id": "idli", "qty": 2, "unit": "piece", "status": "resolved", "slot": "breakfast"}]},
+            provenance="user_explicit",
+            occurred_at="2026-12-25T01:00:00+05:30",
+        )
+        db.commit()
+        nut = calculate_day_nutrition(db, DEMO_USER_ID, "2026-12-25")
+        assert nut["logged_item_count"] >= 1
+
+
+def test_assessment_ignores_low_coverage_day_dragging_average(reg_ctx):
+    from datetime import date, timedelta
+
+    from app.db.models import DayStatus
+    from app.nutrition.assessment import assess_nutrition_window
+
+    _, Session = reg_ctx
+    end = date(2026, 12, 25)
+    with Session() as db:
+        # 3 complete 100%-coverage days + 1 complete low-coverage day should NOT hit 4 valid days
+        for i in range(4):
+            d = end - timedelta(days=i)
+            db.add(DayStatus(user_id=DEMO_USER_ID, date=d.isoformat(), is_complete=True))
+        db.commit()
+        res = assess_nutrition_window(db, DEMO_USER_ID, end_date=end, days=7)
+        for info in res["patterns"].values():
+            assert info["status"] != "consistently_low"
+
+
+def test_recommendations_inf_budget_and_strict_null_macros(reg_ctx):
+    from app.nutrition.recommendations import suggest_day_meals
+
+    _, Session = reg_ctx
+    with Session() as db:
+        res = suggest_day_meals(db, dinner_budget_inr=float("inf"))
+        assert math.isfinite(res["daily_budget_inr"])
+
+        f_null = Food(
+            id="test_null_macro_food",
+            name="Test Null Macro",
+            category="side",
+            diet_tags_json=json.dumps(["veg", "eggetarian", "non_veg"]),
+            serving_unit="piece",
+            grams_per_unit=100.0,
+            approx_price_inr=10.0,
+            source_name="test",
+            source_version="test",
+        )
+        db.add(f_null)
+        db.flush()
+        db.add(
+            FoodNutrient(
+                food_id=f_null.id,
+                nutrient_code="protein_g",
+                per_100g=None,
+                source_name="test",
+                source_version="test",
+            )
+        )
+        db.commit()
+        combo = suggest_budget_meals(db, budget_inr=50.0, diet_type="veg")
+        assert combo is not None
+
+
+def test_production_requires_session_secret(monkeypatch):
+    from app.core.config import _parse_session_secret
+
+    monkeypatch.setenv("RIPPLE_ENV", "production")
+    monkeypatch.delenv("RIPPLE_SESSION_SECRET", raising=False)
+    with pytest.raises(ValueError, match="RIPPLE_SESSION_SECRET"):
+        _parse_session_secret()
+
+
+def test_delete_me_clears_session_cookie(reg_ctx):
+    client, _ = reg_ctx
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "del_cookie_user", "password": "strong_password", "label": "Del User"},
+    )
+    assert reg.status_code == 200
+    tok = reg.json()["session_token"]
+    del_res = client.delete("/api/me", headers={"Authorization": f"Bearer {tok}"})
+    assert del_res.status_code == 200
+    set_cookie = del_res.headers.get("set-cookie", "")
+    assert "ripple_session=" in set_cookie
+
+
+@pytest.mark.asyncio
+async def test_checkin_done_empty_text_stays_done():
+    from app.sarvam.checkin_agent import run_checkin_turn
+
+    res = await run_checkin_turn("done", "")
+    assert res["done"] is True
+
+
+@pytest.mark.asyncio
+async def test_tts_pace_rounding_and_speaker_validation(reg_ctx):
+    from app.sarvam.client import SarvamRequestError
+    from app.sarvam.tts import make_tts_cache_key, synthesize_speech_cached
+
+    assert make_tts_cache_key("hi", pace=1.001) == make_tts_cache_key("hi", pace=1.004)
+    _, Session = reg_ctx
+    with Session() as db:
+        with pytest.raises(SarvamRequestError):
+            await synthesize_speech_cached(db, "hello", speaker="unknown_speaker")
+
+
+@pytest.mark.asyncio
+async def test_doc_ai_filename_sanitization():
+    from app.sarvam.doc_ai import parse_document_with_sarvam
+
+    captured = {}
+
+    async def _fake_req(method, url, **kwargs):
+        if kwargs.get("files"):
+            captured["files"] = kwargs["files"]
+        return type("Resp", (), {"json": lambda self: {"job_id": "j1", "status": "completed", "markdown": "ok"}})()
+
+    with patch("app.sarvam.doc_ai.sarvam_request", side_effect=_fake_req):
+        await parse_document_with_sarvam(b"fake", filename='../../bad\r\n"name".pdf', content_type="application/pdf")
+    sent_name = captured["files"][0][1][0]
+    assert ".." not in sent_name
+    assert "/" not in sent_name
+    assert "\\" not in sent_name
+    assert "\r" not in sent_name
+    assert "\n" not in sent_name
+    assert '"' not in sent_name

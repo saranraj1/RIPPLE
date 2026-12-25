@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Literal
 
@@ -10,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.languages import SUPPORTED_LANGUAGE_CODES
 from app.interpret.extraction import strip_code_fences
 from app.sarvam.llm import chat_json
+
+logger = logging.getLogger(__name__)
 
 MAX_ONBOARDING_TEXT_LEN = 1200
 
@@ -117,4 +120,9 @@ async def extract_onboarding_profile(
             "latency_ms": res["latency_ms"],
         }
     except Exception as exc:
-        return {"ok": False, "error": f"Could not parse onboarding details: {exc}", "proposal": None}
+        logger.warning("Onboarding profile parse/validation failed (%s).", type(exc).__name__)
+        return {
+            "ok": False,
+            "error": "Could not parse onboarding details. Please review and try again.",
+            "proposal": None,
+        }

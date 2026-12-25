@@ -77,7 +77,7 @@ async def run_checkin_turn(
             "language_code": lang,
             "translated": translated,
             "triage": None,
-            "done": False,
+            "done": step == "done",
         }
 
     # Advisory safety triage via Sarvam Prism (falls back deterministically)

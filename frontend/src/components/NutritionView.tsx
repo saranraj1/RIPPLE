@@ -60,6 +60,7 @@ const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) =>
 
 interface Props {
   refreshToken: number;
+  preferredLanguage?: string;
   hasConsent?: boolean;
   sarvamMode?: "live" | "degraded_manual";
   onRequireConsent?: () => void;
@@ -70,6 +71,7 @@ interface Props {
 
 export const NutritionView: React.FC<Props> = ({
   refreshToken,
+  preferredLanguage = "en-IN",
   hasConsent = false,
   sarvamMode = "live",
   onRequireConsent,
@@ -426,7 +428,7 @@ export const NutritionView: React.FC<Props> = ({
                 setError(null);
                 setDocNote("Scanning document with Sarvam Document AI…");
                 try {
-                  const res = await parseDocumentMenu(file, "en-IN");
+                  const res = await parseDocumentMenu(file, preferredLanguage);
                   if (res.status === "pending" && res.proposal) {
                     setDocNote(null);
                     onDocumentParsed?.(res);

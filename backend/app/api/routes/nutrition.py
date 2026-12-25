@@ -38,6 +38,8 @@ def foods_search(
     token = _extract_session_token(authorization, ripple_session)
     if token is not None:
         uid = _verify_session_token(token)
+        if uid is None:
+            raise HTTPException(status_code=401, detail="Invalid session token.")
     elif not settings.is_production:
         uid = (x_user_id or DEMO_USER_ID).strip()
     if uid:
@@ -78,11 +80,26 @@ def update_food_price(
             approx_price_inr=new_price,
             updated_at=datetime.now(timezone.utc),
         )
-        db.add(override)
+        try:
+            db.add(override)
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            override = db.scalar(
+                select(UserFoodPriceOverride).where(
+                    UserFoodPriceOverride.user_id == user.id,
+                    UserFoodPriceOverride.food_id == food_id,
+                )
+            )
+            if override is None:
+                raise
+            override.approx_price_inr = new_price
+            override.updated_at = datetime.now(timezone.utc)
+            db.flush()
     else:
         override.approx_price_inr = new_price
         override.updated_at = datetime.now(timezone.utc)
-    db.flush()
+        db.flush()
     plan_bundle = _persist_new_plan(db, user.id)
     return {
         "food_id": food.id,
@@ -144,11 +161,21 @@ def mark_day_complete(
     ds = db.get(DayStatus, (user.id, norm_date))
     if ds is None:
         ds = DayStatus(user_id=user.id, date=norm_date, is_complete=body.is_complete, marked_by="user")
-        db.add(ds)
+        try:
+            db.add(ds)
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            ds = db.get(DayStatus, (user.id, norm_date))
+            if ds is None:
+                raise
+            ds.is_complete = body.is_complete
+            ds.marked_by = "user"
+            db.commit()
     else:
         ds.is_complete = body.is_complete
         ds.marked_by = "user"
-    db.commit()
+        db.commit()
     return {"date": norm_date, "is_complete": body.is_complete}
 
 

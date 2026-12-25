@@ -13,7 +13,7 @@ import {
   Utensils,
   X,
 } from "lucide-react";
-import { dictateVoice, loginAccount, parseOnboardingText, registerAccount } from "../services/api";
+import { dictateVoice, getSavedSessionToken, loginAccount, parseOnboardingText, registerAccount } from "../services/api";
 import type { DemoSessionResponse, LanguageOption } from "../types/api";
 
 interface Props {
@@ -95,6 +95,12 @@ export const OnboardingModal: React.FC<Props> = ({
     if (dictating) {
       recorderRef.current?.stop();
       setDictating(false);
+      return;
+    }
+    if (!consentSarvam || !getSavedSessionToken()) {
+      setError(
+        "Voice dictation uses Sarvam AI and requires an active account with consent. Type your intro below or finish setup first, then use voice inside the app."
+      );
       return;
     }
     if (startingRef.current) return;
@@ -471,8 +477,15 @@ export const OnboardingModal: React.FC<Props> = ({
               <div className="mt-2 flex items-center justify-end gap-1.5">
                 <button
                   type="button"
-                  disabled={parsing || sarvamMode !== "live"}
+                  disabled={parsing || sarvamMode !== "live" || !consentSarvam || !getSavedSessionToken()}
                   onClick={handleToggleDictate}
+                  title={
+                    !getSavedSessionToken()
+                      ? "Finish account setup first to use Sarvam AI voice dictation"
+                      : !consentSarvam
+                      ? "Check Sarvam AI consent below to enable voice dictation"
+                      : undefined
+                  }
                   className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                     dictating
                       ? "bg-danger text-white"

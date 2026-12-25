@@ -1,7 +1,7 @@
 # RIPPLE — Current Status (Single Source of Truth)
 
 - **Last Verified:** `2026-12-25`
-- **Release Tag:** `v1.0` (on `main` at `5166524`; stabilization branch `chore/stabilization-release-readiness`)
+- **Release Tag:** `v1.0` (on `main` at `5166524`; stabilization commits `331d426` / `9fa1f0c`; active branch `fix/full-bug-hunt-remediation`)
 - **UI Theme:** Forest-Obsidian Editorial (FROZEN — approved by product owner)
 - **Architecture:** Solo modular monolith — FastAPI + Pydantic v2 + SQLite (WAL) + React 18 / TypeScript / Vite / Tailwind
 
@@ -19,7 +19,7 @@
 | :--- | :--- | :--- |
 | Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **57 passed, 0 failed** (55 baseline + 2 new E2E Arun scenario tests; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`) |
 | Frontend TypeScript + Vite build | `cd frontend && npx tsc -b && npm run build` | **Passed** (`0` TS errors, clean `dist/` single-origin bundle) |
-| Backend `routes.py` size | File inspection | `72.4 KB` / `1,856` lines (split **deferred** pre-hackathon to avoid churn/import risk) |
+| Backend API routes | `backend/app/api/routes/` | Modularized into domain routers (`331d426` / `9fa1f0c`) with `run_in_threadpool` offload for sync DB calls |
 | Logging privacy scan | `Select-String logger.\|print(` in `backend/app/` | **Clean** — no API keys, full voice transcripts, or body metrics logged |
 
 ---
@@ -66,5 +66,5 @@
 - [ ] Real device iOS Safari `.mp4` / mobile Chrome `.webm` `MediaRecorder` live voice test
 - [ ] Human ear-check of Tamil TTS playback (`bulbul:v3`) across all 10 languages
 - [ ] Live `Sarvam Samvaad` PSTN/WhatsApp outbound telephony (intentionally deferred; in-app voice agent covers the workflow without extra credentials)
-- [ ] Backend `routes.py` modular split into `app/api/routes/` (deferred post-hackathon)
-- [ ] `run_in_threadpool` offload for sync SQLite calls inside `async def` routes (deferred)
+- [x] Backend `routes.py` modular split into `app/api/routes/` (completed in `331d426` / `9fa1f0c`)
+- [x] `run_in_threadpool` offload for sync SQLite calls inside `async def` routes (completed in `331d426` / `9fa1f0c`)

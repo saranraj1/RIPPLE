@@ -128,7 +128,7 @@ export interface ResolvedMealItem {
 
 export interface InterpretResponse {
   interpretation_id: string;
-  status: "pending" | "failed";
+  status: "pending" | "failed" | "parsed_only";
   fallback?: "manual";
   error?: string;
   raw_text: string;

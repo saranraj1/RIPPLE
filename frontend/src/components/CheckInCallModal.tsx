@@ -293,6 +293,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
           setError("Recording was too short or silent. Speak clearly for 2+ seconds or type your reply.");
           return;
         }
+        busyRef.current = true;
         setBusy(true);
         try {
           // Use live-verified Saaras v4 codemix STT (avoids /v2/dictate silence hallucinations like "ஆமாம்.")
@@ -339,10 +340,12 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
       return;
     }
     stopMediaAndAudio();
+    const reqId = ++reqIdRef.current;
     setCompleting(true);
     setError(null);
     try {
       const res = await checkinComplete(userTurns);
+      if (!mountedRef.current || reqId !== reqIdRef.current) return;
       if (res.status === "pending" && res.proposal) {
         onComplete(res);
         onClose();
@@ -350,9 +353,10 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         setError(res.error || "Could not extract structured updates from the call. Try adding details manually.");
       }
     } catch (e) {
+      if (!mountedRef.current || reqId !== reqIdRef.current) return;
       setError(e instanceof Error ? e.message : "Could not finalize check-in call.");
     } finally {
-      if (mountedRef.current) setCompleting(false);
+      if (mountedRef.current && reqId === reqIdRef.current) setCompleting(false);
     }
   };
 

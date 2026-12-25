@@ -20,8 +20,8 @@ import type {
 const USER_ID_KEY = "ripple_user_id";
 const SESSION_TOKEN_KEY = "ripple_session_token";
 
-export function getSavedUserId(): string {
-  return localStorage.getItem(USER_ID_KEY) || "demo-arun";
+export function getSavedUserId(): string | null {
+  return localStorage.getItem(USER_ID_KEY);
 }
 
 export function getSavedSessionToken(): string | null {
@@ -30,7 +30,11 @@ export function getSavedSessionToken(): string | null {
 
 export function saveAuthSession(userId: string, token?: string): void {
   localStorage.setItem(USER_ID_KEY, userId);
-  if (token) localStorage.setItem(SESSION_TOKEN_KEY, token);
+  if (token) {
+    localStorage.setItem(SESSION_TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+  }
 }
 
 export function clearAuthSession(): void {
@@ -39,7 +43,9 @@ export function clearAuthSession(): void {
 }
 
 function authHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = { "X-User-Id": getSavedUserId(), ...(extra ?? {}) };
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const uid = getSavedUserId();
+  if (uid) headers["X-User-Id"] = uid;
   const tok = getSavedSessionToken();
   if (tok) headers["Authorization"] = `Bearer ${tok}`;
   return headers;

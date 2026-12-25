@@ -88,9 +88,11 @@ async def parse_onboarding(body: OnboardingParseRequest, request: Request) -> di
 @router.post("/auth/register")
 def register_user(
     body: AuthRegisterRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    _check_rate_limit("auth_register", _client_ip(request), max_requests=10, window_seconds=60.0)
     uname = body.username.strip().lower()
     if uname == DEMO_USER_ID:
         raise HTTPException(status_code=400, detail="That username is reserved for the demo account.")
@@ -138,24 +140,34 @@ def register_user(
         standing_constraints_json=json.dumps(standing),
         consent_sarvam_at=now if body.consent_sarvam else None,
     )
-    db.add(user)
-    db.flush()
-    db.add(profile)
-    db.flush()
+    try:
+        db.add(user)
+        db.flush()
+        db.add(profile)
+        db.flush()
 
-    for region in body.pain_regions[:8]:
-        r = region.strip().lower()[:40]
-        if r:
-            append_event(
-                db,
-                user_id=user_id,
-                event_type="safety_flag_raised",
-                payload={"region": r, "source": "onboarding"},
-                provenance="user_stated",
-            )
-    db.commit()
+        for region in body.pain_regions[:8]:
+            r = region.strip().lower()[:40]
+            if r:
+                append_event(
+                    db,
+                    user_id=user_id,
+                    event_type="safety_flag_raised",
+                    payload={"region": r, "source": "onboarding"},
+                    provenance="user_stated",
+                )
+        plan_bundle = _persist_new_plan(db, user_id, commit=False)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Username is already taken. Please sign in or pick another.",
+        ) from exc
+    except Exception:
+        db.rollback()
+        raise
 
-    plan_bundle = _persist_new_plan(db, user_id)
     payload = _build_session_payload(db, user, profile, response)
     payload["plan_bundle"] = plan_bundle
     return payload
@@ -266,6 +278,7 @@ def record_consent(
 
 @router.delete("/me")
 def delete_me(
+    response: Response,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
@@ -276,6 +289,7 @@ def delete_me(
         raise HTTPException(status_code=403, detail="The shared demo account cannot be deleted in production.")
     db.delete(user)
     db.commit()
+    response.delete_cookie(key=SESSION_COOKIE_NAME)
     return {"deleted": True, "user_id": user.id}
 
 

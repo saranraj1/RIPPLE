@@ -52,14 +52,20 @@ def _parse_database_url() -> str:
     return raw
 
 
+def _parse_session_secret() -> str:
+    raw = os.environ.get("RIPPLE_SESSION_SECRET", "").strip()
+    if raw:
+        return raw
+    if os.environ.get("RIPPLE_ENV", "development").strip().lower() == "production":
+        raise ValueError("RIPPLE_SESSION_SECRET must be set in production.")
+    return secrets.token_urlsafe(32)
+
+
 @dataclass
 class Settings:
     env: str = field(default_factory=lambda: os.environ.get("RIPPLE_ENV", "development"))
     database_url: str = field(default_factory=_parse_database_url)
-    session_secret: str = field(
-        default_factory=lambda: os.environ.get("RIPPLE_SESSION_SECRET", "").strip()
-        or secrets.token_urlsafe(32)
-    )
+    session_secret: str = field(default_factory=_parse_session_secret)
     session_ttl_seconds: int = 7 * 24 * 3600  # 7 days
     cors_origins: list[str] = field(default_factory=_parse_cors_origins)
     sarvam_api_key: str = field(default_factory=lambda: os.environ.get("SARVAM_API_KEY", "").strip())

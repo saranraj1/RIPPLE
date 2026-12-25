@@ -12,6 +12,18 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 _MAX_RETRY_AFTER_S = 5.0
+_shared_client: httpx.AsyncClient | None = None
+_shared_client_loop: asyncio.AbstractEventLoop | None = None
+
+
+def _get_shared_client() -> httpx.AsyncClient:
+    """Return a lazily initialized module-level AsyncClient bound to the active event loop."""
+    global _shared_client, _shared_client_loop
+    loop = asyncio.get_running_loop()
+    if _shared_client is None or _shared_client.is_closed or _shared_client_loop is not loop:
+        _shared_client = httpx.AsyncClient()
+        _shared_client_loop = loop
+    return _shared_client
 
 
 class SarvamError(RuntimeError):
@@ -40,7 +52,7 @@ class SarvamUnavailableError(SarvamError):
 
 def _auth_headers() -> dict[str, str]:
     if settings.sarvam_mode() != "live":
-        raise SarvamQuotaError("Sarvam AI is unavailable or in degraded manual mode.")
+        raise SarvamUnavailableError("Sarvam AI is unavailable or in degraded manual mode.")
     return {"api-subscription-key": settings.sarvam_api_key}
 
 
@@ -76,9 +88,8 @@ async def sarvam_request(
     )
 
     is_idempotent = method.upper() in {"GET", "HEAD", "OPTIONS", "PUT", "DELETE"}
-    last_exc: Exception | None = None
-
-    async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+    async def _execute_with_client(client: httpx.AsyncClient) -> httpx.Response:
+        last_exc: Exception | None = None
         for attempt in range(2):  # 1 initial + max 1 transient retry
             try:
                 resp = await client.request(
@@ -87,6 +98,7 @@ async def sarvam_request(
                     headers=headers,
                     json=json_body,
                     files=files,
+                    timeout=timeout,
                 )
             except (httpx.ReadTimeout, httpx.WriteTimeout) as exc:
                 last_exc = exc
@@ -137,5 +149,10 @@ async def sarvam_request(
             logger.error("Unexpected Sarvam status HTTP %d on %s %s", resp.status_code, method, url)
             raise SarvamUnavailableError(f"Unexpected Sarvam status (HTTP {resp.status_code}).")
 
-    logger.error("Sarvam request exhausted retries: %s", last_exc)
-    raise SarvamUnavailableError("Sarvam request failed. Please try again.")
+        logger.error("Sarvam request exhausted retries: %s", last_exc)
+        raise SarvamUnavailableError("Sarvam request failed. Please try again.")
+
+    if transport is not None:
+        async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+            return await _execute_with_client(client)
+    return await _execute_with_client(_get_shared_client())

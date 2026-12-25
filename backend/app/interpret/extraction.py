@@ -102,7 +102,7 @@ async def extract_proposal(
     last_error = ""
 
     for attempt in range(2):  # Initial + max 1 repair retry
-        res = await chat_json(messages, transport=transport)
+        res = await chat_json(messages, max_tokens=1024, transport=transport)
         total_latency_ms += float(res["latency_ms"])
         proposal, err = _parse_and_validate(res["content"])
         if proposal is not None:

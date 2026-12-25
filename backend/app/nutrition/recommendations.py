@@ -110,6 +110,9 @@ def suggest_budget_meals(
     protein_known = False
     carbs_known = False
     fat_known = False
+    protein_all_known = True
+    carbs_all_known = True
+    fat_all_known = True
     incomplete_macros = False
     dairy_count = 0
     solid_main_count = 0
@@ -117,12 +120,19 @@ def suggest_budget_meals(
     def _add_food(f: Food) -> None:
         nonlocal total_cost, total_protein, total_carbs, total_fat, total_kcal
         nonlocal protein_known, carbs_known, fat_known, incomplete_macros
+        nonlocal protein_all_known, carbs_all_known, fat_all_known
         nonlocal dairy_count, solid_main_count
         nmap = nutrients.get(f.id, {})
         g = f.grams_per_unit
         p_raw = nmap.get("protein_g")
         c_raw = nmap.get("carbs_g")
         fat_raw = nmap.get("fat_g")
+        if p_raw is None:
+            protein_all_known = False
+        if c_raw is None:
+            carbs_all_known = False
+        if fat_raw is None:
+            fat_all_known = False
         if p_raw is None or c_raw is None or fat_raw is None:
             incomplete_macros = True
         p = (p_raw * g) / 100.0 if p_raw is not None else None
@@ -193,9 +203,9 @@ def suggest_budget_meals(
         "unknown_diet_type": unknown_diet,
         "macros": {
             "kcal": round(total_kcal) if all_macros_known else None,
-            "protein_g": round(total_protein, 1) if protein_known else None,
-            "carbs_g": round(total_carbs, 1) if carbs_known else None,
-            "fat_g": round(total_fat, 1) if fat_known else None,
+            "protein_g": round(total_protein, 1) if (protein_known and protein_all_known) else None,
+            "carbs_g": round(total_carbs, 1) if (carbs_known and carbs_all_known) else None,
+            "fat_g": round(total_fat, 1) if (fat_known and fat_all_known) else None,
         },
         "price_note": price_note,
     }
@@ -216,9 +226,15 @@ def suggest_day_meals(
 
     Strictly avoids repeating foods across slots and preserves NULL != 0 on daily macros.
     """
+    safe_breakfast = (
+        breakfast_budget_inr if (math.isfinite(breakfast_budget_inr) and breakfast_budget_inr >= 0) else 0.0
+    )
+    safe_lunch = lunch_budget_inr if (math.isfinite(lunch_budget_inr) and lunch_budget_inr >= 0) else 0.0
+    safe_dinner = dinner_budget_inr if (math.isfinite(dinner_budget_inr) and dinner_budget_inr >= 0) else 0.0
+
     dinner = dinner_plan or suggest_budget_meals(
         db,
-        budget_inr=dinner_budget_inr,
+        budget_inr=safe_dinner,
         diet_type=diet_type,
         allergens=allergens,
         priority_nutrients=priority_nutrients,
@@ -228,7 +244,7 @@ def suggest_day_meals(
 
     lunch = suggest_budget_meals(
         db,
-        budget_inr=lunch_budget_inr,
+        budget_inr=safe_lunch,
         diet_type=diet_type,
         allergens=allergens,
         priority_nutrients=priority_nutrients,
@@ -239,7 +255,7 @@ def suggest_day_meals(
         # Fallback without exclusion only if strict variety exhausted catalog
         lunch = suggest_budget_meals(
             db,
-            budget_inr=lunch_budget_inr,
+            budget_inr=safe_lunch,
             diet_type=diet_type,
             allergens=allergens,
             priority_nutrients=priority_nutrients,
@@ -249,7 +265,7 @@ def suggest_day_meals(
 
     breakfast = suggest_budget_meals(
         db,
-        budget_inr=breakfast_budget_inr,
+        budget_inr=safe_breakfast,
         diet_type=diet_type,
         allergens=allergens,
         priority_nutrients=priority_nutrients,
@@ -259,7 +275,7 @@ def suggest_day_meals(
     if not breakfast.get("items"):
         breakfast = suggest_budget_meals(
             db,
-            budget_inr=breakfast_budget_inr,
+            budget_inr=safe_breakfast,
             diet_type=diet_type,
             allergens=allergens,
             priority_nutrients=priority_nutrients,
@@ -271,29 +287,30 @@ def suggest_day_meals(
         slot_data.setdefault("slot", slot_name)
         slot_data.setdefault("status", "planned")
 
-    daily_budget = round(
-        max(0.0, breakfast_budget_inr) + max(0.0, lunch_budget_inr) + max(0.0, dinner_budget_inr),
-        1,
-    )
+    daily_budget = round(safe_breakfast + safe_lunch + safe_dinner, 1)
     daily_cost = round(sum(float(s.get("approx_price_inr") or 0.0) for s in slots.values()), 1)
 
     incomplete = any(bool(s.get("incomplete_macros")) for s in slots.values())
     macro_totals: dict[str, float] = {"protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0}
     macro_known = {"protein_g": False, "carbs_g": False, "fat_g": False}
+    macro_all_known = {"protein_g": True, "carbs_g": True, "fat_g": True}
     kcal_total = 0.0
-    kcal_all_known = not incomplete and all((s.get("macros") or {}).get("kcal") is not None for s in slots.values() if s.get("items"))
+    slots_with_items = [s for s in slots.values() if s.get("items")]
+    kcal_all_known = not incomplete and all((s.get("macros") or {}).get("kcal") is not None for s in slots_with_items)
 
-    for s in slots.values():
+    for s in slots_with_items:
         m = s.get("macros") or {}
         for k in ("protein_g", "carbs_g", "fat_g"):
             val = m.get(k)
             if val is not None:
                 macro_totals[k] += float(val)
                 macro_known[k] = True
+            else:
+                macro_all_known[k] = False
         if m.get("kcal") is not None:
             kcal_total += float(m["kcal"])
 
-    has_any_item = any(bool(s.get("items")) for s in slots.values())
+    has_any_item = bool(slots_with_items)
     return {
         "breakfast": breakfast,
         "lunch": lunch,
@@ -303,9 +320,24 @@ def suggest_day_meals(
         "daily_incomplete_macros": incomplete,
         "daily_macros": {
             "kcal": round(kcal_total) if (has_any_item and kcal_all_known) else None,
-            "protein_g": round(macro_totals["protein_g"], 1) if macro_known["protein_g"] else None,
-            "carbs_g": round(macro_totals["carbs_g"], 1) if macro_known["carbs_g"] else None,
-            "fat_g": round(macro_totals["fat_g"], 1) if macro_known["fat_g"] else None,
+            "protein_g": (
+                round(macro_totals["protein_g"], 1)
+                if (macro_known["protein_g"] and macro_all_known["protein_g"])
+                else None
+            ),
+            "carbs_g": (
+                round(macro_totals["carbs_g"], 1)
+                if (macro_known["carbs_g"] and macro_all_known["carbs_g"])
+                else None
+            ),
+            "fat_g": (
+                round(macro_totals["fat_g"], 1)
+                if (macro_known["fat_g"] and macro_all_known["fat_g"])
+                else None
+            ),
         },
-        "default_split_note": "Default ₹180/day split: ₹45 breakfast · ₹65 lunch · ₹70 dinner (dinner adapts live).",
+        "default_split_note": (
+            f"₹{daily_budget:.0f}/day split: ₹{safe_breakfast:.0f} breakfast · "
+            f"₹{safe_lunch:.0f} lunch · ₹{safe_dinner:.0f} dinner (dinner adapts live)."
+        ),
     }

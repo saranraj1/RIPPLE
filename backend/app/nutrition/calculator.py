@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.context.events import to_local_date
 from app.db.models import DayStatus, Event, Food, FoodNutrient
 
 ASSESSABLE_NUTRIENTS: dict[str, tuple[str, str]] = {
@@ -46,10 +47,7 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
     day_items: list[dict[str, Any]] = []
     for ev in events:
         try:
-            dt = datetime.fromisoformat(ev.occurred_at.replace("Z", "+00:00"))
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            ev_date_str = dt.astimezone(timezone.utc).date().isoformat()
+            ev_date_str = to_local_date(ev.occurred_at).isoformat()
         except ValueError:
             ev_date_str = ev.occurred_at[:10]
         if ev_date_str != date_str:

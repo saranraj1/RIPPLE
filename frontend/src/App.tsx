@@ -43,7 +43,6 @@ import {
   fetchHealth,
   fetchLanguages,
   fetchPlanToday,
-  getSavedSessionToken,
   interpretText,
   logoutAccount,
   replanToday,
@@ -151,7 +150,9 @@ export default function App() {
     setTtsLabel(`Listen · ${meta ? meta.native : "தமிழ்"}`);
     if (s.plan_bundle) {
       setPlanBundle(s.plan_bundle);
-      setPromotions([]);
+      fetchConstraintPromotions()
+        .then((pr) => setPromotions(pr.items))
+        .catch(() => {});
     } else {
       const [pb, pr] = await Promise.all([fetchPlanToday(), fetchConstraintPromotions()]);
       setPlanBundle(pb);
@@ -165,10 +166,7 @@ export default function App() {
     setErrorMsg(null);
     setSessionState("loading");
     try {
-      const hasSavedToken = Boolean(getSavedSessionToken());
-      const restorePromise = hasSavedToken
-        ? fetchCurrentSession().catch(() => startDemoSession())
-        : fetchCurrentSession().catch(() => startDemoSession());
+      const restorePromise = fetchCurrentSession().catch(() => startDemoSession());
       const [h, langsRes, s] = await Promise.all([
         fetchHealth(),
         fetchLanguages().catch(() => ({ items: [] as LanguageOption[] })),
@@ -387,7 +385,18 @@ export default function App() {
       const activeLangNative =
         languagesRef.current.find((l) => l.code === preferredLanguage)?.native || "தமிழ்";
       const idleLabel = `Listen · ${activeLangNative}`;
-      audio.onended = () => setTtsLabel(res.cached ? `${idleLabel} (cached)` : idleLabel);
+      audio.onended = () => {
+        if (reqId !== ttsReqIdRef.current) return;
+        audioRef.current = null;
+        setTtsBusy(false);
+        setTtsLabel(res.cached ? `${idleLabel} (cached)` : idleLabel);
+      };
+      audio.onerror = () => {
+        if (reqId !== ttsReqIdRef.current) return;
+        audioRef.current = null;
+        setTtsBusy(false);
+        setTtsLabel(idleLabel);
+      };
       setTtsLabel(res.cached ? "Playing (cached)…" : "Playing…");
       await audio.play();
       if (reqId !== ttsReqIdRef.current) return;
@@ -1178,6 +1187,7 @@ export default function App() {
             {tab === "nutrition" && !pending?.proposal && (
               <NutritionView
                 refreshToken={nutritionRefresh}
+                preferredLanguage={preferredLanguage}
                 hasConsent={Boolean(consentAt)}
                 sarvamMode={sarvamMode}
                 onRequireConsent={() => setConsentOpen(true)}
@@ -1360,6 +1370,7 @@ export default function App() {
         open={consentOpen}
         onAccept={handleAcceptConsent}
         onManualOnly={() => {
+          pendingParseAfterConsentRef.current = false;
           setConsentOpen(false);
           setStatusMsg("Manual-only mode active. External Sarvam AI calls are blocked.");
         }}

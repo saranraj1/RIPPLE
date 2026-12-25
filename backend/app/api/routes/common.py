@@ -12,12 +12,13 @@ import uuid
 from collections import defaultdict, deque
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Cookie, Depends, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.context.events import append_event, list_user_events
@@ -77,15 +78,37 @@ class InterpretRequest(BaseModel):
 SESSION_COOKIE_NAME = "ripple_session"
 _RATE_LIMIT_LOCK = threading.Lock()
 _RATE_LIMIT_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_RATE_LIMIT_WINDOWS: dict[str, float] = {}
+_RATE_LIMIT_LAST_PRUNE = 0.0
+_RATE_LIMIT_PRUNE_INTERVAL = 60.0
+_RATE_LIMIT_PRUNE_THRESHOLD = 1024
 _DUMMY_SCRYPT_HASH = f"scrypt${'0' * 32}${'0' * 64}"
 
 
 def _check_rate_limit(bucket: str, key: str, max_requests: int, window_seconds: float) -> None:
+    global _RATE_LIMIT_LAST_PRUNE
     now = time.monotonic()
     cutoff = now - window_seconds
     full_key = f"{bucket}:{key}"
     with _RATE_LIMIT_LOCK:
+        if (
+            now - _RATE_LIMIT_LAST_PRUNE >= _RATE_LIMIT_PRUNE_INTERVAL
+            or len(_RATE_LIMIT_BUCKETS) > _RATE_LIMIT_PRUNE_THRESHOLD
+        ):
+            empty_keys: list[str] = []
+            for k, bucket_dq in _RATE_LIMIT_BUCKETS.items():
+                k_cutoff = now - _RATE_LIMIT_WINDOWS.get(k, window_seconds)
+                while bucket_dq and bucket_dq[0] < k_cutoff:
+                    bucket_dq.popleft()
+                if not bucket_dq:
+                    empty_keys.append(k)
+            for k in empty_keys:
+                _RATE_LIMIT_BUCKETS.pop(k, None)
+                _RATE_LIMIT_WINDOWS.pop(k, None)
+            _RATE_LIMIT_LAST_PRUNE = now
+
         dq = _RATE_LIMIT_BUCKETS[full_key]
+        _RATE_LIMIT_WINDOWS[full_key] = window_seconds
         while dq and dq[0] < cutoff:
             dq.popleft()
         if len(dq) >= max_requests:
@@ -99,6 +122,11 @@ def _check_rate_limit(bucket: str, key: str, max_requests: int, window_seconds: 
 def _client_ip(request: Request | None) -> str:
     if request is None:
         return "unknown"
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        first = xff.split(",", 1)[0].strip()
+        if first:
+            return first
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
@@ -155,12 +183,26 @@ class DayCompleteRequest(BaseModel):
     is_complete: bool
 
 
+class ReadinessSorenessItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region: str = Field(min_length=1, max_length=64)
+    level: int | None = Field(default=None, ge=0, le=5)
+    severity: int | None = Field(default=None, ge=0, le=10)
+
+
+class ReadinessPainItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region: str = Field(min_length=1, max_length=64)
+    level: int | None = Field(default=None, ge=0, le=5)
+    severity: int | None = Field(default=None, ge=0, le=10)
+
+
 class ReadinessInputRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     sleep_hours: float | None = Field(default=None, ge=0, le=24)
     fatigue: int | None = Field(default=None, ge=0, le=10)
-    soreness: list[dict[str, Any]] = Field(default_factory=list, max_length=15)
-    pain: list[dict[str, Any]] = Field(default_factory=list, max_length=15)
+    soreness: list[ReadinessSorenessItem] = Field(default_factory=list, max_length=15)
+    pain: list[ReadinessPainItem] = Field(default_factory=list, max_length=15)
 
 
 class ReplanRequest(BaseModel):
@@ -197,7 +239,7 @@ class ExercisePreferencesRequest(BaseModel):
 
 class ConstraintPromotionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    type: str = Field(min_length=1, max_length=32)
+    type: Literal["time_min", "budget_inr", "gym_ok"]
     value: int | float | bool
     action: str = Field(pattern="^(accept|dismiss)$")
 
@@ -206,9 +248,14 @@ class ConstraintPromotionRequest(BaseModel):
         if self.type == "time_min":
             if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
                 raise ValueError("time_min must be an integer between 10 and 180")
-            if not math.isfinite(float(self.value)) or not (10 <= int(self.value) <= 180):
+            if not math.isfinite(float(self.value)):
+                raise ValueError("time_min must be an integer between 10 and 180")
+            if isinstance(self.value, float) and not self.value.is_integer():
+                raise ValueError("time_min must be an integer between 10 and 180")
+            iv = int(self.value)
+            if not (10 <= iv <= 180):
                 raise ValueError("time_min must be between 10 and 180")
-            self.value = int(self.value)
+            self.value = iv
         elif self.type == "budget_inr":
             if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
                 raise ValueError("budget_inr must be a finite number between 10 and 5000")
@@ -400,7 +447,9 @@ def _user_price_override_map(db: Session, user_id: str) -> dict[str, float]:
     return {row.food_id: row.approx_price_inr for row in rows}
 
 
-def _persist_new_plan(db: Session, user_id: str, *, missed_workout: bool = False) -> dict[str, Any]:
+def _persist_new_plan(
+    db: Session, user_id: str, *, missed_workout: bool = False, commit: bool = True
+) -> dict[str, Any]:
     snapshot = build_snapshot(db, user_id)
     recent_plans = db.scalars(
         select(Plan).where(Plan.user_id == user_id).order_by(Plan.created_at.desc()).limit(5)
@@ -426,7 +475,10 @@ def _persist_new_plan(db: Session, user_id: str, *, missed_workout: bool = False
         created_at=utc_now_iso(),
     )
     db.add(plan_row)
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return {
         "plan_id": plan_row.id,
         "snapshot_hash": snapshot.snapshot_hash,
@@ -499,7 +551,9 @@ async def _read_upload_bounded(upload: UploadFile, max_bytes: int) -> bytes:
             break
         total += len(chunk)
         if total > max_bytes:
-            raise HTTPException(status_code=413, detail="Uploaded file exceeds 10 MB limit.")
+            mb = max_bytes / (1024 * 1024)
+            limit_label = f"{int(mb)} MB" if mb.is_integer() else f"{mb:.1f} MB"
+            raise HTTPException(status_code=413, detail=f"Uploaded file exceeds {limit_label} limit.")
         chunks.append(chunk)
     return b"".join(chunks)
 

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -11,6 +13,8 @@ import httpx
 from app.core.config import settings
 from app.core.languages import normalize_language_code
 from app.sarvam.client import SarvamError, SarvamUnavailableError, sarvam_request
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_DOC_MIME_TYPES = {
     "application/pdf",
@@ -75,8 +79,9 @@ async def parse_document_with_sarvam(
         raise ValueError(f"Unsupported document type ({mime}). Upload PDF, PNG, JPG, or WEBP.")
 
     lang = normalize_language_code(language_code)
+    safe_name = re.sub(r'["\r\n\x00-\x1f/\\:]+', "_", Path(filename or "document").name).strip()[:80] or "document"
     files: list[tuple[str, Any]] = [
-        ("file", (filename, file_bytes, mime)),
+        ("file", (safe_name, file_bytes, mime)),
         ("language", (None, lang)),
         ("output_format", (None, "md")),
     ]
@@ -113,6 +118,7 @@ async def parse_document_with_sarvam(
 
     # Poll job status with a bounded wall-clock deadline
     last_status = "pending"
+    invalid_json_count = 0
     deadline = time.monotonic() + DOC_POLL_DEADLINE_S
     for _ in range(MAX_DOC_POLL_ATTEMPTS):
         if time.monotonic() >= deadline:
@@ -125,7 +131,12 @@ async def parse_document_with_sarvam(
         )
         try:
             st = status_resp.json()
+            invalid_json_count = 0
         except ValueError:
+            invalid_json_count += 1
+            logger.warning("Document AI status poll returned invalid JSON (consecutive=%d).", invalid_json_count)
+            if invalid_json_count >= 3:
+                raise SarvamUnavailableError("Document AI returned repeated invalid status responses.")
             st = {}
         last_status = str((st.get("status") or st.get("job_state") or "") if isinstance(st, dict) else "").lower()
         if last_status in {"completed", "succeeded", "success", "done"}:

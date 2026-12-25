@@ -2,13 +2,26 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Event
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def to_local_date(dt_or_iso: datetime | str) -> date:
+    """Convert a datetime or ISO-8601 string to the calendar date in IST (+05:30)."""
+    if isinstance(dt_or_iso, datetime):
+        dt = dt_or_iso
+    else:
+        dt = datetime.fromisoformat(dt_or_iso.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(IST).date()
 
 VALID_EVENT_TYPES = {
     "meal_logged",

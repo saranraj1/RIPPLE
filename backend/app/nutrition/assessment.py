@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.context.events import to_local_date
 from app.db.models import DayStatus
 from app.nutrition.calculator import (
     ASSESSABLE_NUTRIENTS,
@@ -47,7 +48,7 @@ def assess_nutrition_window(
     Incomplete days are NEVER counted as zero-intake days.
     Never emits clinical diagnosis language.
     """
-    end = end_date or datetime.now(timezone.utc).date()
+    end = end_date or to_local_date(datetime.now(timezone.utc))
     date_list = [(end - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
 
     day_summaries = []
@@ -91,12 +92,16 @@ def assess_nutrition_window(
             d["nutrients"][code]["lower_bound"]
             for d in complete_days_data
             if d["nutrients"][code]["lower_bound"] is not None
+            and d["nutrients"][code]["coverage_pct"] >= MIN_MASS_COVERAGE_PCT
         ]
         avg_val = (sum(vals) / len(vals)) if vals else None
 
-        if avg_cov < MIN_MASS_COVERAGE_PCT or avg_val is None:
+        if avg_cov < MIN_MASS_COVERAGE_PCT or len(vals) < MIN_COMPLETE_DAYS_7D or avg_val is None:
             status = "insufficient_data"
-            note = f"Average food mass coverage is {avg_cov:.0f}% (below {MIN_MASS_COVERAGE_PCT:.0f}% threshold)."
+            note = (
+                f"Average food mass coverage is {avg_cov:.0f}% "
+                f"({len(vals)}/{MIN_COMPLETE_DAYS_7D} days at >= {MIN_MASS_COVERAGE_PCT:.0f}% coverage)."
+            )
         else:
             ratio = avg_val / ref
             if ratio >= 1.0:

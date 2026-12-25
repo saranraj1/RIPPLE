@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 import time
 from typing import Any
 
@@ -20,18 +21,26 @@ PAIN_KEYWORDS = (
     "swollen",
     "strain",
     "tear",
+    "vali",
     "வலி",
     "दर्द",
+)
+_ASCII_PAIN_RE = re.compile(
+    r"\b(?:pain|hurt|hurts|ache|injury|sharp|pinch|swollen|strain|tear|vali)\b"
+)
+_SCRIPT_PAIN_KEYWORDS = ("வலி", "दर्द")
+_WORKOUT_DOMAIN_RE = re.compile(
+    r"\b(?:workout|gym|set|sets|squat|bench|press|row|pain|sore|vali|knee|shoulder|back)\b"
 )
 
 
 def deterministic_triage_fallback(user_text: str) -> dict[str, Any]:
     """Safe offline/manual fallback for safety triage when Sarvam Prism is unavailable."""
     low = (user_text or "").lower()
-    has_pain = any(kw in low for kw in PAIN_KEYWORDS)
+    has_pain = any(kw in low for kw in _SCRIPT_PAIN_KEYWORDS) or bool(_ASCII_PAIN_RE.search(low))
     if any(k in low for k in ("meal", "ate", "eat", "idli", "dosa", "egg", "dinner", "lunch", "breakfast")):
         domain = "nutrition"
-    elif any(k in low for k in ("workout", "gym", "set", "squat", "bench", "press", "row", "pain", "sore")):
+    elif has_pain or _WORKOUT_DOMAIN_RE.search(low):
         domain = "workout"
     else:
         domain = "general"
@@ -119,7 +128,14 @@ async def triage_input_with_prism(
         pain_bool = bool(raw_p) if isinstance(raw_p, bool) else str(raw_p).lower() in {"yes", "true", "1"}
         pain_prob = 1.0 if pain_bool else 0.0
     else:
-        pain_bool = bool(pain_entry)
+        if isinstance(pain_entry, bool):
+            pain_bool = pain_entry
+        elif isinstance(pain_entry, (int, float)):
+            pain_bool = math.isfinite(pain_entry) and pain_entry > 0.5
+        elif isinstance(pain_entry, str):
+            pain_bool = pain_entry.strip().lower() in {"yes", "true", "1"}
+        else:
+            pain_bool = False
         pain_prob = 1.0 if pain_bool else 0.0
 
     domain_entry = answers.get("intent_domain")

@@ -10,7 +10,8 @@ import httpx
 
 from app.core.config import settings
 from app.core.languages import normalize_language_code
-from app.sarvam.client import SarvamUnavailableError, sarvam_request
+from app.sarvam.client import SarvamRequestError, SarvamUnavailableError, sarvam_request
+from app.sarvam.stt import ALLOWED_AUDIO_MIME_TYPES
 
 # Domain vocabulary to keep Indian food & gym terminology crisp in Dictate output
 RIPPLE_VOCABULARY: list[dict[str, str]] = [
@@ -47,12 +48,14 @@ async def dictate_audio(
 ) -> dict[str, Any]:
     """Transcribe and clean speech via Sarvam Dictate (POST /v2/dictate)."""
     if not audio_bytes:
-        raise ValueError("Audio clip is empty.")
+        raise SarvamRequestError("Audio clip is empty.")
     if len(audio_bytes) > settings.max_audio_bytes:
         limit_mb = round(settings.max_audio_bytes / (1024 * 1024), 1)
-        raise ValueError(f"Audio clip exceeds maximum allowed size ({limit_mb} MB).")
+        raise SarvamRequestError(f"Audio clip exceeds maximum allowed size ({limit_mb} MB).")
 
     mime = (content_type or "audio/webm").split(";", 1)[0].strip().lower() or "audio/webm"
+    if mime not in ALLOWED_AUDIO_MIME_TYPES:
+        raise SarvamRequestError(f"Unsupported audio type ({mime}).")
     safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(filename or "dictate.webm").name)[:80] or "dictate.webm"
     lang = normalize_language_code(language_code)
     context_payload = {

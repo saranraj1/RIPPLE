@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import math
+import re
 import time
 from typing import Any
 
@@ -10,14 +12,17 @@ import httpx
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.db.models import TTSCache
 from app.db.seed import utc_now_iso
 from app.planner.templates import tts_text_normalizer
-from app.sarvam.client import SarvamUnavailableError, sarvam_request
+from app.sarvam.client import SarvamRequestError, SarvamUnavailableError, sarvam_request
 
 MAX_TTS_CACHE_ROWS = 500
+ALLOWED_TTS_SPEAKERS = frozenset({"ratan", "ishita"})
+_BCP47_RE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
 
 
 def make_tts_cache_key(
@@ -50,6 +55,21 @@ def _is_valid_wav(audio_bytes: bytes) -> bool:
     return len(audio_bytes) >= 12 and audio_bytes[:4] == b"RIFF" and audio_bytes[8:12] == b"WAVE"
 
 
+def _store_tts_cache(db: Session, cache_key: str, audio_bytes: bytes, codec: str) -> str | None:
+    """Persist TTS audio to SQLite cache; return existing base64 on unique-key race."""
+    try:
+        db.add(TTSCache(cache_key=cache_key, audio_bytes=audio_bytes, codec=codec, created_at=utc_now_iso()))
+        db.commit()
+        _prune_tts_cache(db)
+        return None
+    except IntegrityError:
+        db.rollback()
+        existing = db.get(TTSCache, cache_key)
+        if existing is not None:
+            return base64.b64encode(existing.audio_bytes).decode("ascii")
+        return None
+
+
 async def synthesize_speech_cached(
     db: Session,
     text: str,
@@ -70,19 +90,31 @@ async def synthesize_speech_cached(
         raise ValueError("TTS text cannot be empty.")
     if len(normalized) > 2500:
         raise ValueError("TTS text exceeds 2,500 character limit.")
-    if not (0.5 <= pace <= 2.0):
+
+    clean_speaker = str(speaker or "").strip().lower()
+    if clean_speaker not in ALLOWED_TTS_SPEAKERS:
+        raise SarvamRequestError(f"Unsupported TTS speaker ({clean_speaker}).")
+
+    clean_lang = str(language_code or "").strip()
+    if not _BCP47_RE.match(clean_lang):
+        raise SarvamRequestError(f"Invalid TTS language_code ({clean_lang}).")
+
+    if isinstance(pace, bool) or not isinstance(pace, (int, float)) or not math.isfinite(pace):
+        raise ValueError("pace must be a finite number between 0.5 and 2.0.")
+    clean_pace = round(float(pace), 2)
+    if not (0.5 <= clean_pace <= 2.0):
         raise ValueError("pace must be between 0.5 and 2.0.")
 
     cache_key = make_tts_cache_key(
         normalized,
         model=model,
-        speaker=speaker,
-        language_code=language_code,
-        pace=pace,
+        speaker=clean_speaker,
+        language_code=clean_lang,
+        pace=clean_pace,
         output_audio_codec=codec,
     )
     t0 = time.perf_counter()
-    hit = db.get(TTSCache, cache_key)
+    hit = await run_in_threadpool(db.get, TTSCache, cache_key)
     if hit is not None:
         ms = round((time.perf_counter() - t0) * 1000, 1)
         return {
@@ -95,10 +127,10 @@ async def synthesize_speech_cached(
 
     payload = {
         "text": normalized,
-        "language_code": language_code,
+        "language_code": clean_lang,
         "model": model,
-        "speaker": speaker,
-        "pace": pace,
+        "speaker": clean_speaker,
+        "pace": clean_pace,
         "output_audio_codec": codec,
         "enable_preprocessing": True,
     }
@@ -132,21 +164,15 @@ async def synthesize_speech_cached(
     if not _is_valid_wav(audio_bytes):
         raise SarvamUnavailableError("Sarvam TTS returned corrupted or non-WAV audio.")
 
-    try:
-        db.add(TTSCache(cache_key=cache_key, audio_bytes=audio_bytes, codec=codec, created_at=utc_now_iso()))
-        db.commit()
-        _prune_tts_cache(db)
-    except IntegrityError:
-        db.rollback()
-        existing = db.get(TTSCache, cache_key)
-        if existing is not None:
-            return {
-                "audio_base64": base64.b64encode(existing.audio_bytes).decode("ascii"),
-                "codec": existing.codec,
-                "cached": True,
-                "latency_ms": ms,
-                "normalized_text": normalized,
-            }
+    existing_b64 = await run_in_threadpool(_store_tts_cache, db, cache_key, audio_bytes, codec)
+    if existing_b64 is not None:
+        return {
+            "audio_base64": existing_b64,
+            "codec": codec,
+            "cached": True,
+            "latency_ms": ms,
+            "normalized_text": normalized,
+        }
 
     return {
         "audio_base64": audio_b64,

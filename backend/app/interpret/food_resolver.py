@@ -168,8 +168,15 @@ async def resolve_meal_items(
         norm = normalize_food_text(raw_name)
         status, food, score, cands = _match_single(raw_name, exact_map, keys)
 
-        # Compound split fallback (e.g. "rice dal curd" -> 3 separate items)
-        if norm not in exact_map:
+        # Compound split fallback (e.g. "rice dal curd" -> 3 separate items).
+        # Do not split if single-item matching already found a close full-string dish match
+        # (e.g. "egg dosai" vs "egg dosa" has fuzz.ratio ~94, whereas "rice dal curd" vs "cooked rice" is ~42).
+        top_cand_ratio = (
+            fuzz.ratio(norm, normalize_food_text(cands[0]["name"]))
+            if cands
+            else 0.0
+        )
+        if norm not in exact_map and not (status == "resolved" and score >= AUTO_MATCH_SCORE) and top_cand_ratio < 85.0:
             split_tokens = _split_compound(raw_name, exact_map, keys)
             if split_tokens:
                 had_qty_or_unit = qty is not None or unit is not None

@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.context.events import to_local_date
 from app.context.snapshot import DEFAULT_DINNER_BUDGET_INR, DEFAULT_GYM_OK, DEFAULT_TIME_MIN
 from app.db.models import Event, Profile
 
@@ -73,7 +74,7 @@ def detect_standing_promotions(db: Session, user_id: str) -> list[dict[str, Any]
                 dt = dt.replace(tzinfo=timezone.utc)
             if dt < cutoff:
                 continue
-            utc_day = dt.astimezone(timezone.utc).date().isoformat()
+            local_day = to_local_date(dt).isoformat()
         except ValueError:
             continue
 
@@ -92,14 +93,15 @@ def detect_standing_promotions(db: Session, user_id: str) -> list[dict[str, Any]
             normalized_val = val
         if normalized_val is None:
             continue
-        day_key = (ctype, normalized_val, utc_day)
+        day_key = (ctype, normalized_val, local_day)
         if day_key in seen_days:
             continue
         seen_days.add(day_key)
         counts[(ctype, normalized_val)] += 1
 
     proposals: list[dict[str, Any]] = []
-    for (ctype, val), cnt in counts.most_common():
+    sorted_counts = sorted(counts.items(), key=lambda item: (-item[1], item[0][0], str(item[0][1])))
+    for (ctype, val), cnt in sorted_counts:
         if cnt < PROMOTION_THRESHOLD:
             continue
         cur = _current_standing_value(standing, ctype)

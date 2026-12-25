@@ -39,13 +39,13 @@ def report_readiness(
         provenance="user_stated",
     )
     for pain_item in body.pain:
-        raw_region = pain_item.get("region")
-        if isinstance(raw_region, str) and raw_region.strip():
+        raw_region = pain_item.region
+        if raw_region and raw_region.strip():
             append_event(
                 db,
                 user_id=user.id,
                 event_type="safety_flag_raised",
-                payload={"region": raw_region.strip()[:40]},
+                payload={"region": raw_region.strip().lower()[:40]},
                 provenance="user_stated",
             )
     db.flush()

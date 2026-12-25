@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Activity, Calendar, Check, Layers, Sparkles, ThumbsUp, Volume2 } from "lucide-react";
+import { Activity, Calendar, Check, Layers, Sparkles, ThumbsUp, Volume2, X } from "lucide-react";
 import { fetchProgressWeek, generateWeeklyRecap, synthesizeTts } from "../services/api";
 import type { ProgressWeekResponse } from "../types/api";
 
@@ -19,7 +19,8 @@ export const ProgressView: React.FC<Props> = ({
   onRequireConsent,
 }) => {
   const [data, setData] = useState<ProgressWeekResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [recap, setRecap] = useState<{ text: string; source: string; model: string } | null>(null);
   const [recapBusy, setRecapBusy] = useState(false);
   const [ttsBusy, setTtsBusy] = useState(false);
@@ -33,7 +34,7 @@ export const ProgressView: React.FC<Props> = ({
         if (!cancelled) setData(res);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load progress.");
+        if (!cancelled) setLoadError(e instanceof Error ? e.message : "Failed to load progress.");
       });
     return () => {
       cancelled = true;
@@ -47,12 +48,12 @@ export const ProgressView: React.FC<Props> = ({
 
   const handleGenerateRecap = async () => {
     setRecapBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       const res = await generateWeeklyRecap(preferredLanguage);
       setRecap({ text: res.recap, source: res.source, model: res.model });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not generate weekly recap.");
+      setActionError(e instanceof Error ? e.message : "Could not generate weekly recap.");
     } finally {
       setRecapBusy(false);
     }
@@ -65,7 +66,7 @@ export const ProgressView: React.FC<Props> = ({
       return;
     }
     const reqId = ++ttsReqIdRef.current;
-    setError(null);
+    setActionError(null);
     setTtsBusy(true);
     try {
       const res = await synthesizeTts(recap.text, {
@@ -79,7 +80,7 @@ export const ProgressView: React.FC<Props> = ({
       await audio.play();
     } catch (e) {
       if (reqId === ttsReqIdRef.current) {
-        setError(e instanceof Error ? e.message : "Could not play recap audio.");
+        setActionError(e instanceof Error ? e.message : "Could not play recap audio.");
       }
     } finally {
       if (reqId === ttsReqIdRef.current) {
@@ -88,10 +89,10 @@ export const ProgressView: React.FC<Props> = ({
     }
   };
 
-  if (error) {
+  if (loadError && !data) {
     return (
       <div className="rounded-xl border border-danger/35 bg-danger/10 p-4 text-xs text-danger">
-        {error}
+        {loadError}
       </div>
     );
   }
@@ -103,6 +104,19 @@ export const ProgressView: React.FC<Props> = ({
 
   return (
     <div className="space-y-5">
+      {actionError && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs text-danger">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="rounded p-0.5 text-danger hover:bg-danger/15"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
       <div>
         <p className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-ink-muted">
           <span className="h-0.5 w-4 rounded-full bg-ember" aria-hidden="true" />

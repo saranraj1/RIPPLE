@@ -5,9 +5,10 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.context.events import to_local_date
 from app.context.snapshot import ContextSnapshot, DEFAULT_DINNER_BUDGET_INR, DEFAULT_TIME_MIN
 from app.exercise.planner import build_workout_session
-from app.exercise.readiness import assess_readiness
+from app.exercise.readiness import AMBER_SORENESS_LEVEL, _safe_int_level, assess_readiness
 from app.nutrition.assessment import MIN_COMPLETE_DAYS_7D, assess_nutrition_window
 from app.nutrition.recommendations import suggest_budget_meals, suggest_day_meals
 from app.planner.rules import TraceEntry, TraceLog, compute_plan_diff
@@ -31,10 +32,16 @@ def plan_day(
     trace = TraceLog()
 
     # Assess nutrition window first (for R10 gate + R7 boost)
-    nutr_assess = assess_nutrition_window(db, snapshot.user_id, end_date=datetime.now(timezone.utc).date(), days=7)
+    nutr_assess = assess_nutrition_window(db, snapshot.user_id, end_date=to_local_date(datetime.now(timezone.utc)), days=7)
     readiness = assess_readiness(snapshot)
     r_level = readiness["level"]
-    sore_regions = {str(s.get("region", "")).lower() for s in snapshot.readiness.soreness}
+    sore_regions = {
+        str(s.get("region", "")).strip().lower()
+        for s in snapshot.readiness.soreness
+        if isinstance(s, dict)
+        and str(s.get("region", "")).strip()
+        and _safe_int_level(s.get("level")) >= AMBER_SORENESS_LEVEL
+    }
 
     # --- Stage 1: Safety & Data Integrity Gates ---
     if snapshot.readiness.pain:
@@ -49,6 +56,7 @@ def plan_day(
                 assumption="Conservative exclusion mapping by joint region.",
             )
         )
+    r8_insert_idx = len(trace.entries)
 
     can_claim_low_intake = nutr_assess["complete_days"] >= MIN_COMPLETE_DAYS_7D
     if not can_claim_low_intake:
@@ -133,7 +141,8 @@ def plan_day(
 
     unmapped_regions = workout.get("unmapped_pain_regions") or []
     if unmapped_regions:
-        trace.add(
+        trace.entries.insert(
+            r8_insert_idx,
             TraceEntry(
                 rule_id="R8",
                 domain="safety",
@@ -141,7 +150,7 @@ def plan_day(
                 effect="Could not map pain region to specific risk tags; defaulted to conservative RED active recovery.",
                 provenance=snapshot.provenance.get("safety", "user_stated"),
                 assumption="Unknown pain regions fail safe to recovery until clarified.",
-            )
+            ),
         )
 
     if snapshot.constraints.time_min < DEFAULT_TIME_MIN and r_level != "red":
