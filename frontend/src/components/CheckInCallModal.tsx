@@ -83,6 +83,12 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
 
   const stopMediaAndAudio = useCallback(() => {
     reqIdRef.current += 1;
@@ -174,7 +180,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         stopMediaAndAudio();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -185,7 +191,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
       window.removeEventListener("keydown", onKeyDown);
       stopMediaAndAudio();
     };
-  }, [open, preferredLanguage, onClose, speakAgent, stopMediaAndAudio]);
+  }, [open, preferredLanguage, speakAgent, stopMediaAndAudio]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -195,18 +201,20 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
 
   if (!open) return null;
 
-  const submitUserTurn = async (rawText: string) => {
+  const submitUserTurn = async (rawText: string, bypassBusyCheck = false) => {
     const cleaned = rawText.trim();
-    if (!cleaned || busy || completing || step === "done") return;
+    const currentStep = stepRef.current;
+    if (!cleaned || (!bypassBusyCheck && busyRef.current) || completing || currentStep === "done") return;
     const reqId = ++reqIdRef.current;
     setDraft("");
     setError(null);
     setMessages((prev) => [...prev, { role: "user", text: cleaned }]);
     setUserTurns((prev) => [...prev, cleaned]);
+    busyRef.current = true;
     setBusy(true);
     try {
       const res = await checkinTurn({
-        step,
+        step: currentStep,
         user_text: cleaned,
         language_code: preferredLanguage,
       });
@@ -217,6 +225,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         ...prev,
         { role: "agent", text: res.agent_reply, painRisk: isPain },
       ]);
+      stepRef.current = res.next_step;
       setStep(res.next_step);
       void speakAgent(res.agent_reply, res.language_code, reqId);
     } catch (e) {
@@ -224,7 +233,10 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         setError(e instanceof Error ? e.message : "Could not process check-in turn.");
       }
     } finally {
-      if (mountedRef.current && reqId === reqIdRef.current) setBusy(false);
+      if (mountedRef.current && reqId === reqIdRef.current) {
+        busyRef.current = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -278,9 +290,10 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
             "Daily fitness check-in call: sleep hours, fatigue, pain/soreness, gym access, workout time, dinner budget."
           );
           if (!mountedRef.current) return;
+          busyRef.current = false;
           setBusy(false);
           if (d.text) {
-            await submitUserTurn(d.text);
+            await submitUserTurn(d.text, true);
           } else {
             setError("Didn't catch that — try speaking closer or typing your reply.");
           }

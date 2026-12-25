@@ -1755,13 +1755,15 @@ class CheckInCompleteRequest(BaseModel):
 @router.post("/checkin/turn")
 async def checkin_call_turn(
     body: CheckInTurnRequest,
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Advance the 3-turn check-in call state machine (never mutates DB state)."""
-    _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("checkin_turn", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     lang = normalize_language_code(body.language_code or profile.preferred_language)
     return await run_checkin_turn(
         body.step,
@@ -1774,6 +1776,7 @@ async def checkin_call_turn(
 @router.post("/checkin/complete")
 async def checkin_call_complete(
     body: CheckInCompleteRequest,
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
@@ -1784,6 +1787,7 @@ async def checkin_call_complete(
     Strictly preserves RIPPLE's invariant: NEVER mutates Plan or Event before user confirmation.
     """
     user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("checkin_complete", f"{user.id}:{_client_ip(request)}", max_requests=10, window_seconds=60.0)
     _require_consent(profile)
     combined = combine_checkin_transcript(body.turns)
     if not combined:
