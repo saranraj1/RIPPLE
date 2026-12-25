@@ -305,14 +305,14 @@ export const MicBar: React.FC<Props> = ({
             disabled={disabled}
             placeholder={
               disabled
-                ? "Manual mode — use Nutrition & Train tabs"
+                ? "Manual mode active"
                 : recording
                 ? micLevel > 0.08
                   ? `Listening… ${seconds}s / 29s`
                   : `Recording (${seconds}s) — speak closer`
                 : transcribing
                 ? "Transcribing…"
-                : "Update sleep, pain, time, or budget…"
+                : "Sleep, pain, time, or budget…"
             }
             aria-live="polite"
             className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"

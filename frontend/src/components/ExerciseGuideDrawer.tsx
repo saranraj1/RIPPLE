@@ -141,7 +141,7 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#040806]/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div

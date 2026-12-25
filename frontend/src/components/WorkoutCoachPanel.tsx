@@ -100,7 +100,7 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
       }
     } catch (e) {
       if (mountedRef.current && reqId === reqIdRef.current) {
-        setError(e instanceof Error ? e.message : "Could not run Prism triage.");
+        setError(e instanceof Error ? e.message : "Could not check this note.");
       }
     } finally {
       if (mountedRef.current && reqId === reqIdRef.current) {

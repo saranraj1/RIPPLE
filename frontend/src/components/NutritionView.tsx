@@ -438,7 +438,7 @@ export const NutritionView: React.FC<Props> = ({
                 }
                 setDocBusy(true);
                 setError(null);
-                setDocNote("Scanning document with Sarvam Document AI…");
+                setDocNote("Scanning menu or label…");
                 try {
                   const res = await parseDocumentMenu(file, preferredLanguage);
                   if (res.status === "pending" && res.proposal) {
@@ -448,13 +448,13 @@ export const NutritionView: React.FC<Props> = ({
                     const snippet = (res.raw_text || "").trim().slice(0, 180);
                     setDocNote(
                       snippet
-                        ? `Document AI extracted text ("${snippet}${res.raw_text.trim().length > 180 ? "…" : ""}"), but automatic meal extraction failed. Please log these items using Quick Food Log below or paste them into the chat bar.`
-                        : "Document AI read the document, but automatic meal extraction failed. Please log items manually using Quick Food Log below."
+                        ? `Extracted text ("${snippet}${res.raw_text.trim().length > 180 ? "…" : ""}"), but automatic meal matching failed. Please log these items below.`
+                        : "Could read the document, but automatic meal matching failed. Please log items manually below."
                     );
                   } else {
                     setDocNote(
                       res.error ||
-                        "No food text found. Document AI reads printed menus, PDFs, and nutrition labels (not raw fruit/plate photos)."
+                        "No food text found. Upload a printed menu, PDF, or nutrition label."
                     );
                   }
                 } catch (err) {

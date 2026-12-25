@@ -1317,7 +1317,7 @@ export default function App() {
                 onRequireConsent={() => setConsentOpen(true)}
                 onDocumentParsed={(interp) => {
                   setPending(interp);
-                  setStatusMsg("Document AI extracted items — please review and confirm before logging.");
+                  setStatusMsg("Menu items extracted — review and confirm before logging.");
                 }}
                 onPlanUpdated={(pb) => {
                   setPlanBundle(pb);
@@ -1412,7 +1412,7 @@ export default function App() {
                   <div className="min-w-0 sm:flex-1">
                     <p className="text-sm font-semibold text-ink">Preferred Interaction Language</p>
                     <p className="mt-0.5 leading-relaxed text-ink-muted">
-                      Controls Sarvam Mayura translation &amp; Bulbul v3 voice cues across Plan Diff and Exercise Guides (10 Indian languages + English).
+                      Controls translation and voice cues across your plan and exercise guides (10 Indian languages + English).
                     </p>
                   </div>
                   <select

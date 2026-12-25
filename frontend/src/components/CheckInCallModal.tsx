@@ -366,20 +366,20 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="RIPPLE Check-In Call Voice Agent"
     >
-      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-hairline bg-[#0B1410] shadow-2xl">
+      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-surface">
         {/* Top Call Header */}
         <div className="flex items-center justify-between border-b border-hairline px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-2 w-2 rounded-full bg-sage animate-pulse" />
-            <span className="text-xs font-semibold tracking-wide text-champagne">
+            <span className="inline-flex h-2 w-2 rounded-full bg-sage" />
+            <span className="text-xs font-semibold tracking-wide text-ink">
               Check-In Call · {preferredLanguageLabel}
             </span>
-            <span className="rounded-full border border-hairline bg-surface-inner px-2 py-0.5 font-mono text-[10px] text-ink-muted">
+            <span className="rounded bg-surface-inner px-2 py-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
               {formatTimer(callSec)}
             </span>
           </div>
@@ -416,26 +416,26 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         </div>
 
         {/* Voice Orb + Step Progress */}
-        <div className="flex flex-col items-center gap-2 border-b border-hairline bg-gradient-to-b from-[#0E1A14] to-transparent px-5 py-4">
+        <div className="flex flex-col items-center gap-2 border-b border-hairline bg-rail px-5 py-4">
           <div
-            className={`flex h-16 w-16 items-center justify-center rounded-full border-2 transition-all duration-300 ${
+            className={`flex h-16 w-16 items-center justify-center rounded-full border-2 transition-colors duration-200 ${
               recording
-                ? "border-danger bg-danger/15 shadow-[0_0_28px_rgba(239,68,68,0.35)]"
+                ? "border-danger bg-danger/15"
                 : speaking
-                ? "border-ember bg-ember/15 shadow-[0_0_28px_rgba(217,155,78,0.35)]"
+                ? "border-ember bg-ember/15"
                 : step === "done"
                 ? "border-sage bg-sage/15"
-                : "border-ember/50 bg-surface-inner"
+                : "border-ember/40 bg-surface-inner"
             }`}
           >
             {recording ? (
-              <Mic className="h-7 w-7 text-danger animate-pulse" />
+              <Mic className="h-7 w-7 text-danger" />
             ) : busy || completing ? (
               <Loader2 className="h-7 w-7 text-ember animate-spin" />
             ) : step === "done" ? (
               <CheckCircle2 className="h-7 w-7 text-sage" />
             ) : (
-              <PhoneCall className={`h-6 w-6 text-champagne ${speaking ? "animate-pulse" : ""}`} />
+              <PhoneCall className="h-6 w-6 text-ink" />
             )}
           </div>
           <p className="text-[11px] font-medium text-ink-muted">{orbState}</p>
@@ -458,9 +458,9 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
           </div>
 
           {painFlagged && (
-            <div className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-danger/40 bg-danger/10 px-3 py-0.5 text-[10px] font-semibold text-danger">
+            <div className="mt-1 inline-flex items-center gap-1.5 rounded bg-danger/15 px-3 py-0.5 text-[11px] font-semibold text-danger">
               <AlertTriangle className="h-3 w-3" />
-              Pain signal flagged by Prism — awaits your confirmation
+              Pain signal flagged — awaits your confirmation
             </div>
           )}
         </div>
@@ -494,7 +494,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         </div>
 
         {/* Call Controls */}
-        <div className="border-t border-hairline bg-[#08100C] px-5 py-3.5">
+        <div className="border-t border-hairline bg-rail px-5 py-3.5">
           {step !== "done" ? (
             <div className="space-y-2.5">
               <form
@@ -575,8 +575,8 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
               </button>
             </div>
           )}
-          <p className="mt-2 text-center text-[10px] text-ink-muted/70">
-            Powered by Saaras v4 · Prism · 105B · Bulbul v3 — nothing mutates until you confirm.
+          <p className="mt-2 text-center text-[11px] text-ink-muted">
+            Nothing changes until you review and confirm.
           </p>
         </div>
       </div>

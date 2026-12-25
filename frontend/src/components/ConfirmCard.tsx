@@ -97,7 +97,7 @@ export const ConfirmCard: React.FC<Props> = ({
   );
 
   return (
-    <div className="ripple-card-ember rounded-2xl p-5 shadow-2xl sm:p-6">
+    <div className="ripple-card-ember rounded-2xl p-5 sm:p-6">
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <MessageSquare className="h-5 w-5 text-ember" />
