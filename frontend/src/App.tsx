@@ -771,8 +771,8 @@ export default function App() {
                       <div className="flex items-center gap-2.5 px-4 py-3.5">
                         <Wallet className="h-4 w-4 shrink-0 text-ember" />
                         <span className="font-display text-xl font-semibold text-champagne tabular-nums">
-                          {p ? `₹${p.constraints.budget_inr}` : "—"}{" "}
-                          <span className="font-sans text-xs font-normal text-ink-muted">dinner</span>
+                          {p ? `≤ ₹${p.constraints.budget_inr}` : "—"}{" "}
+                          <span className="font-sans text-xs font-normal text-ink-muted">dinner cap</span>
                         </span>
                       </div>
                       <button

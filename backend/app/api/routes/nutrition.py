@@ -6,6 +6,7 @@ from app.api.routes.common import (  # noqa: F401
     _build_session_payload,
     _check_rate_limit,
     _client_ip,
+    _extract_session_token,
     _hash_password,
     _persist_new_plan,
     _read_upload_bounded,
