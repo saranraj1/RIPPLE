@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ChevronUp,
   Dumbbell,
+  LayoutGrid,
+  List,
   Plus,
   Search,
   SlidersHorizontal,
@@ -13,6 +15,7 @@ import {
   ThumbsUp,
   Timer,
 } from "lucide-react";
+import { ExerciseMotion } from "./ExerciseMotion";
 import { fetchExercises, logWorkoutSet, savePreferredExercises, submitFeedback } from "../services/api";
 import type { ExerciseCatalogItem, ExerciseSubstitute, PlanBundle, WorkoutItem } from "../types/api";
 
@@ -41,6 +44,7 @@ export const TrainView: React.FC<Props> = ({
   const [draftPref, setDraftPref] = useState<string[]>(preferredExercises);
   const [search, setSearch] = useState("");
   const [equipFilter, setEquipFilter] = useState<EquipFilter>("all");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [savingPref, setSavingPref] = useState(false);
 
   useEffect(() => {
@@ -260,7 +264,7 @@ export const TrainView: React.FC<Props> = ({
                 className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
               />
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {(["all", "bodyweight", "home", "gym"] as EquipFilter[]).map((f) => (
                 <button
                   key={f}
@@ -275,42 +279,114 @@ export const TrainView: React.FC<Props> = ({
                   {f}
                 </button>
               ))}
+              <div className="ml-1 inline-flex rounded-full border border-white/10 bg-surface-inner p-0.5">
+                <button
+                  type="button"
+                  aria-label="Grid view"
+                  onClick={() => setViewMode("grid")}
+                  className={`rounded-full p-1.5 transition ${
+                    viewMode === "grid" ? "bg-volt text-[#0A0F0D]" : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="List view"
+                  onClick={() => setViewMode("list")}
+                  className={`rounded-full p-1.5 transition ${
+                    viewMode === "list" ? "bg-volt text-[#0A0F0D]" : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-            {filteredCatalog.map((ex) => {
-              const checked = draftPref.includes(ex.id);
-              return (
-                <button
-                  key={ex.id}
-                  type="button"
-                  onClick={() => handleTogglePref(ex.id)}
-                  className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition ${
-                    checked
-                      ? "border-volt/50 bg-volt/10 text-ink"
-                      : "border-white/10 bg-surface-inner text-ink-muted hover:border-white/25"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <p className={`truncate font-semibold ${checked ? "text-volt" : "text-ink"}`}>
-                      {ex.name}
-                    </p>
-                    <p className="mt-0.5 truncate capitalize text-[11px] text-ink-muted">
-                      {ex.movement_pattern.replace("_", " ")} · {ex.equipment.join(", ")}
-                    </p>
-                  </div>
-                  <span
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                      checked ? "border-volt bg-volt text-[#0A0F0D]" : "border-white/25"
+          <div className="flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
+            <span>
+              Showing {filteredCatalog.length} of {catalog.length} exercises
+            </span>
+            <span>Animated motion previews · tap any card to select</span>
+          </div>
+
+          {viewMode === "grid" ? (
+            <div className="grid max-h-[520px] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredCatalog.map((ex) => {
+                const checked = draftPref.includes(ex.id);
+                return (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    onClick={() => handleTogglePref(ex.id)}
+                    className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3 text-left text-xs transition ${
+                      checked
+                        ? "border-volt/50 bg-volt/10 text-ink"
+                        : "border-white/10 bg-surface-inner text-ink-muted hover:border-white/25"
                     }`}
                   >
-                    {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    <ExerciseMotion pattern={ex.movement_pattern} size="md" />
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className={`truncate text-sm font-semibold ${checked ? "text-volt" : "text-ink"}`}>
+                          {ex.name}
+                        </p>
+                        <p className="mt-0.5 truncate capitalize text-[11px] text-ink-muted">
+                          {ex.movement_pattern.replace("_", " ")} · {ex.equipment.join(", ")}
+                        </p>
+                      </div>
+                      <span
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                          checked ? "border-volt bg-volt text-[#0A0F0D]" : "border-white/25"
+                        }`}
+                      >
+                        {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">
+              {filteredCatalog.map((ex) => {
+                const checked = draftPref.includes(ex.id);
+                return (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    onClick={() => handleTogglePref(ex.id)}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      checked
+                        ? "border-volt/50 bg-volt/10 text-ink"
+                        : "border-white/10 bg-surface-inner text-ink-muted hover:border-white/25"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ExerciseMotion pattern={ex.movement_pattern} size="sm" />
+                      <div className="min-w-0">
+                        <p className={`truncate text-sm font-semibold ${checked ? "text-volt" : "text-ink"}`}>
+                          {ex.name}
+                        </p>
+                        <p className="mt-0.5 truncate capitalize text-[11px] text-ink-muted">
+                          {ex.movement_pattern.replace("_", " ")} · {ex.equipment.join(", ")}
+                          {ex.home_suitable ? " · Home OK" : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                        checked ? "border-volt bg-volt text-[#0A0F0D]" : "border-white/25"
+                      }`}
+                    >
+                      {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

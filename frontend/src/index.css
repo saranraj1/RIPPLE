@@ -36,3 +36,53 @@ body {
 .volt-glow {
   box-shadow: 0 0 22px rgba(198, 249, 74, 0.28);
 }
+
+/* Lightweight GPU-friendly exercise motion previews (respects reduced motion) */
+@keyframes ripplePush {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes ripplePull {
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(-7px); }
+}
+@keyframes ripplePressUp {
+  0%, 100% { transform: translateY(3px); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes ripplePullDown {
+  0%, 100% { transform: translateY(-6px); }
+  50% { transform: translateY(6px); }
+}
+@keyframes rippleSquat {
+  0%, 100% { transform: translateY(-4px); }
+  50% { transform: translateY(6px); }
+}
+@keyframes rippleHinge {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(22deg); }
+}
+@keyframes rippleCurl {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-68deg); }
+}
+@keyframes ripplePulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.ex-anim-push { animation: ripplePush 2.0s ease-in-out infinite; }
+.ex-anim-pull { animation: ripplePull 2.0s ease-in-out infinite; }
+.ex-anim-vpush { animation: ripplePressUp 2.1s ease-in-out infinite; }
+.ex-anim-vpull { animation: ripplePullDown 2.1s ease-in-out infinite; }
+.ex-anim-squat { animation: rippleSquat 2.3s ease-in-out infinite; }
+.ex-anim-hinge { animation: rippleHinge 2.4s ease-in-out infinite; transform-origin: 32px 34px; }
+.ex-anim-curl { animation: rippleCurl 1.9s ease-in-out infinite; transform-origin: 28px 34px; }
+.ex-anim-pulse { animation: ripplePulse 2.6s ease-in-out infinite; transform-origin: 32px 26px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ex-anim-push, .ex-anim-pull, .ex-anim-vpush, .ex-anim-vpull,
+  .ex-anim-squat, .ex-anim-hinge, .ex-anim-curl, .ex-anim-pulse {
+    animation: none;
+  }
+}
