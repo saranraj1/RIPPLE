@@ -168,6 +168,7 @@ export default function App() {
 
         {pending?.proposal && (
           <ConfirmCard
+            key={pending.interpretation_id}
             proposal={pending.proposal}
             rawText={pending.raw_text}
             latencyMs={pending.latency_ms}

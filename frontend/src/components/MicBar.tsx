@@ -97,14 +97,15 @@ export const MicBar: React.FC<Props> = ({
       recorder.start();
       setRecording(true);
       setSeconds(0);
+      let elapsed = 0;
       timerRef.current = window.setInterval(() => {
-        setSeconds((prev) => {
-          if (prev >= 28) {
-            stopRecording();
-            return 29;
-          }
-          return prev + 1;
-        });
+        elapsed += 1;
+        if (elapsed >= 29) {
+          stopRecording();
+          setSeconds(29);
+          return;
+        }
+        setSeconds(elapsed);
       }, 1000);
     } catch {
       setError("Microphone permission denied. Type your update or tap a sample chip.");

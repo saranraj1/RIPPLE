@@ -15,6 +15,7 @@ scripts/audio/
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
 .venv/
 venv/
 .pytest_cache/
@@ -25,6 +26,7 @@ node_modules/
 dist/
 build/
 .vite/
+*.tsbuildinfo
 
 # OS / Editor
 .DS_Store
