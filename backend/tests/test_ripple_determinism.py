@@ -99,3 +99,30 @@ def test_constraint_scope_precedence_today_beats_later_standing(db_session):
     assert snap.constraints.time_min == 30
     assert snap.provenance["time_min"].endswith(":today")
     assert "chest" in snap.recent_muscles
+
+
+def test_recent_muscles_expires_after_72_hours(db_session):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    recent_ts = (now - timedelta(hours=24)).isoformat()
+    stale_ts = (now - timedelta(days=10)).isoformat()
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="workout_logged",
+        payload={"muscle": "chest", "when": "yesterday"},
+        occurred_at=recent_ts,
+    )
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="workout_logged",
+        payload={"muscle": "legs", "when": "last week"},
+        occurred_at=stale_ts,
+    )
+    db_session.commit()
+
+    snap = build_snapshot(db_session, DEMO_USER_ID)
+    assert "chest" in snap.recent_muscles
+    assert "legs" not in snap.recent_muscles

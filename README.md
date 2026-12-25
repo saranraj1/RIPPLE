@@ -39,14 +39,14 @@ Browser mic/text (Living Plan PWA — React/TS/Vite/Tailwind)
 
 ## Verified Status & Evaluation Results (2026-12-25)
 
-- **All 5 phases complete** on `feat/day1-vertical-slice` (`day1-demo` → `day5-ship-ready`).
-- **Automated suite (`pytest`):** **18 passed, 0 failed** (`13.05s`) — consent gate, idempotent confirm, cascade delete, NULL≠0, coverage %, incomplete-day gating, compound split, Tamil aliases, `R8` pain exclusion, `R3` gym-closed swap, `R1` time cap, determinism, cross-domain ripple, TTS SHA-256 cache, progress rollup.
+- **All 5 phases + final polish complete** on `feat/day1-vertical-slice` (`day1-demo` → `day5-ship-ready` + polish fixes).
+- **Automated suite (`pytest`):** **23 passed, 0 failed** (`12.50s`) — consent grant/revoke/gate, idempotent confirm, cascade delete, NULL≠0, coverage %, incomplete-day gating, realistic dinner composition, compound split, Tamil aliases (`milk` resolved), `R8` pain exclusion (`shoulder`/`knee`/`back`/`wrist`/`elbow`/`neck`/`ankle`), `R3` gym-closed swap + substitutes, `R1` honest time calc, 72h `recent_muscles` cutoff, constraint scope precedence, determinism, cross-domain ripple, TTS SHA-256 cache, progress rollup.
 - **Offline / `degraded_manual` check:** Verified (`SARVAM_API_KEY=""` → `sarvam_mode: "degraded_manual"`, planner rules `R3, R1, R7, R4, R5`, Nutrition, and Progress all continue working).
 - **Live 15-Utterance Tanglish Eval (`scripts/eval_tanglish.py`, 2026-12-25):**
   - Strict Pydantic v2 pass rate: **15/15 (100.0%)**
   - Field-level extraction accuracy (time/budget/gym/sleep/pain/clarification): **10/10 (100.0%)**
-  - Deterministic food resolution rate: **13/14 (92.9%)**
-  - Latency: **p50 594.1 ms** · **p95 1,073.5 ms**
+  - Deterministic food resolution rate: **14/14 (100.0%)**
+  - Latency: **p50 490.5 ms** · **p95 934.9 ms**
 - **Frontend build:** `tsc -b && vite build` clean (`dist/`, served single-origin by FastAPI at `/`).
 - **Secret hygiene:** `TRACKED_ENV=[]`, `SECRET_LOG_HITS=0`.
 
@@ -84,8 +84,9 @@ docker run -p 8000:8000 -e SARVAM_API_KEY="YOUR_KEY" ripple-app
 4. Review **Confirm Input** card (extracted time/budget/sleep/soreness, `No pain flag detected.`) → **Confirm & Replan**.
 5. Show **Plan Diff & Why** adapting **both** Workout (`R2` + `R1`) and Dinner (`R2` + `R4`) live from the same `snapshot_hash`.
 6. Click **`▶ Listen · தமிழ்`** → Bulbul v3 spoken explanation (SQLite SHA-256 cached on replay).
-7. Tap **Gym open** → `R3` swaps gym movements to home-suitable alternatives live.
-8. Open **Nutrition** → show lower-bound totals, mass coverage %, 7-day completeness, and **B12 / Vitamin D** marked `"Not assessable from food logs"`.
+7. *(15s safety beat)* Speak/enter `"My right shoulder hurts when I press overhead."` → **Confirm & Replan** → show red **`R8`** exclusion badge dropping overhead pressing movements automatically.
+8. Tap **Gym open** → `R3` swaps gym movements to home-suitable alternatives live (and show per-exercise **Swap** in **Train**).
+9. Open **Nutrition** → show lower-bound totals, mass coverage %, 7-day completeness, `Synthetic 7-day history` label, and **B12 / Vitamin D** marked `"Not assessable from food logs"`.
 
 ---
 

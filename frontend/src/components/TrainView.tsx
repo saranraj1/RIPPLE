@@ -37,13 +37,23 @@ export const TrainView: React.FC<Props> = ({ planBundle, onNotify }) => {
     return { active: picked, isSwapped: true };
   };
 
-  const handleSwap = (ex: WorkoutItem) => {
+  const handleSwap = async (ex: WorkoutItem) => {
     const subs = ex.substitutes ?? [];
     if (subs.length === 0) return;
     const nextIdx = ((swaps[ex.id] ?? 0) + 1) % (subs.length + 1);
     setSwaps((prev) => ({ ...prev, [ex.id]: nextIdx }));
-    const nextName = nextIdx === 0 ? ex.name : subs[nextIdx - 1].name;
-    onNotify(`Swapped ${ex.name} → ${nextName} (same substitution group, pain-safe).`);
+    const nextEx = nextIdx === 0 ? ex : subs[nextIdx - 1];
+    try {
+      await submitFeedback({
+        plan_id: planBundle.plan_id,
+        target_type: "exercise_swap",
+        target_id: nextEx.id,
+        action: "accept",
+      });
+    } catch {
+      // Non-blocking feedback logging
+    }
+    onNotify(`Swapped ${ex.name} → ${nextEx.name} (preference logged · resets on replan).`);
   };
 
   const handleToggleSet = async (exId: string, setNum: number, repsStr: string) => {

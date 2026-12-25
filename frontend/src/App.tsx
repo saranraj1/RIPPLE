@@ -88,6 +88,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [planBundle, setPlanBundle] = useState<PlanBundle | null>(null);
   const [replanning, setReplanning] = useState(false);
+  const [showRawEvents, setShowRawEvents] = useState(false);
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Listen · தமிழ்");
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -655,14 +656,19 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Live Day 1 Persisted Events Strip */}
-                <section className="ripple-card rounded-2xl p-4">
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs">
+                {/* Collapsible Event Log (default closed for clean Living Plan view) */}
+                <section className="ripple-card rounded-2xl px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowRawEvents((v) => !v)}
+                    className="flex w-full flex-wrap items-center justify-between gap-2 text-left text-xs"
+                  >
+                    <div className="flex items-center gap-2">
                       <Database className="h-4 w-4 text-volt" />
-                      <h3 className="font-semibold text-ink">
-                        Live Saved Events <span className="text-ink-muted tabular-nums">({events.length})</span>
-                      </h3>
+                      <span className="font-semibold text-ink">
+                        {showRawEvents ? "Hide raw event log" : "Show raw event log"}{" "}
+                        <span className="text-ink-muted tabular-nums">({events.length})</span>
+                      </span>
                       <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
                         Real SQLite
                       </span>
@@ -670,26 +676,30 @@ export default function App() {
                     <span className="font-mono text-[10px] text-ink-muted tabular-nums">
                       {snapshotHash ? `snapshot ${snapshotHash.slice(0, 12)}…` : "—"}
                     </span>
-                  </div>
-                  {events.length === 0 ? (
-                    <p className="text-xs text-ink-muted">
-                      No live events committed yet — speak or tap a Tanglish chip below to test Saaras v4 + 105B extraction.
-                    </p>
-                  ) : (
-                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {events.slice(0, 6).map((ev) => (
-                        <li
-                          key={ev.id}
-                          className="rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-[11px]"
-                        >
-                          <div className="mb-1 flex items-center justify-between">
-                            <span className="font-semibold text-volt">{ev.event_type}</span>
-                            <span className="text-ink-muted">{ev.provenance}</span>
-                          </div>
-                          <p className="truncate font-mono text-ink-muted">{JSON.stringify(ev.payload)}</p>
-                        </li>
-                      ))}
-                    </ul>
+                  </button>
+                  {showRawEvents && (
+                    <div className="mt-3">
+                      {events.length === 0 ? (
+                        <p className="text-xs text-ink-muted">
+                          No live events committed yet — speak or tap a Tanglish chip below to test Saaras v4 + 105B extraction.
+                        </p>
+                      ) : (
+                        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {events.slice(0, 6).map((ev) => (
+                            <li
+                              key={ev.id}
+                              className="rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-[11px]"
+                            >
+                              <div className="mb-1 flex items-center justify-between">
+                                <span className="font-semibold text-volt">{ev.event_type}</span>
+                                <span className="text-ink-muted">{ev.provenance}</span>
+                              </div>
+                              <p className="truncate font-mono text-ink-muted">{JSON.stringify(ev.payload)}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   )}
                 </section>
               </>

@@ -119,3 +119,5 @@ def test_budget_dinner_includes_solid_mains_and_caps_dairy(db_session):
     solid = [i for i in dinner["items"] if i["food_id"] not in {"milk", "curd", "buttermilk"}]
     assert len(solid) >= 1
     assert len(dairy) <= 1
+    for item in dinner["items"]:
+        assert item["food_id"] not in {"oats_porridge", "tea_milk", "banana", "apple", "orange", "poha"}

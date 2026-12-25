@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -43,6 +43,17 @@ class ContextSnapshot(BaseModel):
 
 
 SCOPE_PRIORITY = {"default": 0, "inferred": 1, "standing": 2, "this_week": 3, "today": 4}
+RECENT_MUSCLE_WINDOW = timedelta(hours=72)
+
+
+def _is_within_recent_window(occurred_at: str, now_utc: datetime) -> bool:
+    try:
+        dt = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return (now_utc - dt) <= RECENT_MUSCLE_WINDOW
+    except ValueError:
+        return False
 
 
 def _compute_hash(payload: dict[str, Any]) -> str:
@@ -81,6 +92,7 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
         "gym_ok": {},
     }
     recent_muscles: list[str] = []
+    now_utc = datetime.now(timezone.utc)
 
     events = db.scalars(
         select(Event)
@@ -108,7 +120,11 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
                 provenance["equipment"] = ev.provenance
         elif ev.event_type == "workout_logged":
             muscle = payload.get("muscle")
-            if isinstance(muscle, str) and muscle.strip():
+            if (
+                isinstance(muscle, str)
+                and muscle.strip()
+                and _is_within_recent_window(ev.occurred_at, now_utc)
+            ):
                 m_norm = muscle.strip().lower()
                 if m_norm not in recent_muscles:
                     recent_muscles.append(m_norm)

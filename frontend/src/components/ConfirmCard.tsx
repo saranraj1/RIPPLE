@@ -155,9 +155,24 @@ export const ConfirmCard: React.FC<Props> = ({
                 type="text"
                 value={item.name_as_said}
                 onChange={(e) => {
+                  const newName = e.target.value;
                   const next = [...edited.meal_items];
-                  next[idx] = { ...item, name_as_said: e.target.value };
+                  next[idx] = { ...item, name_as_said: newName };
                   setEdited({ ...edited, meal_items: next });
+                  // Clear stale resolved food_id if the user rewrites the food name
+                  if (resolvedState[idx] && newName.trim() !== (resolvedMeals?.[idx]?.name_as_said ?? "").trim()) {
+                    const nextRes = [...resolvedState];
+                    nextRes[idx] = {
+                      ...resolvedState[idx],
+                      name_as_said: newName,
+                      status: "unresolved",
+                      food_id: null,
+                      food_name: null,
+                      confidence: 0,
+                      candidates: [],
+                    };
+                    setResolvedState(nextRes);
+                  }
                 }}
                 className="flex-1 rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-sm text-ink focus:border-volt/50 focus:outline-none"
               />

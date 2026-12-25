@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session
 from app.db.models import Food, FoodNutrient
 
 
+BREAKFAST_ONLY_FOR_DINNER = {"oats_porridge", "tea_milk", "banana", "apple", "orange", "poha"}
+
+
 def suggest_budget_meals(
     db: Session,
     *,
@@ -16,6 +19,7 @@ def suggest_budget_meals(
     diet_type: str = "eggetarian",
     allergens: list[str] | None = None,
     priority_nutrients: list[str] | None = None,
+    meal_slot: str = "dinner",
 ) -> dict[str, Any]:
     """Deterministic budget- and diet-filtered dinner combination ranker."""
     allergen_set = {a.lower() for a in (allergens or [])}
@@ -28,6 +32,8 @@ def suggest_budget_meals(
 
     eligible: list[Food] = []
     for f in foods:
+        if meal_slot == "dinner" and f.id in BREAKFAST_ONLY_FOR_DINNER:
+            continue
         tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
         if diet_type == "vegan" and ({"egg", "meat", "dairy"} & tags):
             continue

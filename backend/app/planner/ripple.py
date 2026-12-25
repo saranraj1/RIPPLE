@@ -155,6 +155,7 @@ def plan_day(
         diet_type=snapshot.diet_type,
         allergens=snapshot.allergens,
         priority_nutrients=priority_nutrients,
+        meal_slot="dinner",
     )
     if snapshot.constraints.budget_inr < 120:
         trace.add(
