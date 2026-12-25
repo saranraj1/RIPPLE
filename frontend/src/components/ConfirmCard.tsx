@@ -9,18 +9,20 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import type { RippleExtractionProposal } from "../types/api";
+import type { ResolvedMealItem, RippleExtractionProposal } from "../types/api";
 
 interface Props {
   proposal: RippleExtractionProposal;
+  resolvedMeals?: ResolvedMealItem[];
   rawText: string;
   latencyMs: number;
-  onConfirm: (edited: RippleExtractionProposal) => Promise<void>;
+  onConfirm: (edited: RippleExtractionProposal, resolvedMeals?: ResolvedMealItem[]) => Promise<void>;
   onCancel: () => void;
 }
 
 export const ConfirmCard: React.FC<Props> = ({
   proposal,
+  resolvedMeals,
   rawText,
   latencyMs,
   onConfirm,
@@ -32,7 +34,17 @@ export const ConfirmCard: React.FC<Props> = ({
   const handleConfirm = async () => {
     setBusy(true);
     try {
-      await onConfirm(edited);
+      let syncedResolved: ResolvedMealItem[] | undefined;
+      if (resolvedMeals && resolvedMeals.length === edited.meal_items.length) {
+        syncedResolved = resolvedMeals.map((rm, idx) => ({
+          ...rm,
+          name_as_said: edited.meal_items[idx].name_as_said,
+          qty: edited.meal_items[idx].qty,
+          unit: edited.meal_items[idx].unit,
+          slot: edited.meal_items[idx].slot,
+        }));
+      }
+      await onConfirm(edited, syncedResolved);
     } finally {
       setBusy(false);
     }
@@ -146,6 +158,21 @@ export const ConfirmCard: React.FC<Props> = ({
               <span className="rounded-full bg-volt/15 px-2.5 py-0.5 text-volt">
                 {item.slot || "unspecified"}
               </span>
+              {resolvedMeals?.[idx] && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    resolvedMeals[idx].status === "resolved"
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : resolvedMeals[idx].status === "ambiguous"
+                      ? "bg-amber/15 text-amber"
+                      : "bg-danger/15 text-danger"
+                  }`}
+                >
+                  {resolvedMeals[idx].status === "resolved"
+                    ? `✓ ${resolvedMeals[idx].food_name}`
+                    : resolvedMeals[idx].status}
+                </span>
+              )}
             </div>
           ))}
 

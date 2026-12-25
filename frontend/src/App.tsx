@@ -38,7 +38,7 @@ import {
   interpretText,
   startDemoSession,
 } from "./services/api";
-import type { InterpretResponse, RippleExtractionProposal, StoredEvent } from "./types/api";
+import type { InterpretResponse, ResolvedMealItem, RippleExtractionProposal, StoredEvent } from "./types/api";
 
 type TabKey = "living" | "nutrition" | "train" | "progress" | "settings";
 
@@ -129,10 +129,14 @@ export default function App() {
 
   const [nutritionRefresh, setNutritionRefresh] = useState(0);
 
-  const handleConfirm = async (edited: RippleExtractionProposal) => {
+  const handleConfirm = async (edited: RippleExtractionProposal, syncedResolved?: ResolvedMealItem[]) => {
     if (!pending) return;
     setErrorMsg(null);
-    const res = await confirmInterpretation(pending.interpretation_id, edited, pending.resolved_meals);
+    const res = await confirmInterpretation(
+      pending.interpretation_id,
+      edited,
+      syncedResolved ?? pending.resolved_meals
+    );
     setSnapshotHash(res.snapshot_hash);
     setEvents(res.events);
     setPending(null);
@@ -286,6 +290,7 @@ export default function App() {
               <ConfirmCard
                 key={pending.interpretation_id}
                 proposal={pending.proposal}
+                resolvedMeals={pending.resolved_meals}
                 rawText={pending.raw_text}
                 latencyMs={pending.latency_ms}
                 onConfirm={handleConfirm}

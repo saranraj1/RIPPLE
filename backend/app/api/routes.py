@@ -61,6 +61,13 @@ class DayCompleteRequest(BaseModel):
     is_complete: bool
 
 
+def _validate_iso_date(value: str) -> str:
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid date format (expected YYYY-MM-DD): {value}") from exc
+
+
 def _require_user(db: Session, user_id: str | None) -> tuple[User, Profile]:
     uid = (user_id or DEMO_USER_ID).strip()
     user = db.get(User, uid)
@@ -289,11 +296,20 @@ def confirm_interpretation(
 
     if p.meal_items:
         stored_resolved = json.loads(interp.resolved_json or "{}").get("meal_items", [])
-        meal_payload_items = (
-            body.resolved_meals
-            if body.resolved_meals is not None
-            else (stored_resolved if stored_resolved else [m.model_dump() for m in p.meal_items])
-        )
+        if body.resolved_meals is not None:
+            meal_payload_items = list(body.resolved_meals)
+        elif stored_resolved:
+            meal_payload_items = [dict(x) for x in stored_resolved]
+            # Preserve user edits made to qty/unit/slot/name in ConfirmCard
+            if len(meal_payload_items) == len(p.meal_items):
+                for resolved_entry, edited_item in zip(meal_payload_items, p.meal_items):
+                    resolved_entry["qty"] = edited_item.qty
+                    resolved_entry["unit"] = edited_item.unit
+                    resolved_entry["slot"] = edited_item.slot
+                    if edited_item.name_as_said != resolved_entry.get("name_as_said"):
+                        resolved_entry["name_as_said"] = edited_item.name_as_said
+        else:
+            meal_payload_items = [m.model_dump() for m in p.meal_items]
         ev = append_event(
             db,
             user_id=user.id,
@@ -384,7 +400,7 @@ def log_meal(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id)
-    target_date = body.date or date.today().isoformat()
+    target_date = _validate_iso_date(body.date) if body.date else date.today().isoformat()
     resolved_items: list[dict[str, Any]] = []
     for item in body.items:
         food = db.get(Food, item.food_id)
@@ -420,6 +436,7 @@ def mark_day_complete(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id)
+    _validate_iso_date(body.date)
     ds = db.get(DayStatus, (user.id, body.date))
     if ds is None:
         ds = DayStatus(user_id=user.id, date=body.date, is_complete=body.is_complete, marked_by="user")
@@ -438,7 +455,7 @@ def get_nutrition_day(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id)
-    d_str = target_date or date.today().isoformat()
+    d_str = _validate_iso_date(target_date) if target_date else date.today().isoformat()
     return calculate_day_nutrition(db, user.id, d_str)
 
 

@@ -29,7 +29,9 @@ def suggest_budget_meals(
     eligible: list[Food] = []
     for f in foods:
         tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
-        if diet_type == "vegetarian" and "egg" in tags or (diet_type == "vegetarian" and "meat" in tags):
+        if diet_type == "vegan" and ({"egg", "meat", "dairy"} & tags):
+            continue
+        if diet_type == "vegetarian" and ({"egg", "meat"} & tags):
             continue
         if diet_type == "eggetarian" and "meat" in tags:
             continue

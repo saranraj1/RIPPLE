@@ -75,3 +75,30 @@ def test_incomplete_days_never_count_as_zero_and_no_clinical_words(db_session):
     blob = str(assess).lower()
     for banned in ("deficient", "deficiency", "anemic"):
         assert banned not in blob
+
+
+def test_vegan_filter_and_nan_qty_guard(db_session):
+    from app.nutrition.recommendations import suggest_budget_meals
+
+    vegan = suggest_budget_meals(db_session, budget_inr=120, diet_type="vegan")
+    for item in vegan["items"]:
+        assert item["food_id"] not in {"egg_boiled", "egg_podimas", "egg_omelette", "curd", "milk", "chicken_curry"}
+
+    today = date.today().isoformat()
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="meal_logged",
+        payload={
+            "items": [
+                {"name_as_said": "bad qty", "food_id": "idli", "qty": "not-a-number", "slot": "breakfast"},
+                {"name_as_said": "good idli", "food_id": "idli", "qty": 2, "slot": "breakfast"},
+            ]
+        },
+        occurred_at=f"{today}T08:00:00+00:00",
+    )
+    db_session.commit()
+    res = calculate_day_nutrition(db_session, DEMO_USER_ID, today)
+    assert res["logged_item_count"] == 1
+    assert res["total_mass_g"] == 80.0
+    assert res["unresolved_items"] == ["bad qty"]

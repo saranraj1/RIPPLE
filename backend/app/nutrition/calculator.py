@@ -61,15 +61,19 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
 
     for item in day_items:
         fid = item.get("food_id")
-        qty = item.get("qty")
+        raw_qty = item.get("qty")
         food = foods.get(fid) if fid else None
-        if food is None or qty is None or float(qty) <= 0:
+        try:
+            qty = float(raw_qty) if raw_qty is not None else 0.0
+        except (TypeError, ValueError):
+            qty = 0.0
+        if food is None or qty <= 0 or qty != qty:  # guard NaN
             unresolved_items.append(str(item.get("name_as_said") or "unknown"))
             continue
-        grams = float(qty) * float(food.grams_per_unit)
+        grams = qty * float(food.grams_per_unit)
         resolved_grams.append((food.id, grams))
         total_mass_g += grams
-        approx_cost_inr += float(qty) * float(food.approx_price_inr)
+        approx_cost_inr += qty * float(food.approx_price_inr)
 
     nutrients_out: dict[str, dict[str, Any]] = {}
     for code, (label, unit) in ASSESSABLE_NUTRIENTS.items():
