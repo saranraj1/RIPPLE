@@ -206,7 +206,7 @@ def plan_day(
         "preserved": preserved,
     }
     diff = compute_plan_diff(previous_plan, new_plan)
-    tamil_summary = tts_text_normalizer(build_tamil_summary(diff, r_level))
+    tamil_summary = tts_text_normalizer(build_tamil_summary(diff, r_level, new_plan))
     new_plan["tamil_summary"] = tamil_summary
 
     return {

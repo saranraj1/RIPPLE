@@ -12,12 +12,49 @@ def tts_text_normalizer(text: str) -> str:
     return s.strip()[:2500]
 
 
-def build_tamil_summary(diff: dict[str, Any], readiness_level: str) -> str:
+def build_tamil_summary(
+    diff: dict[str, Any],
+    readiness_level: str,
+    plan: dict[str, Any] | None = None,
+) -> str:
+    """Build a natural, informative Tanglish/Tamil spoken summary for EVERY plan state."""
     w_dur = diff.get("workout_duration_min", {})
     d_price = diff.get("dinner_price_inr", {})
     parts = [f"இன்னைக்கு readiness {readiness_level}."]
-    if w_dur.get("from") != w_dur.get("to"):
-        parts.append(f"Workout {w_dur.get('from')} minutes-ல இருந்து {w_dur.get('to')} minutes-ஆ மாத்திருக்கோம்.")
-    if d_price.get("from") != d_price.get("to"):
-        parts.append(f"Dinner budget {d_price.get('to')} rupees-க்குள்ள plan பண்ணிருக்கோம்.")
+
+    workout = (plan or {}).get("workout", {})
+    dinner = (plan or {}).get("dinner", {})
+    constraints = (plan or {}).get("constraints", {})
+
+    # Safety exclusion (R8)
+    excluded_pain = workout.get("excluded_by_pain") or []
+    pain_regions = workout.get("pain_regions") or []
+    if excluded_pain:
+        region_txt = ", ".join(str(r) for r in pain_regions) or "pain"
+        parts.append(f"{region_txt} safety-க்காக {len(excluded_pain)} risky exercises remove பண்ணிருக்கோம்.")
+
+    # Gym closed swap (R3)
+    if constraints and not constraints.get("gym_ok", True):
+        parts.append("Gym close, அதனால home workout plan பண்ணிருக்கோம்.")
+
+    # Workout duration (diff when changed, concrete summary otherwise)
+    w_from = w_dur.get("from")
+    w_to = w_dur.get("to")
+    n_ex = len(workout.get("items") or [])
+    if w_from is not None and w_to is not None and round(float(w_from)) != round(float(w_to)):
+        parts.append(f"Workout {round(float(w_from))} minutes-ல இருந்து {round(float(w_to))} minutes-ஆ மாத்திருக்கோம்.")
+    elif w_to is not None and n_ex > 0:
+        ex_word = "exercise" if n_ex == 1 else "exercises"
+        parts.append(f"Workout {round(float(w_to))} minutes, {n_ex} {ex_word}.")
+
+    # Dinner cost & items (diff when changed, concrete summary otherwise)
+    d_from = d_price.get("from")
+    d_to = d_price.get("to")
+    dinner_names = [str(i.get("name", "")) for i in (dinner.get("items") or [])[:2] if i.get("name")]
+    if d_from is not None and d_to is not None and round(float(d_from)) != round(float(d_to)):
+        parts.append(f"Dinner {round(float(d_to))} rupees-க்குள்ள மாத்திருக்கோம்.")
+    elif d_to is not None:
+        item_txt = f" ({', '.join(dinner_names)})" if dinner_names else ""
+        parts.append(f"Dinner {round(float(d_to))} rupees{item_txt}.")
+
     return " ".join(parts)

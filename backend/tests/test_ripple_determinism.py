@@ -31,6 +31,10 @@ def test_ripple_determinism_identical_snapshot_same_plan(db_session):
     r2 = plan_day(db_session, snap)
     assert json.dumps(r1["plan"], sort_keys=True) == json.dumps(r2["plan"], sort_keys=True)
     assert r1["plan"]["snapshot_hash"] == r2["plan"]["snapshot_hash"]
+    # Initial plan (no previous diff) must still generate a rich spoken summary
+    summary = r1["plan"]["tamil_summary"]
+    assert "Workout" in summary and "minutes" in summary
+    assert "Dinner" in summary and "rupees" in summary
 
 
 def test_cross_domain_recovery_and_constraint_ripple(db_session):
