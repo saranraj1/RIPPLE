@@ -4,8 +4,8 @@
   "description": "Your day changes. Your fitness plan adapts.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#080C0B",
-  "theme_color": "#080C0B",
+  "background_color": "#070E0B",
+  "theme_color": "#070E0B",
   "icons": [
     {
       "src": "/ripple-icon.svg",

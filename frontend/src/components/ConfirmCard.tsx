@@ -31,6 +31,7 @@ export const ConfirmCard: React.FC<Props> = ({
   const [edited, setEdited] = useState<RippleExtractionProposal>(proposal);
   const [resolvedState, setResolvedState] = useState<ResolvedMealItem[]>(resolvedMeals ?? []);
   const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handlePickCandidate = (idx: number, foodId: string) => {
     const item = resolvedState[idx];
@@ -49,19 +50,41 @@ export const ConfirmCard: React.FC<Props> = ({
   };
 
   const handleConfirm = async () => {
+    setFormError(null);
+    for (let i = 0; i < edited.meal_items.length; i++) {
+      const m = edited.meal_items[i];
+      if (!m.name_as_said.trim()) {
+        setFormError(`Meal item #${i + 1} name cannot be empty.`);
+        return;
+      }
+      if (m.qty !== null && (!Number.isFinite(m.qty) || m.qty < 0 || m.qty > 50)) {
+        setFormError(`Quantity for "${m.name_as_said}" must be between 0 and 50.`);
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       let syncedResolved: ResolvedMealItem[] | undefined;
       if (resolvedState.length > 0 && resolvedState.length === edited.meal_items.length) {
         syncedResolved = resolvedState.map((rm, idx) => ({
           ...rm,
-          name_as_said: edited.meal_items[idx].name_as_said,
+          name_as_said: edited.meal_items[idx].name_as_said.trim(),
           qty: edited.meal_items[idx].qty,
           unit: edited.meal_items[idx].unit,
           slot: edited.meal_items[idx].slot,
         }));
       }
-      await onConfirm(edited, syncedResolved);
+      const trimmedEdited: RippleExtractionProposal = {
+        ...edited,
+        meal_items: edited.meal_items.map((m) => ({
+          ...m,
+          name_as_said: m.name_as_said.trim(),
+        })),
+      };
+      await onConfirm(trimmedEdited, syncedResolved);
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : "Could not save confirmation. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -112,7 +135,7 @@ export const ConfirmCard: React.FC<Props> = ({
           <div className="text-xs">
             <p className="text-ink-muted">time_min</p>
             <p className="font-display text-2xl font-semibold leading-tight text-champagne tabular-nums">
-              {timeConstraint ? String(timeConstraint.value) : "—"}{" "}
+              {timeConstraint?.value != null ? String(timeConstraint.value) : "—"}{" "}
               <span className="font-sans text-xs font-normal text-ink-muted">
                 ({timeConstraint?.applies_to || "workout"})
               </span>
@@ -124,7 +147,7 @@ export const ConfirmCard: React.FC<Props> = ({
           <div className="text-xs">
             <p className="text-ink-muted">budget_inr</p>
             <p className="font-display text-2xl font-semibold leading-tight text-champagne tabular-nums">
-              {budgetConstraint ? `₹${budgetConstraint.value}` : "—"}{" "}
+              {budgetConstraint?.value != null ? `₹${budgetConstraint.value}` : "—"}{" "}
               <span className="font-sans text-xs font-normal text-ink-muted">
                 ({budgetConstraint?.applies_to || "dinner"})
               </span>
@@ -155,6 +178,7 @@ export const ConfirmCard: React.FC<Props> = ({
             >
               <input
                 type="text"
+                aria-label={`Meal item ${idx + 1} name`}
                 value={item.name_as_said}
                 onChange={(e) => {
                   const newName = e.target.value;
@@ -180,6 +204,10 @@ export const ConfirmCard: React.FC<Props> = ({
               />
               <input
                 type="number"
+                min={0}
+                max={50}
+                step="0.25"
+                aria-label={`Quantity for ${item.name_as_said || `meal item ${idx + 1}`}`}
                 placeholder="qty"
                 value={item.qty ?? ""}
                 onChange={(e) => {
@@ -189,16 +217,39 @@ export const ConfirmCard: React.FC<Props> = ({
                 }}
                 className="w-20 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-sm text-ink tabular-nums focus:border-ember/50 focus:outline-none"
               />
-              <span className="rounded-full border border-sage/30 bg-sage-soft px-2.5 py-0.5 text-sage">
-                {item.slot || "unspecified"}
-              </span>
+              <select
+                aria-label={`Meal slot for ${item.name_as_said || `meal item ${idx + 1}`}`}
+                value={item.slot ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const next = [...edited.meal_items];
+                  next[idx] = {
+                    ...item,
+                    slot: val ? (val as "breakfast" | "lunch" | "dinner" | "snack") : null,
+                  };
+                  setEdited({ ...edited, meal_items: next });
+                }}
+                className="rounded-full border border-sage/30 bg-sage-soft px-2.5 py-0.5 text-sage focus:border-ember/50 focus:outline-none"
+              >
+                <option value="">unspecified</option>
+                <option value="breakfast">breakfast</option>
+                <option value="lunch">lunch</option>
+                <option value="dinner">dinner</option>
+                <option value="snack">snack</option>
+              </select>
               {resolvedState[idx] && (
-                resolvedState[idx].status === "ambiguous" && resolvedState[idx].candidates.length > 0 ? (
+                resolvedState[idx].candidates.length > 0 &&
+                (resolvedState[idx].status === "ambiguous" ||
+                  resolvedMeals?.[idx]?.status === "ambiguous") ? (
                   <select
                     aria-label={`Choose match for ${item.name_as_said}`}
-                    defaultValue=""
+                    value={resolvedState[idx].food_id ?? ""}
                     onChange={(e) => handlePickCandidate(idx, e.target.value)}
-                    className="rounded-lg border border-ember/50 bg-canvas px-2 py-1 text-xs font-medium text-ember focus:border-ember focus:outline-none"
+                    className={`rounded-lg border px-2 py-1 text-xs font-medium focus:border-ember focus:outline-none ${
+                      resolvedState[idx].status === "resolved"
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                        : "border-ember/50 bg-canvas text-ember"
+                    }`}
                   >
                     <option value="" disabled>
                       Pick match ({resolvedState[idx].candidates.length})…
@@ -284,6 +335,12 @@ export const ConfirmCard: React.FC<Props> = ({
           </>
         )}
       </div>
+
+      {formError && (
+        <div className="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
+          {formError}
+        </div>
+      )}
 
       <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
         <button

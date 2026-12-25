@@ -22,7 +22,8 @@ def _make_engine(database_url: str) -> Engine:
         def _set_sqlite_pragma(dbapi_connection, _connection_record):
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON;")
-            cursor.execute("PRAGMA journal_mode=WAL;")
+            cursor.execute("PRAGMA busy_timeout=5000;")
+            cursor.execute("PRAGMA synchronous=NORMAL;")
             cursor.close()
 
     return engine
@@ -34,7 +35,11 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expi
 
 def init_db(target_engine: Engine | None = None) -> None:
     from app.db import models  # noqa: F401
-    Base.metadata.create_all(bind=target_engine or engine)
+    eng = target_engine or engine
+    if eng.dialect.name == "sqlite":
+        with eng.connect() as conn:
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL;")
+    Base.metadata.create_all(bind=eng)
 
 
 def get_db() -> Generator[Session, None, None]:

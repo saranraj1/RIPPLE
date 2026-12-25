@@ -7,7 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Exercise
-from app.exercise.safety import BEGINNER_MAX_SETS, active_risk_exclusions, is_exercise_safe
+from app.exercise.safety import (
+    BEGINNER_MAX_SETS,
+    active_risk_exclusions,
+    is_exercise_safe,
+    unmapped_pain_regions,
+)
 
 # Experimental engineering heuristic constants (NOT validated physiology)
 LAMBDA_BY_READINESS: dict[str, float] = {"green": 0.5, "amber": 1.5, "red": 3.0}
@@ -38,11 +43,25 @@ def _equipment_ok(ex: Exercise, gym_ok: bool, user_equipment: set[str]) -> bool:
     return bool(req & user_equipment) or ("bodyweight" in req)
 
 
+def _estimate_rest_minutes(ex: Exercise, sets: int) -> float:
+    return (max(sets - 1, 0) * ex.rest_sec) / 60.0
+
+
 def _total_minutes(items: list[dict[str, Any]], use_superset: bool) -> float:
     if not items:
         return 0.0
-    raw = sum(i["est_min"] for i in items)
-    return round(raw * (1.0 - SUPERSET_REST_SAVINGS) if use_superset and len(items) >= 2 else raw, 1)
+    total = 0.0
+    apply_discount = use_superset and len(items) >= 2
+    for i in items:
+        est = float(i["est_min"])
+        if apply_discount and "rest_min" in i:
+            rest = min(float(i["rest_min"]), est)
+            total += (est - rest) + rest * (1.0 - SUPERSET_REST_SAVINGS)
+        elif apply_discount:
+            total += est * (1.0 - SUPERSET_REST_SAVINGS)
+        else:
+            total += est
+    return round(total, 1)
 
 
 def build_workout_session(
@@ -62,6 +81,7 @@ def build_workout_session(
     """Deterministic compound-first workout builder with safety exclusion, R2/R3 adaptation, and R1 compression."""
     all_ex = list(db.scalars(select(Exercise)).all())
     excluded_tags, pain_regions = active_risk_exclusions(pain_items)
+    unmapped_regions = unmapped_pain_regions(pain_items)
     user_eq = {e.lower() for e in equipment}
     if not gym_ok:
         user_eq.discard("gym_full")
@@ -97,6 +117,8 @@ def build_workout_session(
                 "volume_accounting": {"core": 0.5},
                 "excluded_by_pain": excluded_by_pain,
                 "pain_regions": pain_regions,
+                "unmapped_pain_regions": unmapped_regions,
+                "time_overrun": est > available_time_min,
                 "removed_for_recovery": [e.name for e in all_ex if e.is_compound][:2],
                 "preferred_active": len({p for p in (preferred_exercises or set()) if p}) > 0,
                 "override_items": [],
@@ -162,6 +184,7 @@ def build_workout_session(
         pick = pool[0]
         sets = base_sets if pick.is_compound else max(2, base_sets - 1)
         est = estimate_exercise_minutes(pick, sets)
+        rest_min = _estimate_rest_minutes(pick, sets)
         if is_override and override_reason:
             override_items.append({"id": pick.id, "name": pick.name, "reason": override_reason})
         selected.append(
@@ -175,6 +198,7 @@ def build_workout_session(
                 "rir": "2-3",
                 "is_compound": pick.is_compound,
                 "est_min": round(est, 1),
+                "rest_min": round(rest_min, 2),
                 "cues": pick.cues,
                 "direct_sets": float(sets),
                 "is_override": is_override,
@@ -191,6 +215,7 @@ def build_workout_session(
         if acc_trim:
             acc_trim["sets"] -= 1
             acc_trim["est_min"] = round(estimate_exercise_minutes(acc_trim["_ex"], acc_trim["sets"]), 1)
+            acc_trim["rest_min"] = round(_estimate_rest_minutes(acc_trim["_ex"], acc_trim["sets"]), 2)
             continue
         # 2. Drop lowest-priority accessory
         acc_drop = next((idx for idx in range(len(selected) - 1, -1, -1) if not selected[idx]["is_compound"]), None)
@@ -202,6 +227,7 @@ def build_workout_session(
         if comp_trim:
             comp_trim["sets"] -= 1
             comp_trim["est_min"] = round(estimate_exercise_minutes(comp_trim["_ex"], comp_trim["sets"]), 1)
+            comp_trim["rest_min"] = round(_estimate_rest_minutes(comp_trim["_ex"], comp_trim["sets"]), 2)
             continue
         # 4. Drop last compound as final fallback if still over budget
         if len(selected) > 1:
@@ -211,21 +237,25 @@ def build_workout_session(
 
     for item in selected:
         ex_obj: Exercise = item.pop("_ex")
-        subs = [
-            {
-                "id": alt.id,
-                "name": alt.name,
-                "primary_muscles": json.loads(alt.primary_muscles_json),
-                "secondary_muscles": json.loads(alt.secondary_muscles_json),
-                "is_compound": alt.is_compound,
-                "home_suitable": alt.home_suitable,
-                "cues": alt.cues,
-            }
-            for alt in safe_pool
-            if alt.substitution_group == ex_obj.substitution_group
-            and alt.id != ex_obj.id
-            and _equipment_ok(alt, gym_ok, user_eq)
-        ]
+        subs = sorted(
+            [
+                {
+                    "id": alt.id,
+                    "name": alt.name,
+                    "primary_muscles": json.loads(alt.primary_muscles_json),
+                    "secondary_muscles": json.loads(alt.secondary_muscles_json),
+                    "is_compound": alt.is_compound,
+                    "home_suitable": alt.home_suitable,
+                    "cues": alt.cues,
+                }
+                for alt in safe_pool
+                if alt.substitution_group == ex_obj.substitution_group
+                and alt.id != ex_obj.id
+                and alt.movement_pattern != "recovery"
+                and _equipment_ok(alt, gym_ok, user_eq)
+            ],
+            key=lambda a: a["id"],
+        )
         item["substitutes"] = subs[:3]
 
     est_total = _total_minutes(selected, use_superset)
@@ -247,10 +277,12 @@ def build_workout_session(
         "focus": focus,
         "items": selected,
         "estimated_min": round(est_total, 1),
+        "time_overrun": est_total > available_time_min,
         "superset_applied": use_superset and len(selected) >= 2,
         "volume_accounting": volume,
         "excluded_by_pain": excluded_by_pain,
         "pain_regions": pain_regions,
+        "unmapped_pain_regions": unmapped_regions,
         "removed_for_recovery": removed_for_recovery,
         "preferred_active": pref_active,
         "override_items": final_overrides,

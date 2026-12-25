@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 from typing import Any
 
 import httpx
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+_MAX_RETRY_AFTER_S = 5.0
 
 
 class SarvamError(RuntimeError):
@@ -15,6 +20,10 @@ class SarvamError(RuntimeError):
 
 class SarvamQuotaError(SarvamError):
     """HTTP 402 — credits exhausted; circuit breaker tripped."""
+
+
+class SarvamAuthError(SarvamError):
+    """HTTP 401/403 — invalid or unauthorized API key."""
 
 
 class SarvamRateLimitError(SarvamError):
@@ -35,6 +44,16 @@ def _auth_headers() -> dict[str, str]:
     return {"api-subscription-key": settings.sarvam_api_key}
 
 
+def _parse_retry_after(resp: httpx.Response) -> float:
+    raw = resp.headers.get("retry-after")
+    if raw:
+        try:
+            return min(max(float(raw.strip()), 0.5), _MAX_RETRY_AFTER_S)
+        except ValueError:
+            pass
+    return 1.0 + random.uniform(0.0, 0.5)
+
+
 async def sarvam_request(
     method: str,
     url: str,
@@ -44,7 +63,7 @@ async def sarvam_request(
     files: list[tuple[str, Any]] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> httpx.Response:
-    """Execute a Sarvam API request with strict timeouts, 402 circuit breaker, and 1 retry on 429/502/503."""
+    """Execute a Sarvam API request with strict timeouts, 402 circuit breaker, and safe retries."""
     headers = _auth_headers()
     if json_body is not None:
         headers["Content-Type"] = "application/json"
@@ -56,10 +75,12 @@ async def sarvam_request(
         pool=settings.connect_timeout_s,
     )
 
+    is_idempotent = method.upper() in {"GET", "HEAD", "OPTIONS", "PUT", "DELETE"}
     last_exc: Exception | None = None
-    for attempt in range(2):  # 1 initial + max 1 jittered retry for transient errors
-        try:
-            async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+
+    async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+        for attempt in range(2):  # 1 initial + max 1 transient retry
+            try:
                 resp = await client.request(
                     method,
                     url,
@@ -67,38 +88,54 @@ async def sarvam_request(
                     json=json_body,
                     files=files,
                 )
-        except (httpx.TimeoutException, httpx.NetworkError) as exc:
-            last_exc = exc
-            if attempt == 0:
-                await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
-                continue
-            raise SarvamUnavailableError(f"Sarvam network/timeout error: {exc}") from exc
+            except httpx.ReadTimeout as exc:
+                last_exc = exc
+                logger.warning("Sarvam ReadTimeout on %s %s (attempt %d)", method, url, attempt + 1)
+                # Avoid blind retries on ReadTimeout for non-idempotent POSTs (risk duplicate billing)
+                if attempt == 0 and is_idempotent:
+                    await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
+                    continue
+                raise SarvamUnavailableError("Sarvam request timed out.") from exc
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                last_exc = exc
+                logger.warning("Sarvam network/timeout error on %s %s: %s", method, url, exc)
+                if attempt == 0:
+                    await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
+                    continue
+                raise SarvamUnavailableError("Sarvam network error. Please try again.") from exc
 
-        if resp.status_code == 200:
-            return resp
+            if resp.status_code == 200:
+                return resp
 
-        if resp.status_code == 402:
-            settings.trip_quota_breaker()
-            raise SarvamQuotaError("Sarvam credits exhausted (HTTP 402). Switched to manual mode.")
+            if resp.status_code in (401, 403):
+                logger.error("Sarvam authentication failed (HTTP %d).", resp.status_code)
+                raise SarvamAuthError("Sarvam API authentication failed. Check API key configuration.")
 
-        if resp.status_code in (429, 502, 503):
-            if attempt == 0:
-                await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
-                continue
-            if resp.status_code == 429:
-                raise SarvamRateLimitError("Sarvam rate limit exceeded (HTTP 429).")
-            raise SarvamUnavailableError(f"Sarvam upstream error (HTTP {resp.status_code}).")
+            if resp.status_code == 402:
+                settings.trip_quota_breaker()
+                raise SarvamQuotaError("Sarvam credits exhausted (HTTP 402). Switched to manual mode.")
 
-        if resp.status_code in (400, 413, 422):
-            detail = "Invalid request sent to Sarvam API."
-            try:
-                err_obj = resp.json().get("error") or {}
-                if isinstance(err_obj, dict) and err_obj.get("message"):
-                    detail = str(err_obj["message"])
-            except Exception:
-                pass
-            raise SarvamRequestError(detail)
+            if resp.status_code in (429, 502, 503):
+                if attempt == 0:
+                    delay = _parse_retry_after(resp) if resp.status_code == 429 else (1.0 + random.uniform(0.0, 0.5))
+                    await asyncio.sleep(delay)
+                    continue
+                if resp.status_code == 429:
+                    raise SarvamRateLimitError("Sarvam rate limit exceeded (HTTP 429).")
+                raise SarvamUnavailableError(f"Sarvam upstream error (HTTP {resp.status_code}).")
 
-        raise SarvamUnavailableError(f"Unexpected Sarvam status (HTTP {resp.status_code}).")
+            if resp.status_code in (400, 413, 422):
+                detail = "Invalid request sent to Sarvam API."
+                try:
+                    err_obj = resp.json().get("error") or {}
+                    if isinstance(err_obj, dict) and err_obj.get("message"):
+                        detail = str(err_obj["message"])
+                except Exception:
+                    pass
+                raise SarvamRequestError(detail)
 
-    raise SarvamUnavailableError(str(last_exc or "Sarvam request failed."))
+            logger.error("Unexpected Sarvam status HTTP %d on %s %s", resp.status_code, method, url)
+            raise SarvamUnavailableError(f"Unexpected Sarvam status (HTTP {resp.status_code}).")
+
+    logger.error("Sarvam request exhausted retries: %s", last_exc)
+    raise SarvamUnavailableError("Sarvam request failed. Please try again.")

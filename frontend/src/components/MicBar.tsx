@@ -33,11 +33,20 @@ export const MicBar: React.FC<Props> = ({
   const [micLevel, setMicLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const mountedRef = useRef(true);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const meterTimerRef = useRef<number | null>(null);
   const peakLevelRef = useRef<number>(0);
+
+  const stopStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+    }
+  };
 
   const cleanupMeter = () => {
     if (meterTimerRef.current) {
@@ -48,16 +57,25 @@ export const MicBar: React.FC<Props> = ({
       audioCtxRef.current.close().catch(() => {});
       audioCtxRef.current = null;
     }
-    setMicLevel(0);
+    if (mountedRef.current) {
+      setMicLevel(0);
+    }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (timerRef.current) window.clearInterval(timerRef.current);
       cleanupMeter();
       if (recorderRef.current && recorderRef.current.state !== "inactive") {
-        recorderRef.current.stop();
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // ignore already-stopped recorder
+        }
       }
+      stopStream();
     };
   }, []);
 
@@ -68,9 +86,17 @@ export const MicBar: React.FC<Props> = ({
     }
     cleanupMeter();
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      recorderRef.current.stop();
+      try {
+        recorderRef.current.stop();
+      } catch {
+        stopStream();
+      }
+    } else {
+      stopStream();
     }
-    setRecording(false);
+    if (mountedRef.current) {
+      setRecording(false);
+    }
   };
 
   const startRecording = async () => {
@@ -80,14 +106,30 @@ export const MicBar: React.FC<Props> = ({
       setError("Microphone API unavailable in this browser. Type or tap a sample chip.");
       return;
     }
+
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
         },
       });
+    } catch {
+      if (mountedRef.current) {
+        setError("Microphone permission denied. Type your update or tap a sample chip.");
+      }
+      return;
+    }
+
+    if (!mountedRef.current) {
+      stream.getTracks().forEach((tr) => tr.stop());
+      return;
+    }
+
+    streamRef.current = stream;
+    try {
       const preferredTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
       const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
@@ -98,11 +140,14 @@ export const MicBar: React.FC<Props> = ({
       // Live RMS mic meter to detect muted/silent input before sending to Sarvam STT
       try {
         const ctx = new AudioContext();
+        audioCtxRef.current = ctx;
+        if (ctx.state === "suspended") {
+          await ctx.resume();
+        }
         const src = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 512;
         src.connect(analyser);
-        audioCtxRef.current = ctx;
         const buf = new Uint8Array(analyser.fftSize);
         meterTimerRef.current = window.setInterval(() => {
           analyser.getByteTimeDomainData(buf);
@@ -113,11 +158,19 @@ export const MicBar: React.FC<Props> = ({
           }
           const rms = Math.sqrt(sumSq / buf.length);
           if (rms > peakLevelRef.current) peakLevelRef.current = rms;
-          setMicLevel(Math.min(1, rms * 5));
+          if (mountedRef.current) {
+            setMicLevel(Math.min(1, rms * 5));
+          }
         }, 100);
       } catch {
         // Fallback if Web Audio API is unavailable
         peakLevelRef.current = 1;
+      }
+
+      if (!mountedRef.current) {
+        cleanupMeter();
+        stopStream();
+        return;
       }
 
       recorder.ondataavailable = (ev) => {
@@ -126,7 +179,8 @@ export const MicBar: React.FC<Props> = ({
 
       recorder.onstop = async () => {
         cleanupMeter();
-        stream.getTracks().forEach((tr) => tr.stop());
+        stopStream();
+        if (!mountedRef.current) return;
         if (peakLevelRef.current < 0.015) {
           setError(
             "No voice detected from your microphone (muted or wrong input device). Check mic settings and try again, or type below."
@@ -139,17 +193,24 @@ export const MicBar: React.FC<Props> = ({
         const blob = new Blob(chunksRef.current, { type });
         if (blob.size < 200) {
           setError("Recording was too short. Please try again or type.");
+          setSeconds(0);
           return;
         }
         setTranscribing(true);
         try {
           const res = await transcribeAudioBlob(blob, `ripple.${ext}`);
-          onTranscriptChange(res.transcript);
+          if (mountedRef.current) {
+            onTranscriptChange(res.transcript);
+          }
         } catch (e) {
-          setError(e instanceof Error ? e.message : "Transcription failed. You can type instead.");
+          if (mountedRef.current) {
+            setError(e instanceof Error ? e.message : "Transcription failed. You can type instead.");
+          }
         } finally {
-          setTranscribing(false);
-          setSeconds(0);
+          if (mountedRef.current) {
+            setTranscribing(false);
+            setSeconds(0);
+          }
         }
       };
 
@@ -162,13 +223,18 @@ export const MicBar: React.FC<Props> = ({
         elapsed += 1;
         if (elapsed >= 29) {
           stopRecording();
-          setSeconds(29);
+          if (mountedRef.current) setSeconds(29);
           return;
         }
-        setSeconds(elapsed);
+        if (mountedRef.current) setSeconds(elapsed);
       }, 1000);
     } catch {
-      setError("Microphone permission denied. Type your update or tap a sample chip.");
+      cleanupMeter();
+      stopStream();
+      if (mountedRef.current) {
+        setError("Could not start audio recorder in this browser. Please type your update or tap a sample chip.");
+        setRecording(false);
+      }
     }
   };
 
@@ -196,6 +262,7 @@ export const MicBar: React.FC<Props> = ({
           onClick={recording ? stopRecording : startRecording}
           disabled={disabled || transcribing || parsing}
           aria-label={recording ? "Stop recording" : "Start push-to-talk recording"}
+          aria-pressed={recording}
           className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border font-semibold transition ${
             recording
               ? "border-danger bg-danger text-[#140A09] shadow-[0_0_20px_rgba(229,115,104,0.45)]"
@@ -211,13 +278,23 @@ export const MicBar: React.FC<Props> = ({
             value={transcript}
             onChange={(e) => onTranscriptChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && transcript.trim() && !parsing && !recording && !transcribing) {
+              if (
+                e.key === "Enter" &&
+                !disabled &&
+                transcript.trim() &&
+                !parsing &&
+                !recording &&
+                !transcribing
+              ) {
                 if (!ensureConsent()) return;
                 onParse();
               }
             }}
+            disabled={disabled}
             placeholder={
-              recording
+              disabled
+                ? "AI parsing unavailable in manual mode — use Nutrition & Train tabs"
+                : recording
                 ? micLevel > 0.08
                   ? `Listening… ${seconds}s / 29s`
                   : `Recording (${seconds}s) — speak closer / check mic`
@@ -235,7 +312,7 @@ export const MicBar: React.FC<Props> = ({
               if (!ensureConsent()) return;
               onParse();
             }}
-            disabled={!transcript.trim() || parsing || recording || transcribing}
+            disabled={disabled || !transcript.trim() || parsing || recording || transcribing}
             className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-ember px-5 py-2 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
           >
             <Sparkles className="h-3.5 w-3.5" />

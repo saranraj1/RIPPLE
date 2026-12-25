@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from sqlalchemy import select
@@ -67,7 +68,7 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
             qty = float(raw_qty) if raw_qty is not None else 0.0
         except (TypeError, ValueError):
             qty = 0.0
-        if food is None or qty <= 0 or qty != qty:  # guard NaN
+        if food is None or not math.isfinite(qty) or qty <= 0:
             unresolved_items.append(str(item.get("name_as_said") or "unknown"))
             continue
         grams = qty * float(food.grams_per_unit)

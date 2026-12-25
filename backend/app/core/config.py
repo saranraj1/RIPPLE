@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,6 +14,31 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 # Load root .env if present (never logs secret values)
 load_dotenv(REPO_ROOT / ".env", override=False)
 
+DEFAULT_MAX_AUDIO_BYTES = 10485760  # 10 MB
+MAX_ALLOWED_AUDIO_BYTES = 104857600  # 100 MB hard ceiling
+
+
+def _parse_max_audio_bytes() -> int:
+    raw = os.environ.get("RIPPLE_MAX_AUDIO_BYTES", "").strip()
+    if not raw:
+        return DEFAULT_MAX_AUDIO_BYTES
+    try:
+        val = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"RIPPLE_MAX_AUDIO_BYTES must be a positive integer, got {raw!r}") from exc
+    if val <= 0 or val > MAX_ALLOWED_AUDIO_BYTES:
+        raise ValueError(
+            f"RIPPLE_MAX_AUDIO_BYTES must be between 1 and {MAX_ALLOWED_AUDIO_BYTES}, got {val}"
+        )
+    return val
+
+
+def _parse_cors_origins() -> list[str]:
+    raw = os.environ.get("RIPPLE_CORS_ORIGINS", "").strip()
+    if not raw:
+        return ["http://localhost:5173", "http://127.0.0.1:5173"]
+    return [o.strip() for o in raw.split(",") if o.strip()]
+
 
 @dataclass
 class Settings:
@@ -22,12 +48,15 @@ class Settings:
             "DATABASE_URL", f"sqlite:///{(BACKEND_ROOT / 'ripple.db').as_posix()}"
         )
     )
+    session_secret: str = field(
+        default_factory=lambda: os.environ.get("RIPPLE_SESSION_SECRET", "").strip()
+        or secrets.token_urlsafe(32)
+    )
+    cors_origins: list[str] = field(default_factory=_parse_cors_origins)
     sarvam_api_key: str = field(default_factory=lambda: os.environ.get("SARVAM_API_KEY", "").strip())
     sarvam_base_url: str = "https://api.sarvam.ai"
     sarvam_v2_base_url: str = "https://api.sarvam.ai/v2"
-    max_audio_bytes: int = field(
-        default_factory=lambda: int(os.environ.get("RIPPLE_MAX_AUDIO_BYTES", "10485760"))
-    )
+    max_audio_bytes: int = field(default_factory=_parse_max_audio_bytes)
     connect_timeout_s: float = 5.0
     stt_timeout_s: float = 15.0
     llm_timeout_s: float = 12.0
@@ -35,6 +64,10 @@ class Settings:
     translit_timeout_s: float = 5.0
     # In-memory 402 circuit breaker timestamp
     _quota_broken_until: float = 0.0
+
+    @property
+    def is_production(self) -> bool:
+        return self.env.strip().lower() == "production"
 
     def trip_quota_breaker(self, cooldown_s: float = 600.0) -> None:
         self._quota_broken_until = time.monotonic() + cooldown_s

@@ -5,11 +5,11 @@ from typing import Any
 
 
 def tts_text_normalizer(text: str) -> str:
-    """Make symbols/units TTS-friendly for Bulbul v3 Tamil/Tanglish speech (max 2,500 chars)."""
-    s = re.sub(r"₹\s*(\d+)", r"\1 rupees", text)
+    """Make symbols/units TTS-friendly for Bulbul v3 Tamil/Tanglish speech."""
+    s = re.sub(r"₹\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)", r"\1 rupees", text)
     s = re.sub(r"(\d+)\s*[×x]\s*(\d+)", r"\1 sets of \2 reps", s)
-    s = re.sub(r"\bmin\b", "minutes", s)
-    return s.strip()[:2500]
+    s = re.sub(r"\bmins?\b", "minutes", s, flags=re.IGNORECASE)
+    return s.strip()
 
 
 def build_tamil_summary(

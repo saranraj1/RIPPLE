@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -15,6 +16,7 @@ from app.sarvam.transliterate import has_tamil_script, transliterate_to_latin
 AUTO_MATCH_SCORE = 90.0
 AUTO_MATCH_MARGIN = 8.0
 AMBIGUOUS_FLOOR = 75.0
+SHORT_QUERY_MAX_LEN = 4
 
 
 @dataclass
@@ -38,24 +40,34 @@ class ResolvedMealItem:
     food_name: str | None = None
     confidence: float = 0.0
     candidates: list[dict[str, Any]] = field(default_factory=list)
+    needs_clarification: bool = False
+    clarification_note: str | None = None
 
 
 def normalize_food_text(text: str) -> str:
-    s = text.strip().lower()
+    s = unicodedata.normalize("NFC", text).strip().lower()
     s = re.sub(r"[^\w\s\u0B80-\u0BFF]", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s
 
 
-def _load_alias_index(db: Session) -> tuple[dict[str, Food], dict[str, Food], list[str]]:
+def _load_alias_index(db: Session) -> tuple[dict[str, Food], dict[str, list[Food]], list[str]]:
     foods = {f.id: f for f in db.scalars(select(Food)).all()}
-    exact_map: dict[str, Food] = {}
+    exact_map: dict[str, list[Food]] = {}
+
+    def _add(norm_key: str, food: Food) -> None:
+        if not norm_key:
+            return
+        bucket = exact_map.setdefault(norm_key, [])
+        if all(existing.id != food.id for existing in bucket):
+            bucket.append(food)
+
     for f in foods.values():
-        exact_map[normalize_food_text(f.name)] = f
+        _add(normalize_food_text(f.name), f)
     for a in db.scalars(select(FoodAlias)).all():
         f = foods.get(a.food_id)
         if f is not None:
-            exact_map[normalize_food_text(a.alias_normalized)] = f
+            _add(normalize_food_text(a.alias_normalized), f)
     return foods, exact_map, list(exact_map.keys())
 
 
@@ -72,7 +84,7 @@ def _candidate_dict(food: Food, score: float) -> dict[str, Any]:
 
 def _match_single(
     query: str,
-    exact_map: dict[str, Food],
+    exact_map: dict[str, list[Food]],
     keys: list[str],
 ) -> tuple[str, Food | None, float, list[dict[str, Any]]]:
     norm = normalize_food_text(query)
@@ -80,20 +92,26 @@ def _match_single(
         return "unresolved", None, 0.0, []
 
     if norm in exact_map:
-        f = exact_map[norm]
-        return "resolved", f, 100.0, [_candidate_dict(f, 100.0)]
+        matches = exact_map[norm]
+        if len(matches) == 1:
+            f = matches[0]
+            return "resolved", f, 100.0, [_candidate_dict(f, 100.0)]
+        cands = [_candidate_dict(f, 100.0) for f in matches[:5]]
+        return "ambiguous", None, 100.0, cands
 
     if not keys:
         return "unresolved", None, 0.0, []
 
-    raw_matches = process.extract(norm, keys, scorer=fuzz.WRatio, limit=10)
+    # Use stricter token-aware scoring for short queries to avoid substring false positives
+    scorer = fuzz.ratio if len(norm) <= SHORT_QUERY_MAX_LEN else fuzz.WRatio
+    raw_matches = process.extract(norm, keys, scorer=scorer, limit=10)
     # Deduplicate by food_id keeping best score
     by_food: dict[str, tuple[Food, float]] = {}
     for alias_key, score, _ in raw_matches:
-        f = exact_map[alias_key]
-        prev = by_food.get(f.id)
-        if prev is None or score > prev[1]:
-            by_food[f.id] = (f, float(score))
+        for f in exact_map[alias_key]:
+            prev = by_food.get(f.id)
+            if prev is None or score > prev[1]:
+                by_food[f.id] = (f, float(score))
 
     ranked = sorted(by_food.values(), key=lambda x: x[1], reverse=True)[:3]
     if not ranked:
@@ -110,7 +128,7 @@ def _match_single(
     return "unresolved", None, top_score, []
 
 
-def _split_compound(text: str, exact_map: dict[str, Food], keys: list[str]) -> list[str]:
+def _split_compound(text: str, exact_map: dict[str, list[Food]], keys: list[str]) -> list[str]:
     norm = normalize_food_text(text)
     if " " not in norm and "," not in text and "+" not in text:
         return []
@@ -152,6 +170,12 @@ async def resolve_meal_items(
         if norm not in exact_map:
             split_tokens = _split_compound(raw_name, exact_map, keys)
             if split_tokens:
+                had_qty_or_unit = qty is not None or unit is not None
+                note = (
+                    f"Split from '{raw_name}' (original qty={qty}, unit={unit}) — please confirm per-item quantity."
+                    if had_qty_or_unit
+                    else None
+                )
                 for tok in split_tokens:
                     s_status, s_food, s_score, s_cands = _match_single(tok, exact_map, keys)
                     resolved_out.append(
@@ -165,6 +189,8 @@ async def resolve_meal_items(
                             food_name=s_food.name if s_food else None,
                             confidence=round(s_score, 1),
                             candidates=s_cands,
+                            needs_clarification=had_qty_or_unit,
+                            clarification_note=note,
                         ).__dict__
                     )
                 continue
@@ -196,6 +222,7 @@ async def resolve_meal_items(
 
 def search_foods(db: Session, query: str, limit: int = 12) -> list[dict[str, Any]]:
     norm = normalize_food_text(query)
+    safe_limit = max(1, min(int(limit), 50))
     foods, exact_map, keys = _load_alias_index(db)
     if not norm:
         return [
@@ -209,32 +236,33 @@ def search_foods(db: Session, query: str, limit: int = 12) -> list[dict[str, Any
                 "source_name": f.source_name,
                 "source_version": f.source_version,
             }
-            for f in list(foods.values())[:limit]
+            for f in list(foods.values())[:safe_limit]
         ]
 
-    matches = process.extract(norm, keys, scorer=fuzz.WRatio, limit=limit * 2)
+    scorer = fuzz.ratio if len(norm) <= SHORT_QUERY_MAX_LEN else fuzz.WRatio
+    matches = process.extract(norm, keys, scorer=scorer, limit=safe_limit * 2)
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
     for key, score, _ in matches:
         if score < 55:
             continue
-        f = exact_map[key]
-        if f.id in seen:
-            continue
-        seen.add(f.id)
-        out.append(
-            {
-                "id": f.id,
-                "name": f.name,
-                "category": f.category,
-                "serving_unit": f.serving_unit,
-                "grams_per_unit": f.grams_per_unit,
-                "approx_price_inr": f.approx_price_inr,
-                "source_name": f.source_name,
-                "source_version": f.source_version,
-                "score": round(float(score), 1),
-            }
-        )
-        if len(out) >= limit:
-            break
+        for f in exact_map[key]:
+            if f.id in seen:
+                continue
+            seen.add(f.id)
+            out.append(
+                {
+                    "id": f.id,
+                    "name": f.name,
+                    "category": f.category,
+                    "serving_unit": f.serving_unit,
+                    "grams_per_unit": f.grams_per_unit,
+                    "approx_price_inr": f.approx_price_inr,
+                    "source_name": f.source_name,
+                    "source_version": f.source_version,
+                    "score": round(float(score), 1),
+                }
+            )
+            if len(out) >= safe_limit:
+                return out
     return out

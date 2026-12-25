@@ -38,10 +38,11 @@ def promo_ctx(tmp_path):
     engine.dispose()
 
 
-def _seed_overrides(Session, count: int, ctype: str, value):
+def _seed_overrides(Session, count: int, ctype: str, value, *, day_offsets: list[int] | None = None):
     now = datetime.now(timezone.utc)
+    offsets = day_offsets if day_offsets is not None else list(range(count))
     with Session() as db:
-        for i in range(count):
+        for i in offsets:
             append_event(
                 db,
                 user_id=DEMO_USER_ID,
@@ -54,10 +55,15 @@ def _seed_overrides(Session, count: int, ctype: str, value):
 
 def test_promotion_requires_three_recent_overrides(promo_ctx):
     client, Session = promo_ctx
-    _seed_overrides(Session, 2, "time_min", 30)
+    _seed_overrides(Session, 2, "time_min", 30, day_offsets=[0, 1])
     assert client.get("/api/constraints/promotions").json()["items"] == []
 
-    _seed_overrides(Session, 1, "time_min", 30)
+    # Same-day duplicate override must NOT trigger a 14-day promotion
+    _seed_overrides(Session, 1, "time_min", 30, day_offsets=[0])
+    assert client.get("/api/constraints/promotions").json()["items"] == []
+
+    # Third distinct UTC day triggers the promotion
+    _seed_overrides(Session, 1, "time_min", 30, day_offsets=[2])
     items = client.get("/api/constraints/promotions").json()["items"]
     assert len(items) == 1
     assert items[0]["key"] == "time_min:30"

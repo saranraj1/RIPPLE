@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from sqlalchemy import (
     Boolean,
+    DateTime,
     Float,
     ForeignKey,
     Index,
@@ -9,6 +12,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,7 +47,10 @@ class Profile(Base):
 
 class Event(Base):
     __tablename__ = "events"
-    __table_args__ = (Index("ix_events_user_type_occurred", "user_id", "event_type", "occurred_at"),)
+    __table_args__ = (
+        Index("ix_events_user_type_occurred", "user_id", "event_type", "occurred_at"),
+        Index("ix_events_user_occurred", "user_id", "occurred_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(
@@ -73,7 +80,10 @@ class Food(Base):
 
 class FoodAlias(Base):
     __tablename__ = "food_aliases"
-    __table_args__ = (Index("ix_food_aliases_norm", "alias_normalized"),)
+    __table_args__ = (
+        Index("ix_food_aliases_norm", "alias_normalized"),
+        UniqueConstraint("food_id", "alias_normalized", name="uq_food_alias_food_norm"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     food_id: Mapped[str] = mapped_column(
@@ -128,8 +138,28 @@ class Exercise(Base):
     cues: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
 
+class UserFoodPriceOverride(Base):
+    __tablename__ = "user_food_price_overrides"
+    __table_args__ = (
+        UniqueConstraint("user_id", "food_id", name="uq_user_food_price_override"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    food_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("foods.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    approx_price_inr: Mapped[float] = mapped_column(Float, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class Interpretation(Base):
     __tablename__ = "interpretations"
+    __table_args__ = (Index("ix_interpretations_user_id", "user_id"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(
@@ -154,7 +184,9 @@ class Plan(Base):
     date: Mapped[str] = mapped_column(String(16), nullable=False)
     snapshot_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     rules_version: Mapped[str] = mapped_column(String(24), nullable=False, default="1.0.0")
-    previous_plan_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    previous_plan_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("plans.id", ondelete="SET NULL"), nullable=True
+    )
     snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
     plan_json: Mapped[str] = mapped_column(Text, nullable=False)
     diff_json: Mapped[str] = mapped_column(Text, nullable=False)
@@ -164,6 +196,10 @@ class Plan(Base):
 
 class RecommendationFeedback(Base):
     __tablename__ = "recommendation_feedback"
+    __table_args__ = (
+        Index("ix_rec_feedback_user_id", "user_id"),
+        Index("ix_rec_feedback_plan_id", "plan_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(

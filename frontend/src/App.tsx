@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
-  Bell,
   Calendar,
   CheckCircle2,
   Database,
@@ -97,25 +96,53 @@ export default function App() {
   const [showRawEvents, setShowRawEvents] = useState(false);
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Listen · தமிழ்");
+  const [sessionState, setSessionState] = useState<"loading" | "ready" | "error">("loading");
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsReqIdRef = useRef(0);
 
-  const loadSession = async () => {
+  const loadSession = useCallback(async () => {
     setErrorMsg(null);
-    const [h, s] = await Promise.all([fetchHealth(), startDemoSession()]);
-    setSarvamMode(h.sarvam_mode);
-    setUserLabel(s.label);
-    setConsentAt(s.profile.consent_sarvam_at);
-    setSnapshotHash(s.snapshot_hash);
-    setEvents(s.events);
-    setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
-    const [pb, pr] = await Promise.all([fetchPlanToday(), fetchConstraintPromotions()]);
-    setPlanBundle(pb);
-    setPromotions(pr.items);
-  };
+    setSessionState("loading");
+    try {
+      const [h, s] = await Promise.all([fetchHealth(), startDemoSession()]);
+      setSarvamMode(h.sarvam_mode);
+      setUserLabel(s.label);
+      setConsentAt(s.profile.consent_sarvam_at);
+      setSnapshotHash(s.snapshot_hash);
+      setEvents(s.events);
+      setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
+      const [pb, pr] = await Promise.all([fetchPlanToday(), fetchConstraintPromotions()]);
+      setPlanBundle(pb);
+      setPromotions(pr.items);
+      setSessionState("ready");
+    } catch (e) {
+      setSessionState("error");
+      setErrorMsg(e instanceof Error ? e.message : "Failed to connect to API.");
+    }
+  }, []);
+
+  const refreshSessionMetadata = useCallback(async () => {
+    try {
+      const s = await startDemoSession();
+      setSnapshotHash(s.snapshot_hash);
+      setEvents(s.events);
+    } catch {
+      // non-blocking metadata refresh
+    }
+  }, []);
 
   useEffect(() => {
-    loadSession().catch((e) => setErrorMsg(e instanceof Error ? e.message : "Failed to connect to API."));
-  }, []);
+    loadSession();
+    return () => {
+      ttsReqIdRef.current += 1;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, [loadSession]);
+
+  const handleNotify = useCallback((msg: string) => setStatusMsg(msg), []);
 
   const ensureConsent = () => {
     if (!consentAt) {
@@ -126,23 +153,35 @@ export default function App() {
   };
 
   const handleAcceptConsent = async () => {
-    const res = await acceptConsent();
-    setConsentAt(res.consent_sarvam_at);
-    setConsentOpen(false);
-    setStatusMsg("Consent recorded. Voice and Tanglish parsing enabled.");
-    if (pendingParseAfterConsentRef.current && transcript.trim()) {
+    setErrorMsg(null);
+    try {
+      const res = await acceptConsent();
+      setConsentAt(res.consent_sarvam_at);
+      setConsentOpen(false);
+      setStatusMsg("Consent recorded. Voice and Tanglish parsing enabled.");
+      if (pendingParseAfterConsentRef.current && transcript.trim()) {
+        pendingParseAfterConsentRef.current = false;
+        await handleParse();
+      } else {
+        pendingParseAfterConsentRef.current = false;
+      }
+    } catch (e) {
       pendingParseAfterConsentRef.current = false;
-      await handleParse();
-    } else {
-      pendingParseAfterConsentRef.current = false;
+      const msg = e instanceof Error ? e.message : "Could not record consent.";
+      setErrorMsg(msg);
+      throw e;
     }
   };
 
   const handleRevokeConsent = async () => {
     setErrorMsg(null);
-    await revokeConsent();
-    setConsentAt(null);
-    setStatusMsg("Consent revoked. External Sarvam AI calls are blocked (manual mode active).");
+    try {
+      await revokeConsent();
+      setConsentAt(null);
+      setStatusMsg("Consent revoked. External Sarvam AI calls are blocked (manual mode active).");
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Could not revoke consent.");
+    }
   };
 
   const handleParse = async () => {
@@ -152,7 +191,11 @@ export default function App() {
     try {
       const res = await interpretText(transcript.trim());
       if (res.status === "failed" || !res.proposal) {
-        setErrorMsg("Could not extract valid JSON after retry. Please edit and try again.");
+        setErrorMsg(
+          res.error
+            ? `Could not parse input: ${res.error}. Please edit and try again.`
+            : "Could not extract valid JSON after retry. Please edit and try again."
+        );
         return;
       }
       setPending(res);
@@ -174,21 +217,27 @@ export default function App() {
   const handleConfirm = async (edited: RippleExtractionProposal, syncedResolved?: ResolvedMealItem[]) => {
     if (!pending) return;
     setErrorMsg(null);
-    const res = await confirmInterpretation(
-      pending.interpretation_id,
-      edited,
-      syncedResolved ?? pending.resolved_meals
-    );
-    setSnapshotHash(res.snapshot_hash);
-    setEvents(res.events);
-    if (res.plan_bundle) {
-      setPlanBundle(res.plan_bundle);
+    try {
+      const res = await confirmInterpretation(
+        pending.interpretation_id,
+        edited,
+        syncedResolved ?? pending.resolved_meals
+      );
+      setSnapshotHash(res.snapshot_hash);
+      setEvents(res.events);
+      if (res.plan_bundle) {
+        setPlanBundle(res.plan_bundle);
+      }
+      setPending(null);
+      setTranscript("");
+      setNutritionRefresh((n) => n + 1);
+      fetchConstraintPromotions().then((pr) => setPromotions(pr.items)).catch(() => {});
+      setStatusMsg(`Saved ${res.events_created.length} event(s). Plan & diff recalculated.`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not save confirmation. Please try again.";
+      setErrorMsg(msg);
+      throw e;
     }
-    setPending(null);
-    setTranscript("");
-    setNutritionRefresh((n) => n + 1);
-    fetchConstraintPromotions().then((pr) => setPromotions(pr.items)).catch(() => {});
-    setStatusMsg(`Saved ${res.events_created.length} event(s). Plan & diff recalculated.`);
   };
 
   const handleToggleGym = async () => {
@@ -214,11 +263,13 @@ export default function App() {
     const summaryText =
       planBundle.plan.tamil_summary ||
       `இன்னைக்கு readiness ${planBundle.plan.readiness.level}. Workout ${Math.round(planBundle.plan.workout.estimated_min)} minutes. Dinner budget ${Math.round(planBundle.plan.dinner.budget_inr)} rupees.`;
+    const reqId = ++ttsReqIdRef.current;
     setTtsBusy(true);
     setTtsLabel("Synthesizing…");
     setErrorMsg(null);
     try {
       const res = await synthesizeTts(summaryText);
+      if (reqId !== ttsReqIdRef.current) return;
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -228,14 +279,18 @@ export default function App() {
       audio.onended = () => setTtsLabel(res.cached ? "Listen · தமிழ் (cached)" : "Listen · தமிழ்");
       setTtsLabel(res.cached ? "Playing (cached)…" : "Playing…");
       await audio.play();
+      if (reqId !== ttsReqIdRef.current) return;
       setStatusMsg(
         `Bulbul v3 TTS ready (${res.latency_ms} ms${res.cached ? ", SQLite cache hit" : ""}).`
       );
     } catch (e) {
+      if (reqId !== ttsReqIdRef.current) return;
       setTtsLabel("Listen · தமிழ்");
       setErrorMsg(e instanceof Error ? e.message : "TTS playback unavailable — text explanation remains visible.");
     } finally {
-      setTtsBusy(false);
+      if (reqId === ttsReqIdRef.current) {
+        setTtsBusy(false);
+      }
     }
   };
 
@@ -267,20 +322,27 @@ export default function App() {
 
   const handleDeleteAll = async () => {
     setErrorMsg(null);
+    ttsReqIdRef.current += 1;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
     }
-    await deleteAllData();
-    setEvents([]);
-    setPending(null);
-    setPromotions([]);
-    setPreferredExercises([]);
-    setTranscript("");
-    setConsentAt(null);
-    setSnapshotHash("");
-    await loadSession();
-    setStatusMsg("All user data deleted and fresh demo session initialized.");
+    setTtsBusy(false);
+    setTtsLabel("Listen · தமிழ்");
+    try {
+      await deleteAllData();
+      setEvents([]);
+      setPending(null);
+      setPromotions([]);
+      setPreferredExercises([]);
+      setTranscript("");
+      setConsentAt(null);
+      setSnapshotHash("");
+      await loadSession();
+      setStatusMsg("All user data deleted and fresh demo session initialized.");
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Could not delete user data.");
+    }
   };
 
   const todayLabel = new Intl.DateTimeFormat("en-US", {
@@ -364,17 +426,26 @@ export default function App() {
                 <Calendar className="h-3.5 w-3.5 text-ink-muted" />
                 <span>{todayLabel}</span>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-sage/45 bg-sage-soft px-3 py-1 text-xs font-medium text-sage">
-                <FlaskConical className="h-3.5 w-3.5" />
-                Live session
-              </span>
-              <button
-                type="button"
-                aria-label="Notifications"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface text-ink-muted hover:text-ink"
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                  sessionState === "error"
+                    ? "border-danger/45 bg-danger/10 text-danger"
+                    : sarvamMode === "degraded_manual"
+                    ? "border-ember/45 bg-[#1D160B] text-ember"
+                    : sessionState === "loading"
+                    ? "border-hairline bg-surface text-ink-muted"
+                    : "border-sage/45 bg-sage-soft text-sage"
+                }`}
               >
-                <Bell className="h-4 w-4" />
-              </button>
+                <FlaskConical className="h-3.5 w-3.5" />
+                {sessionState === "error"
+                  ? "API Offline"
+                  : sessionState === "loading"
+                  ? "Connecting…"
+                  : sarvamMode === "degraded_manual"
+                  ? "Manual mode"
+                  : "Live session"}
+              </span>
               <button
                 type="button"
                 onClick={() => setTab("settings")}
@@ -410,14 +481,28 @@ export default function App() {
 
           {/* Content */}
           <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 pb-8 pt-4 sm:px-6">
+            {sarvamMode === "degraded_manual" && sessionState === "ready" && (
+              <div className="rounded-xl border border-ember/40 bg-[#1D160B] px-4 py-2.5 text-xs font-medium text-ember">
+                Sarvam AI is in manual fallback mode — voice transcription and Tanglish AI parsing are temporarily unavailable. You can still log meals, adjust constraints, and manage workouts manually.
+              </div>
+            )}
             {statusMsg && (
               <div className="rounded-xl border border-sage/35 bg-sage-soft px-4 py-2.5 text-xs font-medium text-sage">
                 {statusMsg}
               </div>
             )}
             {errorMsg && (
-              <div className="rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs font-medium text-danger">
-                {errorMsg}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs font-medium text-danger">
+                <span>{errorMsg}</span>
+                {sessionState === "error" && (
+                  <button
+                    type="button"
+                    onClick={loadSession}
+                    className="rounded-full border border-danger/45 bg-danger/15 px-3 py-1 font-semibold text-danger hover:bg-danger/25"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             )}
 
@@ -597,6 +682,15 @@ export default function App() {
                               </span>
                             </div>
                           ))}
+                          {planBundle.plan.workout.items.length > 4 && (
+                            <button
+                              type="button"
+                              onClick={() => setTab("train")}
+                              className="w-full rounded-xl border border-dashed border-hairline bg-surface-inner/60 px-3 py-2 text-center text-xs font-medium text-ember hover:border-ember/50"
+                            >
+                              +{planBundle.plan.workout.items.length - 4} more in Train
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -833,6 +927,7 @@ export default function App() {
                   setPlanBundle(pb);
                   setSnapshotHash(pb.snapshot_hash);
                 }}
+                onMealLogged={refreshSessionMetadata}
               />
             )}
 
@@ -845,7 +940,7 @@ export default function App() {
                   setPlanBundle(nextPlan);
                   setSnapshotHash(nextPlan.snapshot_hash);
                 }}
-                onNotify={(msg) => setStatusMsg(msg)}
+                onNotify={handleNotify}
               />
             )}
 
@@ -939,6 +1034,7 @@ export default function App() {
                 onTranscriptChange={setTranscript}
                 onParse={handleParse}
                 parsing={parsing}
+                disabled={sessionState !== "ready" || sarvamMode === "degraded_manual"}
                 showChips={tab === "living" && !pending?.proposal}
                 ensureConsent={ensureConsent}
               />

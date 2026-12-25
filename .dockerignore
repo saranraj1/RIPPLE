@@ -13,3 +13,6 @@
 scripts/smoke_out
 scripts/audio
 frontend/dist
+backend/tests
+docs
+*.md

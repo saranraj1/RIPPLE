@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
-from app.sarvam.client import sarvam_request
+from app.sarvam.client import SarvamUnavailableError, sarvam_request
 
 
 async def chat_json(
@@ -40,11 +40,22 @@ async def chat_json(
         transport=transport,
     )
     latency_ms = round((time.perf_counter() - t0) * 1000, 1)
-    data = resp.json()
-    choice = (data.get("choices") or [{}])[0]
-    message = choice.get("message") or {}
+    try:
+        data = resp.json()
+        if not isinstance(data, dict):
+            raise ValueError("LLM response JSON is not an object.")
+        choices = data.get("choices")
+        choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
+        message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise SarvamUnavailableError("Sarvam LLM returned an invalid JSON payload.") from exc
+
+    if choice.get("finish_reason") == "length":
+        raise SarvamUnavailableError("Sarvam LLM response was truncated (max_tokens reached).")
+
+    content = message.get("content")
     return {
-        "content": message.get("content") or "",
+        "content": content if isinstance(content, str) else "",
         "latency_ms": latency_ms,
         "model": model,
     }

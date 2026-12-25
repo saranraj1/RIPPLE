@@ -61,8 +61,18 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
     removed = [{"id": eid, "name": e["name"]} for eid, e in prev_ex.items() if eid not in new_ex]
     modified = []
     for eid, e in new_ex.items():
-        if eid in prev_ex and prev_ex[eid]["sets"] != e["sets"]:
-            modified.append({"id": eid, "name": e["name"], "field": "sets", "from": prev_ex[eid]["sets"], "to": e["sets"]})
+        if eid in prev_ex:
+            for field_name in ("sets", "reps", "rir"):
+                if prev_ex[eid].get(field_name) != e.get(field_name):
+                    modified.append(
+                        {
+                            "id": eid,
+                            "name": e["name"],
+                            "field": field_name,
+                            "from": prev_ex[eid].get(field_name),
+                            "to": e.get(field_name),
+                        }
+                    )
 
     prev_dinner_ids = [i["food_id"] for i in previous_plan["dinner"]["items"]]
     new_dinner_ids = [i["food_id"] for i in new_plan["dinner"]["items"]]
@@ -80,7 +90,7 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
             "from": previous_plan["dinner"]["approx_price_inr"],
             "to": new_plan["dinner"]["approx_price_inr"],
         },
-        "dinner_changed": prev_dinner_ids != new_dinner_ids,
+        "dinner_changed": sorted(prev_dinner_ids) != sorted(new_dinner_ids),
         "dinner_from": [i["name"] for i in previous_plan["dinner"]["items"]],
         "dinner_to": [i["name"] for i in new_plan["dinner"]["items"]],
         "preserved": new_plan.get("preserved", []),

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 
 interface Props {
@@ -11,6 +11,44 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const checkboxRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setError(null);
+      return;
+    }
+    checkboxRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onManualOnly();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onManualOnly]);
 
   if (!open) return null;
 
@@ -28,11 +66,16 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="ripple-card-ember w-full max-w-md rounded-2xl p-6 shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="consent-modal-title"
+    >
+      <div ref={dialogRef} className="ripple-card-ember w-full max-w-md rounded-2xl p-6 shadow-2xl">
         <div className="mb-3 flex items-center gap-2.5 text-ember">
           <ShieldCheck className="h-5 w-5 shrink-0" />
-          <h2 className="font-display text-2xl font-semibold italic text-champagne">
+          <h2 id="consent-modal-title" className="font-display text-2xl font-semibold italic text-champagne">
             Voice &amp; AI Processing Consent
           </h2>
         </div>
@@ -56,6 +99,7 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
 
         <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-hairline bg-surface-inner p-3 text-sm text-ink">
           <input
+            ref={checkboxRef}
             type="checkbox"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}

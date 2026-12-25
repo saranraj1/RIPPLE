@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections import OrderedDict
 
 import httpx
 
@@ -8,7 +10,8 @@ from app.core.config import settings
 from app.sarvam.client import SarvamError, sarvam_request
 
 _TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
-_TRANSLIT_CACHE: dict[str, str] = {}
+_MAX_TRANSLIT_CACHE = 1024
+_TRANSLIT_CACHE: OrderedDict[str, str] = OrderedDict()
 
 
 def has_tamil_script(text: str) -> bool:
@@ -26,10 +29,11 @@ async def transliterate_to_latin(
     'சாம்பார்' -> 'Champaar'). Always pass output through RapidFuzz.
     Returns None on any error so callers never block meal logging.
     """
-    key = text.strip()
+    key = unicodedata.normalize("NFC", text).strip()
     if not key or len(key) > 1000:
         return None
     if key in _TRANSLIT_CACHE:
+        _TRANSLIT_CACHE.move_to_end(key)
         return _TRANSLIT_CACHE[key]
     if settings.sarvam_mode() != "live":
         return None
@@ -47,10 +51,16 @@ async def transliterate_to_latin(
             json_body=payload,
             transport=transport,
         )
-        out = (resp.json().get("transliterated_text") or "").strip()
+        data = resp.json()
+        if not isinstance(data, dict):
+            return None
+        out = (data.get("transliterated_text") or "").strip()
         if out:
             _TRANSLIT_CACHE[key] = out
+            _TRANSLIT_CACHE.move_to_end(key)
+            while len(_TRANSLIT_CACHE) > _MAX_TRANSLIT_CACHE:
+                _TRANSLIT_CACHE.popitem(last=False)
             return out
-    except SarvamError:
+    except (SarvamError, ValueError, TypeError, AttributeError):
         return None
     return None

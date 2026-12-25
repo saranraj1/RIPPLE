@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.context.snapshot import ContextSnapshot, DEFAULT_DINNER_BUDGET_INR, DEFAULT_TIME_MIN
 from app.exercise.planner import build_workout_session
 from app.exercise.readiness import assess_readiness
-from app.nutrition.assessment import assess_nutrition_window
+from app.nutrition.assessment import MIN_COMPLETE_DAYS_7D, assess_nutrition_window
 from app.nutrition.recommendations import suggest_budget_meals
 from app.planner.rules import TraceEntry, TraceLog, compute_plan_diff
 from app.planner.templates import build_tamil_summary, tts_text_normalizer
@@ -31,7 +31,7 @@ def plan_day(
     trace = TraceLog()
 
     # Assess nutrition window first (for R10 gate + R7 boost)
-    nutr_assess = assess_nutrition_window(db, snapshot.user_id, end_date=date.today(), days=7)
+    nutr_assess = assess_nutrition_window(db, snapshot.user_id, end_date=datetime.now(timezone.utc).date(), days=7)
     readiness = assess_readiness(snapshot)
     r_level = readiness["level"]
     sore_regions = {str(s.get("region", "")).lower() for s in snapshot.readiness.soreness}
@@ -50,7 +50,7 @@ def plan_day(
             )
         )
 
-    can_claim_low_intake = nutr_assess["complete_days"] >= 4
+    can_claim_low_intake = nutr_assess["complete_days"] >= MIN_COMPLETE_DAYS_7D
     if not can_claim_low_intake:
         trace.add(
             TraceEntry(
@@ -59,7 +59,7 @@ def plan_day(
                 trigger=f"Only {nutr_assess['complete_days']} of 7 days marked complete",
                 effect="Suppressed low-intake claims; energy/nutrient nudges gated.",
                 provenance="system_inferred",
-                assumption="Minimum 4 complete days required before pattern claims.",
+                assumption=f"Minimum {MIN_COMPLETE_DAYS_7D} complete days required before pattern claims.",
             )
         )
 
@@ -119,14 +119,28 @@ def plan_day(
     override_items = workout.get("override_items") or []
     if override_items:
         names = ", ".join(o["name"] for o in override_items[:3])
+        distinct_reasons = list(dict.fromkeys(o["reason"] for o in override_items if o.get("reason")))
         trace.add(
             TraceEntry(
                 rule_id="R11",
                 domain="exercise",
                 trigger=f"Preferred filter override for {len(override_items)} exercise(s): {names}",
-                effect=override_items[0]["reason"],
+                effect=" ".join(distinct_reasons),
                 provenance="user_stated",
                 assumption="Unselected exercises only appear on safety/equipment/pattern gaps and always notify the user.",
+            )
+        )
+
+    unmapped_regions = workout.get("unmapped_pain_regions") or []
+    if unmapped_regions:
+        trace.add(
+            TraceEntry(
+                rule_id="R8",
+                domain="safety",
+                trigger=f"Unmapped pain region(s): {', '.join(unmapped_regions)}",
+                effect="Could not map pain region to specific risk tags; defaulted to conservative RED active recovery.",
+                provenance=snapshot.provenance.get("safety", "user_stated"),
+                assumption="Unknown pain regions fail safe to recovery until clarified.",
             )
         )
 
@@ -172,7 +186,18 @@ def plan_day(
         priority_nutrients=priority_nutrients,
         meal_slot="dinner",
     )
-    if snapshot.constraints.budget_inr < DEFAULT_DINNER_BUDGET_INR:
+    if dinner.get("budget_shortfall"):
+        trace.add(
+            TraceEntry(
+                rule_id="R4",
+                domain="nutrition",
+                trigger=f"budget_inr={snapshot.constraints.budget_inr:g} (shortfall: no affordable meal combo)",
+                effect=f"Could not assemble a dinner within ₹{snapshot.constraints.budget_inr:g} for current diet/allergen filters.",
+                provenance=snapshot.provenance.get("budget_inr", "user_stated"),
+                assumption="Approximate manually seeded prices (user-editable).",
+            )
+        )
+    elif snapshot.constraints.budget_inr < DEFAULT_DINNER_BUDGET_INR:
         trace.add(
             TraceEntry(
                 rule_id="R4",

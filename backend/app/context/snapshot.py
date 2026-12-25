@@ -73,9 +73,13 @@ def _is_today_utc(occurred_at: str, today_iso: str) -> bool:
         return False
 
 
+def _canonical_sort_dicts(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(items, key=lambda x: json.dumps(x, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+
+
 def _compute_hash(payload: dict[str, Any]) -> str:
-    # Exclude wall-clock noise so identical state always hashes identically
-    clean = {k: v for k, v in payload.items() if k not in {"as_of", "snapshot_hash"}}
+    # Exclude wall-clock noise and event_count so identical effective state always hashes identically
+    clean = {k: v for k, v in payload.items() if k not in {"as_of", "snapshot_hash", "event_count"}}
     canonical = json.dumps(clean, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -109,6 +113,7 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
         "gym_ok": {},
     }
     recent_muscles: list[str] = []
+    safety_flags: dict[str, dict[str, Any]] = {}
     now_utc = datetime.now(timezone.utc)
     today_iso = now_utc.date().isoformat()
 
@@ -129,9 +134,9 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
             # Expire yesterday's/older 'today' overrides so they don't stick forever
             if scope == "today" and not _is_today_utc(ev.occurred_at, today_iso):
                 continue
-            if ctype == "time_min" and isinstance(val, (int, float)):
+            if ctype == "time_min" and not isinstance(val, bool) and isinstance(val, (int, float)):
                 scoped_values["time_min"][scope] = (int(val), ev.provenance)
-            elif ctype == "budget_inr" and isinstance(val, (int, float)):
+            elif ctype == "budget_inr" and not isinstance(val, bool) and isinstance(val, (int, float)):
                 scoped_values["budget_inr"][scope] = (float(val), ev.provenance)
             elif ctype == "gym_ok" and isinstance(val, bool):
                 scoped_values["gym_ok"][scope] = (val, ev.provenance)
@@ -154,16 +159,33 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
                 readiness.sleep_hours = float(payload["sleep_hours"])
             if payload.get("fatigue") is not None:
                 readiness.fatigue = int(payload["fatigue"])
-            if payload.get("soreness"):
+            if "soreness" in payload and payload["soreness"] is not None:
                 readiness.soreness = list(payload["soreness"])
-            if payload.get("pain"):
+            if "pain" in payload and payload["pain"] is not None:
                 readiness.pain = list(payload["pain"])
             provenance["readiness"] = ev.provenance
         elif ev.event_type == "safety_flag_raised":
-            region = payload.get("region")
-            if region and not any(p.get("region") == region for p in readiness.pain):
-                readiness.pain.append({"region": region})
+            region = str(payload.get("region") or "").strip().lower()
+            if region:
+                safety_flags[region] = {"region": payload.get("region", region)}
             provenance["safety"] = ev.provenance
+        elif ev.event_type == "safety_flag_cleared":
+            region = str(payload.get("region") or "").strip().lower()
+            if region:
+                safety_flags.pop(region, None)
+            provenance["safety"] = ev.provenance
+
+    # Merge persistent safety flags so later readiness_reported events never erase them
+    existing_regions = {str(p.get("region") or "").strip().lower() for p in readiness.pain}
+    for region_key, flag_entry in safety_flags.items():
+        if region_key not in existing_regions:
+            readiness.pain.append(flag_entry)
+            existing_regions.add(region_key)
+
+    # Canonical ordering for deterministic snapshot hashing
+    constraints.equipment = sorted({str(x) for x in constraints.equipment if str(x).strip()})
+    readiness.soreness = _canonical_sort_dicts(readiness.soreness)
+    readiness.pain = _canonical_sort_dicts(readiness.pain)
 
     # Resolve highest-precedence scope for each constraint
     for ctype in ("time_min", "budget_inr", "gym_ok"):
@@ -180,12 +202,12 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
         "user_id": user_id,
         "goal": profile.goal,
         "diet_type": profile.diet_type,
-        "allergens": json.loads(profile.allergens_json or "[]"),
+        "allergens": sorted({str(x) for x in json.loads(profile.allergens_json or "[]") if str(x).strip()}),
         "experience_level": profile.experience_level,
         "constraints": constraints.model_dump(),
         "readiness": readiness.model_dump(),
         "event_count": len(events),
-        "recent_muscles": recent_muscles,
+        "recent_muscles": sorted(set(recent_muscles)),
         "preferred_exercises": sorted(
             {str(x) for x in standing.get("preferred_exercises", []) if isinstance(x, str) and x.strip()}
         ),

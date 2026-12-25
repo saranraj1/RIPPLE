@@ -59,9 +59,10 @@ const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) =>
 interface Props {
   refreshToken: number;
   onPlanUpdated?: (pb: PlanBundle) => void;
+  onMealLogged?: () => void;
 }
 
-export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated }) => {
+export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated, onMealLogged }) => {
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
   const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
   const [query, setQuery] = useState("");
@@ -71,6 +72,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated }) 
   const [priceDraft, setPriceDraft] = useState("");
   const [priceNote, setPriceNote] = useState<string | null>(null);
   const [slot, setSlot] = useState("lunch");
+  const [qtyDraft, setQtyDraft] = useState("1");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,28 +97,44 @@ export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated }) 
   }, [refreshToken]);
 
   useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      return;
+    }
+    const controller = new AbortController();
     const t = window.setTimeout(async () => {
-      if (!query.trim()) {
-        setResults([]);
-        return;
-      }
       try {
-        const res = await searchFoodsApi(query.trim());
-        setResults(res.items);
-      } catch {
-        // ignore transient search error
+        const res = await searchFoodsApi(trimmed, controller.signal);
+        if (!controller.signal.aborted) {
+          setResults(res.items);
+        }
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setError(e instanceof Error ? e.message : "Food search failed. Please try again.");
       }
     }, 180);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      controller.abort();
+    };
   }, [query]);
 
   const handleAdd = async (food: FoodSearchItem) => {
+    const qtyVal = Number(qtyDraft);
+    if (!Number.isFinite(qtyVal) || qtyVal <= 0 || qtyVal > 50) {
+      setError("Enter a valid quantity between 0.25 and 50.");
+      return;
+    }
     setBusy(true);
+    setError(null);
     try {
-      await logMealApi(food.id, 1, slot);
+      await logMealApi(food.id, qtyVal, slot);
       setQuery("");
       setResults([]);
+      setQtyDraft("1");
       await load();
+      onMealLogged?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not log meal.");
     } finally {
@@ -156,9 +174,12 @@ export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated }) 
   const handleToggleComplete = async () => {
     if (!day) return;
     setBusy(true);
+    setError(null);
     try {
       await toggleDayComplete(day.date, !day.is_complete);
       await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update day completion status.");
     } finally {
       setBusy(false);
     }
@@ -364,6 +385,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated }) 
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <select
+            aria-label="Meal slot"
             value={slot}
             onChange={(e) => setSlot(e.target.value)}
             className="min-h-[42px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink focus:border-ember/50 focus:outline-none"
@@ -373,10 +395,23 @@ export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated }) 
             <option value="dinner">Dinner</option>
             <option value="snack">Snack</option>
           </select>
+          <input
+            type="number"
+            min={0.25}
+            max={50}
+            step="0.25"
+            aria-label="Quantity to log"
+            value={qtyDraft}
+            onChange={(e) => setQtyDraft(e.target.value)}
+            placeholder="Qty"
+            title="Serving quantity"
+            className="min-h-[42px] w-20 rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink tabular-nums focus:border-ember/50 focus:outline-none"
+          />
           <div className="flex min-h-[42px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-surface-inner px-3">
             <Search className="h-4 w-4 shrink-0 text-ink-muted" />
             <input
               type="text"
+              aria-label="Search foods"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search food or Tamil alias (e.g. idli, இட்லி, muttai, sambar)..."
@@ -409,7 +444,7 @@ export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated }) 
                           type="number"
                           min={1}
                           max={5000}
-                          step="1"
+                          step="0.5"
                           value={priceDraft}
                           onChange={(e) => setPriceDraft(e.target.value)}
                           onKeyDown={(e) => {

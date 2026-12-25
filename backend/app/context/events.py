@@ -17,6 +17,7 @@ VALID_EVENT_TYPES = {
     "constraint_set",
     "feedback_given",
     "safety_flag_raised",
+    "safety_flag_cleared",
 }
 
 

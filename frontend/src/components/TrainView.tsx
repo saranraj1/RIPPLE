@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -35,28 +35,49 @@ export const TrainView: React.FC<Props> = ({
   onNotify,
 }) => {
   const [doneSets, setDoneSets] = useState<Record<string, boolean>>({});
+  const [pendingSets, setPendingSets] = useState<Record<string, boolean>>({});
   const [restSec, setRestSec] = useState<number>(0);
   const [swaps, setSwaps] = useState<Record<string, number>>({});
 
   // Exercise library preference picker state
   const [pickerOpen, setPickerOpen] = useState(false);
   const [catalog, setCatalog] = useState<ExerciseCatalogItem[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [draftPref, setDraftPref] = useState<string[]>(preferredExercises);
   const [search, setSearch] = useState("");
   const [equipFilter, setEquipFilter] = useState<EquipFilter>("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [savingPref, setSavingPref] = useState(false);
+  const onNotifyRef = useRef(onNotify);
+  const catalogFetchAttemptedRef = useRef(false);
+
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
+
+  useEffect(() => {
+    setDoneSets({});
+    setPendingSets({});
+    setSwaps({});
+  }, [planBundle?.plan_id]);
 
   useEffect(() => {
     setDraftPref(preferredExercises);
   }, [preferredExercises]);
 
   useEffect(() => {
-    if (!pickerOpen || catalog.length > 0) return;
+    if (!pickerOpen) {
+      catalogFetchAttemptedRef.current = false;
+      return;
+    }
+    if (catalog.length > 0 || catalogFetchAttemptedRef.current) return;
+    catalogFetchAttemptedRef.current = true;
+    setLoadingCatalog(true);
     fetchExercises()
       .then((res) => setCatalog(res.items))
-      .catch((e) => onNotify(e instanceof Error ? e.message : "Could not load exercise library."));
-  }, [pickerOpen, catalog.length, onNotify]);
+      .catch((e) => onNotifyRef.current(e instanceof Error ? e.message : "Could not load exercise library."))
+      .finally(() => setLoadingCatalog(false));
+  }, [pickerOpen, catalog.length]);
 
   useEffect(() => {
     if (restSec <= 0) return;
@@ -154,22 +175,32 @@ export const TrainView: React.FC<Props> = ({
 
   const handleToggleSet = async (exId: string, setNum: number, repsStr: string) => {
     const key = `${exId}:${setNum}`;
-    const next = !doneSets[key];
-    setDoneSets((prev) => ({ ...prev, [key]: next }));
-    if (next) {
+    if (pendingSets[key] || doneSets[key]) return;
+    setPendingSets((prev) => ({ ...prev, [key]: true }));
+    setDoneSets((prev) => ({ ...prev, [key]: true }));
+    const reps = parseInt(repsStr.split("-")[0], 10) || 10;
+    try {
+      await logWorkoutSet(planBundle.plan_id, {
+        exercise_id: exId,
+        set_num: setNum,
+        reps,
+        completed: true,
+      });
       setRestSec(60);
-      const reps = parseInt(repsStr.split("-")[0], 10) || 10;
-      try {
-        await logWorkoutSet(planBundle.plan_id, {
-          exercise_id: exId,
-          set_num: setNum,
-          reps,
-          completed: true,
-        });
-        onNotify(`Logged set ${setNum} — rest timer started (60s).`);
-      } catch (e) {
-        onNotify(e instanceof Error ? e.message : "Could not log set.");
-      }
+      onNotify(`Logged set ${setNum} — rest timer started (60s).`);
+    } catch (e) {
+      setDoneSets((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
+      onNotify(e instanceof Error ? e.message : "Could not log set.");
+    } finally {
+      setPendingSets((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
     }
   };
 
@@ -262,6 +293,7 @@ export const TrainView: React.FC<Props> = ({
               <Search className="h-4 w-4 shrink-0 text-ink-muted" />
               <input
                 type="text"
+                aria-label="Search exercises"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Search ${catalog.length > 0 ? `${catalog.length} ` : ""}exercises (e.g. push, row, bridge, landmine)...`}
@@ -310,7 +342,9 @@ export const TrainView: React.FC<Props> = ({
 
           <div className="flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
             <span>
-              Showing {filteredCatalog.length} of {catalog.length} exercises
+              {loadingCatalog
+                ? "Loading exercise library…"
+                : `Showing ${filteredCatalog.length} of ${catalog.length} exercises`}
             </span>
             <span>Full exercise animations are on the way · tap any card to select</span>
           </div>
@@ -464,19 +498,24 @@ export const TrainView: React.FC<Props> = ({
                   const sNum = i + 1;
                   const key = `${active.id}:${sNum}`;
                   const done = !!doneSets[key];
+                  const isPending = !!pendingSets[key];
                   return (
                     <button
                       key={key}
                       type="button"
+                      disabled={done || isPending}
+                      title={done ? "Set logged in workout history" : `Log set ${sNum}`}
                       onClick={() => handleToggleSet(active.id, sNum, ex.reps)}
-                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:cursor-default ${
                         done
                           ? "bg-sage text-[#09120D]"
+                          : isPending
+                          ? "border border-ember/40 bg-surface-inner text-ember opacity-70"
                           : "border border-hairline bg-surface-inner text-ink hover:border-sage/50"
                       }`}
                     >
                       {done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                      Set {sNum}
+                      {isPending ? "Saving…" : `Set ${sNum}`}
                     </button>
                   );
                 })}

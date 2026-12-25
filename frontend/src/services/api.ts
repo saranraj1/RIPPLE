@@ -125,8 +125,11 @@ export async function fetchNutritionAssessment(days = 7): Promise<NutritionAsses
   return handleJson(res);
 }
 
-export async function searchFoodsApi(q: string): Promise<{ total?: number; items: FoodSearchItem[] }> {
-  const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&limit=10`);
+export async function searchFoodsApi(
+  q: string,
+  signal?: AbortSignal
+): Promise<{ total?: number; items: FoodSearchItem[] }> {
+  const res = await fetch(`/api/foods/search?q=${encodeURIComponent(q)}&limit=10`, { signal });
   return handleJson(res);
 }
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -47,7 +47,7 @@ def assess_nutrition_window(
     Incomplete days are NEVER counted as zero-intake days.
     Never emits clinical diagnosis language.
     """
-    end = end_date or date.today()
+    end = end_date or datetime.now(timezone.utc).date()
     date_list = [(end - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
 
     day_summaries = []

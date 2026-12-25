@@ -1,18 +1,27 @@
-"""Live 15-utterance Tamil/English/Tanglish extraction & resolver benchmark for RIPPLE (Day 4)."""
+"""Live 15-utterance Tamil/English/Tanglish extraction & resolver benchmark for RIPPLE (Day 4).
+
+NOTE: Utterances 1-10 overlap with the smoke-test benchmark used during prompt tuning
+(`scripts/sarvam_smoke_test.py`). Treat these results as a regression check, NOT an
+unbiased held-out generalization score. Add a separate held-out split before reporting
+accuracy metrics externally.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import sys
+import tempfile
 import time
 from pathlib import Path
+
+from sqlalchemy.orm import sessionmaker
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.db.seed import seed_foods  # noqa: E402
-from app.db.session import SessionLocal, init_db  # noqa: E402
+from app.db.session import _make_engine, init_db  # noqa: E402
 from app.interpret.extraction import extract_proposal  # noqa: E402
 from app.interpret.food_resolver import resolve_meal_items  # noqa: E402
 
@@ -36,57 +45,68 @@ EVAL_UTTERANCES: list[dict] = [
 
 
 async def main() -> None:
-    init_db()
-    with SessionLocal() as db:
-        seed_foods(db)
-        pass_count = 0
-        field_hits = 0
-        field_total = 0
-        resolved_food_total = 0
-        resolved_food_ok = 0
-        latencies: list[float] = []
-        details = []
+    with tempfile.TemporaryDirectory(prefix="ripple_eval_") as tmp_dir:
+        db_path = Path(tmp_dir) / "eval.db"
+        engine = _make_engine(f"sqlite:///{db_path.as_posix()}")
+        init_db(engine)
+        EvalSession = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+        try:
+            with EvalSession() as db:
+                seed_foods(db)
+                pass_count = 0
+                field_hits = 0
+                field_total = 0
+                resolved_food_total = 0
+                resolved_food_ok = 0
+                latencies: list[float] = []
+                details = []
 
-        for idx, case in enumerate(EVAL_UTTERANCES, start=1):
-            t0 = time.perf_counter()
-            res = await extract_proposal(case["text"])
-            ms = round((time.perf_counter() - t0) * 1000, 1)
-            latencies.append(ms)
+                for idx, case in enumerate(EVAL_UTTERANCES, start=1):
+                    t0 = time.perf_counter()
+                    res = await extract_proposal(case["text"])
+                    ms = round((time.perf_counter() - t0) * 1000, 1)
+                    latencies.append(ms)
 
-            ok = bool(res["ok"])
-            if ok:
-                pass_count += 1
-                p = res["proposal"]
-                if "expect_time" in case:
-                    field_total += 1
-                    if any(c.type == "time_min" and c.value == case["expect_time"] for c in p.constraints):
-                        field_hits += 1
-                if "expect_budget" in case:
-                    field_total += 1
-                    if any(c.type == "budget_inr" and c.value == case["expect_budget"] for c in p.constraints):
-                        field_hits += 1
-                if "expect_gym_ok" in case:
-                    field_total += 1
-                    if any(c.type == "gym_ok" and c.value is case["expect_gym_ok"] for c in p.constraints):
-                        field_hits += 1
-                if "expect_sleep" in case:
-                    field_total += 1
-                    if p.readiness.sleep_hours == case["expect_sleep"]:
-                        field_hits += 1
-                if case.get("expect_pain"):
-                    field_total += 1
-                    if len(p.readiness.pain) > 0:
-                        field_hits += 1
-                if case.get("expect_clarify"):
-                    field_total += 1
-                    if len(p.needs_clarification) > 0:
-                        field_hits += 1
-                if p.meal_items:
-                    rm = await resolve_meal_items(db, [m.model_dump() for m in p.meal_items])
-                    resolved_food_total += len(rm)
-                    resolved_food_ok += sum(1 for item in rm if item["status"] == "resolved")
-            print(f"#{idx:02d} ok={ok} ({ms} ms) | {case['text']}")
-            details.append({"id": idx, "text": case["text"], "ok": ok, "latency_ms": ms})
+                    ok = bool(res["ok"])
+                    if ok:
+                        pass_count += 1
+                        p = res["proposal"]
+                        if "expect_intent" in case:
+                            field_total += 1
+                            if case["expect_intent"] in p.intents:
+                                field_hits += 1
+                        if "expect_time" in case:
+                            field_total += 1
+                            if any(c.type == "time_min" and c.value == case["expect_time"] for c in p.constraints):
+                                field_hits += 1
+                        if "expect_budget" in case:
+                            field_total += 1
+                            if any(c.type == "budget_inr" and c.value == case["expect_budget"] for c in p.constraints):
+                                field_hits += 1
+                        if "expect_gym_ok" in case:
+                            field_total += 1
+                            if any(c.type == "gym_ok" and c.value is case["expect_gym_ok"] for c in p.constraints):
+                                field_hits += 1
+                        if "expect_sleep" in case:
+                            field_total += 1
+                            if p.readiness.sleep_hours == case["expect_sleep"]:
+                                field_hits += 1
+                        if case.get("expect_pain"):
+                            field_total += 1
+                            if len(p.readiness.pain) > 0:
+                                field_hits += 1
+                        if case.get("expect_clarify"):
+                            field_total += 1
+                            if len(p.needs_clarification) > 0:
+                                field_hits += 1
+                        if p.meal_items:
+                            rm = await resolve_meal_items(db, [m.model_dump() for m in p.meal_items])
+                            resolved_food_total += len(rm)
+                            resolved_food_ok += sum(1 for item in rm if item["status"] == "resolved")
+                    print(f"#{idx:02d} ok={ok} ({ms} ms) | {case['text']}")
+                    details.append({"id": idx, "text": case["text"], "ok": ok, "latency_ms": ms})
+        finally:
+            engine.dispose()
 
     lat_s = sorted(latencies)
     p50 = lat_s[len(lat_s) // 2] if lat_s else 0

@@ -1,21 +1,37 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import math
+import re
 import uuid
+from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Any
 
-from datetime import date
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from fastapi import APIRouter, Cookie, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.context.events import append_event, list_user_events
 from app.context.promotions import _promo_key, detect_standing_promotions
 from app.context.snapshot import build_snapshot
 from app.core.config import settings
-from app.db.models import DayStatus, Event, Exercise, Food, Interpretation, Plan, Profile, RecommendationFeedback, User
-from app.db.seed import DEMO_USER_ID, ensure_demo_user, utc_now_iso
+from app.db.models import (
+    DayStatus,
+    Event,
+    Exercise,
+    Food,
+    Interpretation,
+    Plan,
+    Profile,
+    RecommendationFeedback,
+    User,
+    UserFoodPriceOverride,
+)
+from app.db.seed import DEMO_USER_ID, ensure_demo_user, seed_exercises, seed_foods, utc_now_iso
 from app.db.session import get_db
 from app.interpret.extraction import extract_proposal
 from app.interpret.food_resolver import resolve_meal_items, search_foods
@@ -43,9 +59,36 @@ class InterpretRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+SESSION_COOKIE_NAME = "ripple_session"
+AUDIO_READ_CHUNK_BYTES = 65536  # 64 KB
+ALLOWED_AUDIO_MIME_TYPES = {
+    "audio/webm",
+    "audio/mp4",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/flac",
+    "audio/m4a",
+    "audio/aac",
+}
+
+
+class ResolvedMealItemRequest(BaseModel):
+    name_as_said: str = Field(min_length=1, max_length=200)
+    food_id: str | None = Field(default=None, max_length=64)
+    food_name: str | None = Field(default=None, max_length=200)
+    qty: float | None = Field(default=None, gt=0, le=50)
+    unit: str | None = Field(default=None, max_length=40)
+    slot: str | None = Field(default=None, max_length=32)
+    status: str | None = Field(default=None, max_length=32)
+    confidence: float | None = Field(default=None, ge=0, le=100)
+    candidates: list[dict[str, Any]] | None = None
+
+
 class ConfirmRequest(BaseModel):
     edited_proposal: RippleExtractionProposal
-    resolved_meals: list[dict[str, Any]] | None = None
+    resolved_meals: list[ResolvedMealItemRequest] | None = None
 
 
 class MealLogItemRequest(BaseModel):
@@ -105,6 +148,26 @@ class ConstraintPromotionRequest(BaseModel):
     value: int | float | bool
     action: str = Field(pattern="^(accept|dismiss)$")
 
+    @model_validator(mode="after")
+    def _validate_value_for_type(self) -> ConstraintPromotionRequest:
+        if self.type == "time_min":
+            if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+                raise ValueError("time_min must be an integer between 10 and 180")
+            if not math.isfinite(float(self.value)) or not (10 <= int(self.value) <= 180):
+                raise ValueError("time_min must be between 10 and 180")
+            self.value = int(self.value)
+        elif self.type == "budget_inr":
+            if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+                raise ValueError("budget_inr must be a finite number between 10 and 5000")
+            fval = float(self.value)
+            if not math.isfinite(fval) or not (10.0 <= fval <= 5000.0):
+                raise ValueError("budget_inr must be between 10 and 5000")
+            self.value = fval
+        elif self.type == "gym_ok":
+            if not isinstance(self.value, bool):
+                raise ValueError("gym_ok must be a boolean")
+        return self
+
 
 class FoodPriceUpdateRequest(BaseModel):
     approx_price_inr: float = Field(gt=0, le=5000)
@@ -115,6 +178,60 @@ class TTSRequest(BaseModel):
     language_code: str = "ta-IN"
     speaker: str = "ratan"
     pace: float = Field(default=1.0, ge=0.5, le=2.0)
+
+
+def _utc_today_iso() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _sign_session_token(user_id: str) -> str:
+    sig = hmac.new(
+        settings.session_secret.encode("utf-8"),
+        user_id.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{user_id}.{sig}"
+
+
+def _verify_session_token(token: str) -> str | None:
+    if not token or "." not in token:
+        return None
+    user_id, supplied_sig = token.rsplit(".", 1)
+    if not user_id or not supplied_sig:
+        return None
+    expected_sig = hmac.new(
+        settings.session_secret.encode("utf-8"),
+        user_id.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    if hmac.compare_digest(supplied_sig, expected_sig):
+        return user_id
+    return None
+
+
+def _extract_session_token(authorization: str | None, cookie_token: str | None) -> str | None:
+    if isinstance(authorization, str) and authorization.strip():
+        parts = authorization.strip().split(" ", 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
+            return parts[1].strip()
+    if isinstance(cookie_token, str) and cookie_token.strip():
+        return cookie_token.strip()
+    return None
+
+
+def _sanitize_upload_filename(raw_name: str | None) -> str:
+    name = Path(raw_name or "recording.webm").name
+    name = re.sub(r"[\x00-\x1f\x7f/\\]+", "_", name).strip()
+    if not name or name in {".", ".."}:
+        return "recording.webm"
+    return name[:120]
+
+
+def _user_price_override_map(db: Session, user_id: str) -> dict[str, float]:
+    rows = db.scalars(
+        select(UserFoodPriceOverride).where(UserFoodPriceOverride.user_id == user_id)
+    ).all()
+    return {row.food_id: row.approx_price_inr for row in rows}
 
 
 def _persist_new_plan(db: Session, user_id: str, *, missed_workout: bool = False) -> dict[str, Any]:
@@ -132,7 +249,7 @@ def _persist_new_plan(db: Session, user_id: str, *, missed_workout: bool = False
     plan_row = Plan(
         id=f"pln_{uuid.uuid4().hex[:16]}",
         user_id=user_id,
-        date=date.today().isoformat(),
+        date=_utc_today_iso(),
         snapshot_hash=snapshot.snapshot_hash,
         rules_version=snapshot.rules_version,
         previous_plan_id=prev_row.id if prev_row else None,
@@ -162,8 +279,25 @@ def _validate_iso_date(value: str) -> str:
         raise HTTPException(status_code=422, detail=f"Invalid date format (expected YYYY-MM-DD): {value}") from exc
 
 
-def _require_user(db: Session, user_id: str | None) -> tuple[User, Profile]:
-    uid = (user_id or DEMO_USER_ID).strip()
+def _require_user(
+    db: Session,
+    user_id: str | None,
+    authorization: str | None = None,
+    ripple_session: str | None = None,
+) -> tuple[User, Profile]:
+    token = _extract_session_token(authorization, ripple_session)
+    if token is not None:
+        verified_uid = _verify_session_token(token)
+        if verified_uid is None:
+            raise HTTPException(status_code=401, detail="Invalid session token.")
+        if user_id and user_id.strip() and user_id.strip() != verified_uid:
+            raise HTTPException(status_code=401, detail="Session token does not match X-User-Id.")
+        uid = verified_uid
+    elif settings.is_production:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    else:
+        uid = (user_id or DEMO_USER_ID).strip()
+
     user = db.get(User, uid)
     profile = db.get(Profile, uid)
     if user is None or profile is None:
@@ -185,12 +319,29 @@ def health() -> dict[str, str]:
 
 
 @router.post("/session/demo")
-def start_demo_session(db: Session = Depends(get_db)) -> dict[str, Any]:
-    user, profile = ensure_demo_user(db)
+def start_demo_session(response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    user = db.get(User, DEMO_USER_ID)
+    profile = db.get(Profile, DEMO_USER_ID)
+    if user is None or profile is None:
+        user, profile = ensure_demo_user(db)
+    else:
+        if db.scalar(select(Food.id).limit(1)) is None:
+            seed_foods(db)
+        if db.scalar(select(Exercise.id).limit(1)) is None:
+            seed_exercises(db)
     snapshot = build_snapshot(db, user.id)
     events = list_user_events(db, user.id)
+    session_token = _sign_session_token(user.id)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session_token,
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+    )
     return {
         "user_id": user.id,
+        "session_token": session_token,
         "label": user.label,
         "is_synthetic": user.is_synthetic,
         "profile": {
@@ -213,9 +364,11 @@ def start_demo_session(db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.get("/me/profile")
 def get_profile(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, profile = _require_user(db, x_user_id)
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
     snapshot = build_snapshot(db, user.id)
     events = list_user_events(db, user.id)
     return {
@@ -237,9 +390,11 @@ def get_profile(
 def record_consent(
     body: ConsentRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _user, profile = _require_user(db, x_user_id)
+    _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
     profile.consent_sarvam_at = utc_now_iso() if body.accepted else None
     db.commit()
     return {"accepted": body.accepted, "consent_sarvam_at": profile.consent_sarvam_at}
@@ -248,9 +403,11 @@ def record_consent(
 @router.delete("/me")
 def delete_me(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     db.delete(user)
     db.commit()
     return {"deleted": True, "user_id": user.id}
@@ -261,19 +418,34 @@ async def voice_transcribe(
     file: UploadFile = File(...),
     language_code: str = Form(default="unknown"),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _user, profile = _require_user(db, x_user_id)
+    _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
     _require_consent(profile)
 
-    audio_bytes = await file.read()
+    content_type = (file.content_type or "audio/webm").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_AUDIO_MIME_TYPES:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Unsupported audio MIME type: {content_type}",
+        )
+    filename = _sanitize_upload_filename(file.filename)
+
+    chunks: list[bytes] = []
+    total_bytes = 0
+    while True:
+        chunk = await file.read(AUDIO_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > settings.max_audio_bytes:
+            raise HTTPException(status_code=413, detail="Audio file exceeds upload size limit.")
+        chunks.append(chunk)
+    audio_bytes = b"".join(chunks)
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Audio file is empty.")
-    if len(audio_bytes) > settings.max_audio_bytes:
-        raise HTTPException(status_code=413, detail="Audio file exceeds 10 MB limit.")
-
-    content_type = (file.content_type or "audio/webm").split(";")[0].strip()
-    filename = file.filename or "recording.webm"
 
     try:
         return await transcribe_audio(
@@ -294,9 +466,11 @@ async def voice_transcribe(
 async def interpret_text(
     body: InterpretRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, profile = _require_user(db, x_user_id)
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
     _require_consent(profile)
 
     text = body.text.strip()
@@ -372,16 +546,32 @@ def confirm_interpretation(
     interpretation_id: str,
     body: ConfirmRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
-    interp = db.get(Interpretation, interpretation_id)
-    if interp is None or interp.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Interpretation not found.")
-    if interp.status == "confirmed":
-        raise HTTPException(status_code=409, detail="Interpretation already confirmed.")
-    if interp.status == "failed":
-        raise HTTPException(status_code=400, detail="Cannot confirm a failed interpretation.")
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    upd = db.execute(
+        update(Interpretation)
+        .where(
+            Interpretation.id == interpretation_id,
+            Interpretation.user_id == user.id,
+            Interpretation.status == "pending",
+        )
+        .values(status="confirmed")
+    )
+    if upd.rowcount == 0:
+        interp = db.get(Interpretation, interpretation_id)
+        if interp is None or interp.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Interpretation not found.")
+        if interp.status == "confirmed":
+            raise HTTPException(status_code=409, detail="Interpretation already confirmed.")
+        if interp.status == "failed":
+            raise HTTPException(status_code=400, detail="Cannot confirm a failed interpretation.")
+        raise HTTPException(status_code=409, detail=f"Interpretation cannot be confirmed in status '{interp.status}'.")
+
+    interp = db.get(Interpretation, interpretation_id, populate_existing=True)
+    assert interp is not None
 
     p = body.edited_proposal
     created_ids: list[str] = []
@@ -389,7 +579,11 @@ def confirm_interpretation(
     if p.meal_items:
         stored_resolved = json.loads(interp.resolved_json or "{}").get("meal_items", [])
         if body.resolved_meals is not None:
-            meal_payload_items = list(body.resolved_meals)
+            meal_payload_items = []
+            for rm in body.resolved_meals:
+                if rm.food_id is not None and db.get(Food, rm.food_id) is None:
+                    raise HTTPException(status_code=422, detail=f"Unknown food_id in resolved_meals: {rm.food_id}")
+                meal_payload_items.append(rm.model_dump(exclude_none=True))
         elif stored_resolved:
             meal_payload_items = [dict(x) for x in stored_resolved]
             # Preserve user edits made to qty/unit/slot/name in ConfirmCard
@@ -464,7 +658,7 @@ def confirm_interpretation(
 
     interp.status = "confirmed"
     interp.resolved_json = json.dumps(p.model_dump(), ensure_ascii=False)
-    db.commit()
+    db.flush()
 
     plan_bundle = _persist_new_plan(db, user.id)
     snapshot = build_snapshot(db, user.id)
@@ -486,10 +680,28 @@ def confirm_interpretation(
 def foods_search(
     q: str = Query(default="", max_length=120),
     limit: int = Query(default=12, ge=1, le=50),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    total = db.query(Food).count()
-    return {"query": q, "total": total, "items": search_foods(db, q, limit=limit)}
+    total = int(db.scalar(select(func.count(Food.id))) or 0)
+    items = search_foods(db, q, limit=limit)
+    uid: str | None = None
+    token = _extract_session_token(authorization, ripple_session)
+    if token is not None:
+        uid = _verify_session_token(token)
+    elif not settings.is_production:
+        uid = (x_user_id or DEMO_USER_ID).strip()
+    if uid:
+        overrides = _user_price_override_map(db, uid)
+        if overrides:
+            for item in items:
+                fid = item.get("food_id") or item.get("id")
+                if fid in overrides:
+                    item["approx_price_inr"] = overrides[fid]
+                    item["price_source"] = "user_override"
+    return {"query": q, "total": total, "items": items}
 
 
 @router.patch("/foods/{food_id}/price")
@@ -497,23 +709,39 @@ def update_food_price(
     food_id: str,
     body: FoodPriceUpdateRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     food = db.get(Food, food_id)
     if food is None:
         raise HTTPException(status_code=404, detail=f"Food not found: {food_id}")
-    food.approx_price_inr = round(float(body.approx_price_inr), 1)
-    food.price_source = "user_override"
-    db.commit()
-    plan_bundle = None
-    uid = (x_user_id or DEMO_USER_ID).strip()
-    if db.get(User, uid) is not None and db.get(Profile, uid) is not None:
-        plan_bundle = _persist_new_plan(db, uid)
+    new_price = round(float(body.approx_price_inr), 1)
+    override = db.scalar(
+        select(UserFoodPriceOverride).where(
+            UserFoodPriceOverride.user_id == user.id,
+            UserFoodPriceOverride.food_id == food_id,
+        )
+    )
+    if override is None:
+        override = UserFoodPriceOverride(
+            user_id=user.id,
+            food_id=food_id,
+            approx_price_inr=new_price,
+            updated_at=datetime.now(timezone.utc),
+        )
+        db.add(override)
+    else:
+        override.approx_price_inr = new_price
+        override.updated_at = datetime.now(timezone.utc)
+    db.flush()
+    plan_bundle = _persist_new_plan(db, user.id)
     return {
         "food_id": food.id,
         "name": food.name,
-        "approx_price_inr": food.approx_price_inr,
-        "price_source": food.price_source,
+        "approx_price_inr": override.approx_price_inr,
+        "price_source": "user_override",
         "plan_bundle": plan_bundle,
     }
 
@@ -522,10 +750,12 @@ def update_food_price(
 def log_meal(
     body: MealLogRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
-    target_date = _validate_iso_date(body.date) if body.date else date.today().isoformat()
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    target_date = _validate_iso_date(body.date) if body.date else _utc_today_iso()
     resolved_items: list[dict[str, Any]] = []
     for item in body.items:
         food = db.get(Food, item.food_id)
@@ -558,9 +788,11 @@ def log_meal(
 def mark_day_complete(
     body: DayCompleteRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     _validate_iso_date(body.date)
     ds = db.get(DayStatus, (user.id, body.date))
     if ds is None:
@@ -577,10 +809,12 @@ def mark_day_complete(
 def get_nutrition_day(
     target_date: str | None = Query(default=None, alias="date"),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
-    d_str = _validate_iso_date(target_date) if target_date else date.today().isoformat()
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    d_str = _validate_iso_date(target_date) if target_date else _utc_today_iso()
     return calculate_day_nutrition(db, user.id, d_str)
 
 
@@ -588,9 +822,11 @@ def get_nutrition_day(
 def get_nutrition_assessment(
     days: int = Query(default=7, ge=1, le=30),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     return assess_nutrition_window(db, user.id, days=days)
 
 
@@ -600,9 +836,11 @@ def get_nutrition_assessment(
 def report_readiness(
     body: ReadinessInputRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     ev = append_event(
         db,
         user_id=user.id,
@@ -619,26 +857,30 @@ def report_readiness(
                 payload={"region": pain_item["region"]},
                 provenance="user_stated",
             )
-    db.commit()
+    db.flush()
     return {"event_id": ev.id, **_persist_new_plan(db, user.id)}
 
 
 @router.get("/plan/today")
 def get_plan_today(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     latest = db.scalars(
         select(Plan).where(Plan.user_id == user.id).order_by(Plan.created_at.desc()).limit(1)
     ).first()
     if latest is None:
-        return _persist_new_plan(db, user.id)
+        return {**_persist_new_plan(db, user.id), "is_stale": False}
+    current_snapshot = build_snapshot(db, user.id)
     prev = db.get(Plan, latest.previous_plan_id) if latest.previous_plan_id else None
     return {
         "plan_id": latest.id,
         "snapshot_hash": latest.snapshot_hash,
         "rules_version": latest.rules_version,
+        "is_stale": latest.snapshot_hash != current_snapshot.snapshot_hash,
         "plan": json.loads(latest.plan_json),
         "previous_plan": json.loads(prev.plan_json) if prev else None,
         "diff": json.loads(latest.diff_json),
@@ -650,9 +892,11 @@ def get_plan_today(
 def replan_today(
     body: ReplanRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     if body.gym_ok is not None:
         append_event(
             db,
@@ -677,7 +921,7 @@ def replan_today(
             payload={"type": "budget_inr", "value": body.budget_inr, "scope": "today", "applies_to": "dinner"},
             provenance="user_stated",
         )
-    db.commit()
+    db.flush()
     return _persist_new_plan(db, user.id, missed_workout=body.missed_workout)
 
 
@@ -685,9 +929,11 @@ def replan_today(
 def get_plan_trace(
     plan_id: str,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     row = db.get(Plan, plan_id)
     if row is None or row.user_id != user.id:
         raise HTTPException(status_code=404, detail="Plan not found.")
@@ -704,9 +950,16 @@ def log_workout_set(
     plan_id: str,
     body: SetLogRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    plan_row = db.get(Plan, plan_id)
+    if plan_row is None or plan_row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Plan not found.")
+    if db.get(Exercise, body.exercise_id) is None:
+        raise HTTPException(status_code=404, detail=f"Exercise not found: {body.exercise_id}")
     ev = append_event(
         db,
         user_id=user.id,
@@ -741,15 +994,17 @@ def list_exercises(db: Session = Depends(get_db)) -> dict[str, Any]:
 def update_preferred_exercises(
     body: ExercisePreferencesRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, profile = _require_user(db, x_user_id)
-    valid_ids = {row.id for row in db.scalars(select(Exercise)).all()}
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    valid_ids = set(db.scalars(select(Exercise.id)).all())
     cleaned = sorted({eid.strip() for eid in body.preferred_exercises if eid.strip() in valid_ids})
     standing = json.loads(profile.standing_constraints_json or "{}")
     standing["preferred_exercises"] = cleaned
     profile.standing_constraints_json = json.dumps(standing)
-    db.commit()
+    db.flush()
     plan_bundle = _persist_new_plan(db, user.id)
     return {"preferred_exercises": cleaned, "plan_bundle": plan_bundle}
 
@@ -757,9 +1012,11 @@ def update_preferred_exercises(
 @router.get("/constraints/promotions")
 def get_constraint_promotions(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     return {"items": detect_standing_promotions(db, user.id)}
 
 
@@ -767,9 +1024,11 @@ def get_constraint_promotions(
 def promote_constraint(
     body: ConstraintPromotionRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, profile = _require_user(db, x_user_id)
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
     if body.type not in {"time_min", "budget_inr", "gym_ok"}:
         raise HTTPException(status_code=400, detail="Unsupported constraint type for promotion.")
 
@@ -801,7 +1060,7 @@ def promote_constraint(
         payload={"type": body.type, "value": body.value, "scope": "standing"},
         provenance="user_stated",
     )
-    db.commit()
+    db.flush()
     plan_bundle = _persist_new_plan(db, user.id)
     return {
         "promoted": True,
@@ -814,9 +1073,14 @@ def promote_constraint(
 def submit_feedback(
     body: FeedbackRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    plan_row = db.get(Plan, body.plan_id)
+    if plan_row is None or plan_row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Plan not found.")
     row = RecommendationFeedback(
         id=f"fb_{uuid.uuid4().hex[:16]}",
         user_id=user.id,
@@ -837,23 +1101,39 @@ def submit_feedback(
 @router.get("/progress/week")
 def get_progress_week(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    user, _profile = _require_user(db, x_user_id)
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
     nutr = assess_nutrition_window(db, user.id, days=7)
-    sets_logged = db.query(Event).filter(Event.user_id == user.id, Event.event_type == "workout_logged").count()
-    plans_count = db.query(Plan).filter(Plan.user_id == user.id).count()
-    fbs = db.scalars(
-        select(RecommendationFeedback).where(RecommendationFeedback.user_id == user.id)
+    sets_logged = int(
+        db.scalar(
+            select(func.count(Event.id)).where(
+                Event.user_id == user.id,
+                Event.event_type == "workout_logged",
+            )
+        )
+        or 0
+    )
+    plans_count = int(
+        db.scalar(select(func.count(Plan.id)).where(Plan.user_id == user.id)) or 0
+    )
+    fb_rows = db.execute(
+        select(RecommendationFeedback.action, func.count(RecommendationFeedback.id))
+        .where(RecommendationFeedback.user_id == user.id)
+        .group_by(RecommendationFeedback.action)
     ).all()
-    accepted = sum(1 for f in fbs if f.action == "accept")
-    rejected = sum(1 for f in fbs if f.action == "reject")
+    fb_counts = {action: int(cnt) for action, cnt in fb_rows}
+    accepted = fb_counts.get("accept", 0)
+    rejected = fb_counts.get("reject", 0)
+    total_fb = sum(fb_counts.values())
     return {
         "complete_food_days": nutr["complete_days"],
         "window_days": nutr["days"],
         "sets_logged": sets_logged,
         "plans_generated": plans_count,
-        "feedback_summary": {"accept": accepted, "reject": rejected, "total": len(fbs)},
+        "feedback_summary": {"accept": accepted, "reject": rejected, "total": total_fb},
         "day_completeness": nutr["day_completeness"],
     }
 
@@ -862,9 +1142,11 @@ def get_progress_week(
 async def text_to_speech(
     body: TTSRequest,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _user, profile = _require_user(db, x_user_id)
+    _user, profile = _require_user(db, x_user_id, authorization, ripple_session)
     _require_consent(profile)
     try:
         return await synthesize_speech_cached(

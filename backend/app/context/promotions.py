@@ -52,13 +52,19 @@ def detect_standing_promotions(db: Session, user_id: str) -> list[dict[str, Any]
     standing = json.loads(profile.standing_constraints_json or "{}")
     dismissed = set(standing.get("dismissed_promotions") or [])
     cutoff = datetime.now(timezone.utc) - PROMOTION_WINDOW
+    cutoff_iso = cutoff.isoformat()
 
     events = db.scalars(
         select(Event)
-        .where(Event.user_id == user_id, Event.event_type == "constraint_set")
+        .where(
+            Event.user_id == user_id,
+            Event.event_type == "constraint_set",
+            Event.occurred_at >= cutoff_iso,
+        )
         .order_by(Event.occurred_at.desc())
     ).all()
 
+    seen_days: set[tuple[str, Any, str]] = set()
     counts: Counter[tuple[str, Any]] = Counter()
     for ev in events:
         try:
@@ -67,6 +73,7 @@ def detect_standing_promotions(db: Session, user_id: str) -> list[dict[str, Any]
                 dt = dt.replace(tzinfo=timezone.utc)
             if dt < cutoff:
                 continue
+            utc_day = dt.astimezone(timezone.utc).date().isoformat()
         except ValueError:
             continue
 
@@ -76,12 +83,20 @@ def detect_standing_promotions(db: Session, user_id: str) -> list[dict[str, Any]
             continue
         ctype = str(payload.get("type") or "")
         val = payload.get("value")
-        if ctype == "time_min" and isinstance(val, (int, float)):
-            counts[(ctype, int(val))] += 1
-        elif ctype == "budget_inr" and isinstance(val, (int, float)):
-            counts[(ctype, float(val))] += 1
+        normalized_val: Any = None
+        if ctype == "time_min" and not isinstance(val, bool) and isinstance(val, (int, float)):
+            normalized_val = int(val)
+        elif ctype == "budget_inr" and not isinstance(val, bool) and isinstance(val, (int, float)):
+            normalized_val = float(val)
         elif ctype == "gym_ok" and isinstance(val, bool):
-            counts[(ctype, val)] += 1
+            normalized_val = val
+        if normalized_val is None:
+            continue
+        day_key = (ctype, normalized_val, utc_day)
+        if day_key in seen_days:
+            continue
+        seen_days.add(day_key)
+        counts[(ctype, normalized_val)] += 1
 
     proposals: list[dict[str, Any]] = []
     for (ctype, val), cnt in counts.most_common():

@@ -9,7 +9,20 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.context.events import append_event
-from app.db.models import DayStatus, Event, Exercise, Food, FoodAlias, FoodNutrient, Profile, User
+from app.db.models import (
+    DayStatus,
+    Event,
+    Exercise,
+    Food,
+    FoodAlias,
+    FoodNutrient,
+    Interpretation,
+    Plan,
+    Profile,
+    RecommendationFeedback,
+    User,
+    UserFoodPriceOverride,
+)
 from app.db.session import SessionLocal, init_db
 from app.interpret.food_resolver import normalize_food_text
 
@@ -133,7 +146,7 @@ def seed_synthetic_arun_history(db: Session, user_id: str = DEMO_USER_ID) -> Non
     if existing_ds > 0:
         return
 
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     for offset, is_complete, meals in _SYNTHETIC_DAYS:
         d = today - timedelta(days=offset)
         d_str = d.isoformat()
@@ -207,6 +220,10 @@ def ensure_demo_user(db: Session, *, with_history: bool = False) -> tuple[User, 
 
 
 def reset_demo_history(db: Session) -> None:
+    db.execute(delete(RecommendationFeedback).where(RecommendationFeedback.user_id == DEMO_USER_ID))
+    db.execute(delete(Plan).where(Plan.user_id == DEMO_USER_ID))
+    db.execute(delete(Interpretation).where(Interpretation.user_id == DEMO_USER_ID))
+    db.execute(delete(UserFoodPriceOverride).where(UserFoodPriceOverride.user_id == DEMO_USER_ID))
     db.execute(delete(Event).where(Event.user_id == DEMO_USER_ID))
     db.execute(delete(DayStatus).where(DayStatus.user_id == DEMO_USER_ID))
     db.commit()

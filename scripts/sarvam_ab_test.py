@@ -1,4 +1,8 @@
-"""Targeted live re-test: fixed STT multipart + LLM json_object/strict with schema & few-shot."""
+"""Targeted live re-test: fixed STT multipart + LLM json_object/strict with schema & few-shot.
+
+NOTE: Historical A/B probe script. Production prompt & schema live in
+`backend/app/interpret/extraction.py` and `backend/app/interpret/schemas.py`.
+"""
 
 from __future__ import annotations
 
@@ -39,7 +43,7 @@ Rules:
 Example 1:
 User: "Morning moonu idli sambar, dinner-ku 70 rupees budget."
 Output:
-{{"intents":["log_meal","set_constraint"],"meal_items":[{{"name_as_said":"idli sambar","qty":3,"unit":null,"slot":"breakfast"}}],"constraints":[{{"type":"budget_inr","value":70,"scope":"today","applies_to":"dinner"}}],"readiness":{{"sleep_hours":null,"fatigue":null,"soreness":[],"pain":[]}},"workout_reference":{{"muscle":null,"when":null}},"needs_clarification":[]}}
+{{"intents":["log_meal","set_constraint"],"meal_items":[{{"name_as_said":"idli","qty":3,"unit":null,"slot":"breakfast"}},{{"name_as_said":"sambar","qty":null,"unit":null,"slot":"breakfast"}}],"constraints":[{{"type":"budget_inr","value":70,"scope":"today","applies_to":"dinner"}}],"readiness":{{"sleep_hours":null,"fatigue":null,"soreness":[],"pain":[]}},"workout_reference":{{"muscle":null,"when":null}},"needs_clarification":[]}}
 
 Example 2:
 User: "நேத்து legs பண்ணேன். இன்னைக்கு 25 mins தான், gym closed."

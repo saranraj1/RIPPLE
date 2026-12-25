@@ -1,5 +1,9 @@
 """Standalone live verification smoke test for Sarvam AI APIs (RIPPLE Pre-Day 1).
 
+NOTE: Pre-Day 1 standalone smoke test. Its local `RippleExtractionProposal` copy is
+intentionally minimal; canonical production schema & bounds live in
+`backend/app/interpret/schemas.py`.
+
 Usage:
     python scripts/sarvam_smoke_test.py
     python scripts/sarvam_smoke_test.py --audio scripts/audio/sample.webm scripts/audio/sample.mp4

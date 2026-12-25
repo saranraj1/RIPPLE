@@ -191,7 +191,8 @@
     "name": "Ven Pongal",
     "category": "tiffin",
     "diet_tags": [
-      "veg"
+      "veg",
+      "dairy"
     ],
     "serving_unit": "bowl",
     "grams_per_unit": 200,
@@ -891,8 +892,8 @@
     "grams_per_unit": 180,
     "approx_price_inr": 35,
     "aliases": [
-      "sundal",
-      "சுண்டல்",
+      "chana masala",
+      "சென்னா மசாலா",
       "chickpeas"
     ],
     "source_name": "IFCT_2017_USDA_cooked_est",
@@ -2176,8 +2177,7 @@
     "aliases": [
       "முருங்கை கீரை",
       "moringa leaves",
-      "drumstick leaves",
-      "keerai"
+      "drumstick leaves"
     ],
     "source_name": "IFCT_2017_USDA_cooked_est",
     "source_version": "2026.12-mvp",
