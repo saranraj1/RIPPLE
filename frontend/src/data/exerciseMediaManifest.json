@@ -4,6 +4,7 @@
       "/exercises/bb_bench/0.jpg",
       "/exercises/bb_bench/1.jpg"
     ],
+    "hero": "/exercises/hero/bb_bench.jpg",
     "license": "Unlicense (public domain)",
     "source": "free-exercise-db",
     "sourceId": "Barbell_Bench_Press_-_Medium_Grip"
@@ -34,6 +35,13 @@
     "license": "Unlicense (public domain)",
     "source": "free-exercise-db",
     "sourceId": "Barbell_Full_Squat"
+  },
+  "bird_dog": {
+    "frames": [],
+    "hero": "/exercises/hero/bird_dog.jpg",
+    "license": "Custom generated for RIPPLE",
+    "source": "ripple-editorial",
+    "sourceId": "bird_dog"
   },
   "bw_squat": {
     "frames": [
@@ -139,6 +147,7 @@
       "/exercises/db_row/0.jpg",
       "/exercises/db_row/1.jpg"
     ],
+    "hero": "/exercises/hero/db_row.jpg",
     "license": "Unlicense (public domain)",
     "source": "free-exercise-db",
     "sourceId": "One-Arm_Dumbbell_Row"
@@ -193,6 +202,7 @@
       "/exercises/glute_bridge/0.jpg",
       "/exercises/glute_bridge/1.jpg"
     ],
+    "hero": "/exercises/hero/glute_bridge.jpg",
     "license": "Unlicense (public domain)",
     "source": "free-exercise-db",
     "sourceId": "Butt_Lift_Bridge"
@@ -202,6 +212,7 @@
       "/exercises/goblet_squat/0.jpg",
       "/exercises/goblet_squat/1.jpg"
     ],
+    "hero": "/exercises/hero/goblet_squat.jpg",
     "license": "Unlicense (public domain)",
     "source": "free-exercise-db",
     "sourceId": "Goblet_Squat"
@@ -238,6 +249,7 @@
       "/exercises/landmine_press/0.jpg",
       "/exercises/landmine_press/1.jpg"
     ],
+    "hero": "/exercises/hero/landmine_press.jpg",
     "license": "Unlicense (public domain)",
     "source": "free-exercise-db",
     "sourceId": "Landmine_Linear_Jammer"
@@ -301,6 +313,7 @@
       "/exercises/plank/0.jpg",
       "/exercises/plank/1.jpg"
     ],
+    "hero": "/exercises/hero/plank.jpg",
     "license": "Unlicense (public domain)",
     "source": "free-exercise-db",
     "sourceId": "Plank"
@@ -319,6 +332,7 @@
       "/exercises/push_up/0.jpg",
       "/exercises/push_up/1.jpg"
     ],
+    "hero": "/exercises/hero/push_up.jpg",
     "license": "Unlicense (public domain)",
     "source": "free-exercise-db",
     "sourceId": "Pushups"

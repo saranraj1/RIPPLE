@@ -2,8 +2,9 @@ import React, { useEffect, useState } from "react";
 import { ExerciseMotion } from "./ExerciseMotion";
 import manifestRaw from "../data/exerciseMediaManifest.json";
 
-interface MediaEntry {
+export interface MediaEntry {
   frames: string[];
+  hero?: string;
   source: string;
   sourceId: string;
   license: string;
@@ -15,6 +16,11 @@ export function hasExercisePhotos(exerciseId?: string): boolean {
   if (!exerciseId) return false;
   const entry = MEDIA_MANIFEST[exerciseId];
   return Boolean(entry && entry.frames.length > 0);
+}
+
+export function hasExerciseHero(exerciseId?: string): boolean {
+  if (!exerciseId) return false;
+  return Boolean(MEDIA_MANIFEST[exerciseId]?.hero);
 }
 
 export function getExerciseMediaMeta(exerciseId?: string): MediaEntry | null {
@@ -29,6 +35,8 @@ interface Props {
   size?: "sm" | "md" | "lg";
   /** When true, smoothly alternates between Start (0) and Peak (1) frames. */
   autoPlay?: boolean;
+  /** When true and frames exist, show 2-frame photo instead of bespoke hero diagram. */
+  preferPhoto?: boolean;
   /** Optional externally controlled frame (used in How-To Drawer). */
   activeFrame?: 0 | 1;
   /** Optional callback when internal autoPlay advances. */
@@ -42,9 +50,10 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Hybrid exercise visual: renders bundled offline 2-frame pose photos
- * (free-exercise-db, Unlicense) with Forest-Obsidian dark tinting, and falls
- * back seamlessly to exercise-ID-aware ExerciseMotion SVGs.
+ * Hybrid exercise visual:
+ * 1) Bespoke Forest-Obsidian editorial hero diagram (no grayscale filter — native #EAD8B7 + #8AB870)
+ * 2) Bundled offline 2-frame pose photos (free-exercise-db, Unlicense) with dark tint
+ * 3) Exercise-ID-aware ExerciseMotion SVG fallback
  */
 export const ExerciseVisual: React.FC<Props> = ({
   exerciseId,
@@ -52,22 +61,28 @@ export const ExerciseVisual: React.FC<Props> = ({
   pattern = "recovery",
   size = "md",
   autoPlay = false,
+  preferPhoto = false,
   activeFrame,
   onFrameChange,
   className = "",
 }) => {
   const entry = MEDIA_MANIFEST[exerciseId];
   const frames = entry?.frames ?? [];
+  const heroSrc = entry?.hero;
+  const [heroError, setHeroError] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [internalFrame, setInternalFrame] = useState<0 | 1>(0);
 
   useEffect(() => {
+    setHeroError(false);
     setImgError(false);
     setInternalFrame(0);
   }, [exerciseId]);
 
+  const showHero = Boolean(heroSrc && !heroError && (!preferPhoto || frames.length === 0));
+
   useEffect(() => {
-    if (!autoPlay || frames.length < 2 || imgError || prefersReducedMotion()) return;
+    if (showHero || !autoPlay || frames.length < 2 || imgError || prefersReducedMotion()) return;
     const t = window.setInterval(() => {
       setInternalFrame((prev) => {
         const next: 0 | 1 = prev === 0 ? 1 : 0;
@@ -76,7 +91,33 @@ export const ExerciseVisual: React.FC<Props> = ({
       });
     }, 1350);
     return () => window.clearInterval(t);
-  }, [autoPlay, frames.length, imgError, onFrameChange]);
+  }, [showHero, autoPlay, frames.length, imgError, onFrameChange]);
+
+  const boxCls =
+    size === "sm"
+      ? "relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-hairline bg-[#070E0B]"
+      : size === "lg"
+      ? "relative h-56 w-full overflow-hidden rounded-2xl border border-hairline bg-[#070E0B] sm:h-64"
+      : "relative h-24 w-full overflow-hidden rounded-xl border border-hairline bg-[#070E0B]";
+
+  if (showHero && heroSrc) {
+    return (
+      <div className={`${boxCls} ${className}`}>
+        <img
+          src={heroSrc}
+          alt={`${name} — editorial form guide`}
+          loading="lazy"
+          onError={() => setHeroError(true)}
+          className={`h-full w-full ${size === "lg" ? "object-contain bg-[#070E0B]" : "object-cover object-center"}`}
+        />
+        {size === "md" && (
+          <span className="absolute bottom-1.5 right-1.5 rounded bg-[#070E0B]/85 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-sage">
+            Guide
+          </span>
+        )}
+      </div>
+    );
+  }
 
   const frameIdx: 0 | 1 = activeFrame ?? internalFrame;
 
@@ -89,13 +130,6 @@ export const ExerciseVisual: React.FC<Props> = ({
   }
 
   const currentSrc = frames[Math.min(frameIdx, frames.length - 1)];
-
-  const boxCls =
-    size === "sm"
-      ? "relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-hairline bg-[#08110D]"
-      : size === "lg"
-      ? "relative h-56 w-full overflow-hidden rounded-2xl border border-hairline bg-[#08110D] sm:h-64"
-      : "relative h-24 w-full overflow-hidden rounded-xl border border-hairline bg-[#08110D]";
 
   return (
     <div className={`${boxCls} ${className}`}>

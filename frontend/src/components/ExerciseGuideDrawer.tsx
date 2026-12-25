@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Dumbbell, Pause, Play, ShieldCheck, Volume2, X } from "lucide-react";
-import { ExerciseVisual, getExerciseMediaMeta, hasExercisePhotos } from "./ExerciseVisual";
+import { ExerciseVisual, getExerciseMediaMeta, hasExerciseHero, hasExercisePhotos } from "./ExerciseVisual";
 import { synthesizeTts } from "../services/api";
 
 export interface GuideExerciseInput {
@@ -49,6 +49,7 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
 }) => {
   const [autoPlay, setAutoPlay] = useState(true);
   const [frame, setFrame] = useState<0 | 1>(0);
+  const [viewMode, setViewMode] = useState<"hero" | "photo">("hero");
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -58,6 +59,7 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
     if (!exercise) return;
     setFrame(0);
     setAutoPlay(true);
+    setViewMode(hasExerciseHero(exercise.id) ? "hero" : "photo");
     setTtsError(null);
     closeBtnRef.current?.focus();
 
@@ -78,7 +80,9 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
 
   if (!exercise) return null;
 
+  const hasHero = hasExerciseHero(exercise.id);
   const hasPhotos = hasExercisePhotos(exercise.id);
+  const showingPhoto = !hasHero || viewMode === "photo";
   const mediaMeta = getExerciseMediaMeta(exercise.id);
   const isLandmineSafe = exercise.id === "landmine_press";
   const hasSafetyNote =
@@ -156,17 +160,41 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
 
         {/* Interactive Visual Stage */}
         <div className="space-y-2.5">
+          {hasHero && hasPhotos && (
+            <div className="inline-flex rounded-full border border-hairline bg-surface-inner p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode("hero")}
+                className={`rounded-full px-3 py-1 font-medium transition ${
+                  viewMode === "hero" ? "bg-ember text-[#140E05]" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                Editorial Diagram
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("photo")}
+                className={`rounded-full px-3 py-1 font-medium transition ${
+                  viewMode === "photo" ? "bg-ember text-[#140E05]" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                2-Step Photo
+              </button>
+            </div>
+          )}
+
           <ExerciseVisual
             exerciseId={exercise.id}
             name={exercise.name}
             pattern={exercise.movement_pattern || "recovery"}
             size="lg"
-            autoPlay={autoPlay}
-            activeFrame={hasPhotos ? frame : undefined}
+            autoPlay={showingPhoto && autoPlay}
+            preferPhoto={showingPhoto}
+            activeFrame={showingPhoto && hasPhotos ? frame : undefined}
             onFrameChange={(f) => setFrame(f)}
           />
 
-          {hasPhotos && (mediaMeta?.frames.length ?? 0) >= 2 && (
+          {showingPhoto && hasPhotos && (mediaMeta?.frames.length ?? 0) >= 2 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex rounded-full border border-hairline bg-surface-inner p-0.5 text-xs">
                 <button
@@ -289,7 +317,9 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
         </div>
 
         <p className="mt-3 text-center text-[10px] text-ink-muted">
-          {hasPhotos
+          {hasHero && !showingPhoto
+            ? "Visual: RIPPLE Forest-Obsidian editorial diagram · Offline bundled"
+            : hasPhotos
             ? `Visuals: ${mediaMeta?.source} (${mediaMeta?.license}) · Offline bundled`
             : "Visual: RIPPLE movement guide · Offline SVG"}
           {" · Stop immediately if you feel sharp pain."}
