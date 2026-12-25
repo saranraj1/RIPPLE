@@ -21,6 +21,16 @@ BREAKFAST_ONLY_FOR_DINNER = {
     "chutney_tomato",
 }
 KNOWN_DIET_TYPES = {"vegan", "vegetarian", "eggetarian", "non_veg", "omnivore"}
+DEFAULT_DAILY_BUDGET_INR = 180.0
+DEFAULT_BREAKFAST_BUDGET_INR = 45.0
+DEFAULT_LUNCH_BUDGET_INR = 65.0
+DEFAULT_DINNER_SLOT_BUDGET_INR = 70.0
+
+SLOT_CATEGORIES: dict[str, set[str]] = {
+    "breakfast": {"tiffin", "dairy", "egg", "fruit"},
+    "lunch": {"hostel_meal", "rice_cereal", "legume", "meat_fish", "egg", "tiffin"},
+    "dinner": {"tiffin", "rice_cereal", "legume", "dairy", "egg", "hostel_meal", "meat_fish"},
+}
 
 
 def suggest_budget_meals(
@@ -31,11 +41,13 @@ def suggest_budget_meals(
     allergens: list[str] | None = None,
     priority_nutrients: list[str] | None = None,
     meal_slot: str = "dinner",
+    exclude_ids: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Deterministic budget- and diet-filtered dinner combination ranker."""
+    """Deterministic budget- and diet-filtered meal combination ranker."""
     diet = (diet_type or "").lower().strip()
     allergen_set = {a.lower().strip() for a in (allergens or []) if a}
     priorities = priority_nutrients or ["protein_g"]
+    excluded = exclude_ids or set()
 
     if not math.isfinite(budget_inr) or budget_inr <= 0:
         return {
@@ -55,9 +67,12 @@ def suggest_budget_meals(
     for row in db.scalars(select(FoodNutrient)).all():
         nutrients.setdefault(row.food_id, {})[row.nutrient_code] = row.per_100g
 
+    allowed_categories = SLOT_CATEGORIES.get(meal_slot, SLOT_CATEGORIES["dinner"])
     eligible: list[Food] = []
     if diet in KNOWN_DIET_TYPES:
         for f in foods:
+            if f.id in excluded:
+                continue
             if meal_slot == "dinner" and f.id in BREAKFAST_ONLY_FOR_DINNER:
                 continue
             tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
@@ -69,7 +84,7 @@ def suggest_budget_meals(
                 continue
             if allergen_set & tags:
                 continue
-            if f.category in {"tiffin", "rice_cereal", "legume", "dairy", "egg", "hostel_meal", "meat_fish"}:
+            if f.category in allowed_categories or (meal_slot == "breakfast" and f.id in {"oats_porridge", "poha"}):
                 eligible.append(f)
 
     def _score_food(food: Food) -> float:
@@ -183,4 +198,114 @@ def suggest_budget_meals(
             "fat_g": round(total_fat, 1) if fat_known else None,
         },
         "price_note": price_note,
+    }
+
+
+def suggest_day_meals(
+    db: Session,
+    *,
+    dinner_budget_inr: float,
+    breakfast_budget_inr: float = DEFAULT_BREAKFAST_BUDGET_INR,
+    lunch_budget_inr: float = DEFAULT_LUNCH_BUDGET_INR,
+    diet_type: str = "eggetarian",
+    allergens: list[str] | None = None,
+    priority_nutrients: list[str] | None = None,
+    dinner_plan: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build a full-day (breakfast/lunch/dinner) meal plan with ₹180 default (45/65/70).
+
+    Strictly avoids repeating foods across slots and preserves NULL != 0 on daily macros.
+    """
+    dinner = dinner_plan or suggest_budget_meals(
+        db,
+        budget_inr=dinner_budget_inr,
+        diet_type=diet_type,
+        allergens=allergens,
+        priority_nutrients=priority_nutrients,
+        meal_slot="dinner",
+    )
+    used_ids = {i["food_id"] for i in (dinner.get("items") or []) if isinstance(i, dict) and i.get("food_id")}
+
+    lunch = suggest_budget_meals(
+        db,
+        budget_inr=lunch_budget_inr,
+        diet_type=diet_type,
+        allergens=allergens,
+        priority_nutrients=priority_nutrients,
+        meal_slot="lunch",
+        exclude_ids=used_ids,
+    )
+    if not lunch.get("items"):
+        # Fallback without exclusion only if strict variety exhausted catalog
+        lunch = suggest_budget_meals(
+            db,
+            budget_inr=lunch_budget_inr,
+            diet_type=diet_type,
+            allergens=allergens,
+            priority_nutrients=priority_nutrients,
+            meal_slot="lunch",
+        )
+    used_ids |= {i["food_id"] for i in (lunch.get("items") or []) if isinstance(i, dict) and i.get("food_id")}
+
+    breakfast = suggest_budget_meals(
+        db,
+        budget_inr=breakfast_budget_inr,
+        diet_type=diet_type,
+        allergens=allergens,
+        priority_nutrients=priority_nutrients,
+        meal_slot="breakfast",
+        exclude_ids=used_ids,
+    )
+    if not breakfast.get("items"):
+        breakfast = suggest_budget_meals(
+            db,
+            budget_inr=breakfast_budget_inr,
+            diet_type=diet_type,
+            allergens=allergens,
+            priority_nutrients=priority_nutrients,
+            meal_slot="breakfast",
+        )
+
+    slots = {"breakfast": breakfast, "lunch": lunch, "dinner": dinner}
+    for slot_name, slot_data in slots.items():
+        slot_data.setdefault("slot", slot_name)
+        slot_data.setdefault("status", "planned")
+
+    daily_budget = round(
+        max(0.0, breakfast_budget_inr) + max(0.0, lunch_budget_inr) + max(0.0, dinner_budget_inr),
+        1,
+    )
+    daily_cost = round(sum(float(s.get("approx_price_inr") or 0.0) for s in slots.values()), 1)
+
+    incomplete = any(bool(s.get("incomplete_macros")) for s in slots.values())
+    macro_totals: dict[str, float] = {"protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0}
+    macro_known = {"protein_g": False, "carbs_g": False, "fat_g": False}
+    kcal_total = 0.0
+    kcal_all_known = not incomplete and all((s.get("macros") or {}).get("kcal") is not None for s in slots.values() if s.get("items"))
+
+    for s in slots.values():
+        m = s.get("macros") or {}
+        for k in ("protein_g", "carbs_g", "fat_g"):
+            val = m.get(k)
+            if val is not None:
+                macro_totals[k] += float(val)
+                macro_known[k] = True
+        if m.get("kcal") is not None:
+            kcal_total += float(m["kcal"])
+
+    has_any_item = any(bool(s.get("items")) for s in slots.values())
+    return {
+        "breakfast": breakfast,
+        "lunch": lunch,
+        "dinner": dinner,
+        "daily_budget_inr": daily_budget,
+        "daily_approx_cost_inr": daily_cost,
+        "daily_incomplete_macros": incomplete,
+        "daily_macros": {
+            "kcal": round(kcal_total) if (has_any_item and kcal_all_known) else None,
+            "protein_g": round(macro_totals["protein_g"], 1) if macro_known["protein_g"] else None,
+            "carbs_g": round(macro_totals["carbs_g"], 1) if macro_known["carbs_g"] else None,
+            "fat_g": round(macro_totals["fat_g"], 1) if macro_known["fat_g"] else None,
+        },
+        "default_split_note": "Default ₹180/day split: ₹45 breakfast · ₹65 lunch · ₹70 dinner (dinner adapts live).",
     }

@@ -87,6 +87,10 @@ const WaveLogo: React.FC = () => (
 
 export default function App() {
   const [tab, setTab] = useState<TabKey>("living");
+  const [mealTab, setMealTab] = useState<"breakfast" | "lunch" | "dinner">(() => {
+    const hr = new Date().getHours();
+    return hr < 11 ? "breakfast" : hr < 16 ? "lunch" : "dinner";
+  });
   const [checkinOpen, setCheckinOpen] = useState(false);
   const [sarvamMode, setSarvamMode] = useState<"live" | "degraded_manual">("live");
   const [userLabel, setUserLabel] = useState<string | null>(null);
@@ -917,76 +921,113 @@ export default function App() {
                       )}
                     </section>
 
-                    {/* Dinner Card */}
-                    <section
-                      key={`dn-${ripplePulseKey}`}
-                      className={`ripple-card flex flex-col justify-between rounded-2xl p-5 ${
-                        ripplePulseKey > 0 ? "ripple-pulse-wave" : ""
-                      }`}
-                    >
-                      <div>
-                        <div className="mb-3 flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Utensils className="h-4 w-4 text-champagne" />
-                            <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne">
-                              Mess / Home Dinner
-                            </h2>
-                          </div>
-                          {xrayMode && (
-                            <span className="rounded-full border border-sage/35 bg-sage-soft px-2.5 py-0.5 text-[10px] font-medium text-sage">
-                              Live Planner
-                            </span>
-                          )}
-                        </div>
+                    {/* Full-Day Meals & Budget Card (₹180 default: ₹45 / ₹65 / ₹70) */}
+                    {(() => {
+                      const dayMeals = planBundle.plan.meals;
+                      const activeMeal = dayMeals ? dayMeals[mealTab] : planBundle.plan.dinner;
+                      const slotLabel =
+                        mealTab === "breakfast" ? "Breakfast" : mealTab === "lunch" ? "Lunch" : "Dinner";
+                      const macros = activeMeal.macros;
+                      return (
+                        <section
+                          key={`dn-${ripplePulseKey}`}
+                          className={`ripple-card flex flex-col justify-between rounded-2xl p-5 ${
+                            ripplePulseKey > 0 ? "ripple-pulse-wave" : ""
+                          }`}
+                        >
+                          <div>
+                            <div className="mb-3 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <Utensils className="h-4 w-4 text-champagne" />
+                                <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne">
+                                  Today&apos;s Meals
+                                </h2>
+                              </div>
+                              {dayMeals && (
+                                <span className="rounded-full border border-hairline bg-surface-inner px-2 py-0.5 text-[10px] font-medium text-ink-muted tabular-nums">
+                                  Day ₹{Math.round(dayMeals.daily_approx_cost_inr)} / ₹{Math.round(dayMeals.daily_budget_inr)}
+                                </span>
+                              )}
+                            </div>
 
-                        <div className="mb-4 flex items-baseline gap-2.5">
-                          <span className="font-display text-5xl font-semibold italic leading-none text-champagne tabular-nums">
-                            ₹{Math.round(planBundle.plan.dinner.approx_price_inr)}
-                          </span>
-                          {planBundle.diff.has_previous &&
-                            planBundle.diff.dinner_price_inr.from !== planBundle.diff.dinner_price_inr.to && (
-                              <span className="text-lg text-ink-muted line-through tabular-nums">
-                                ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
-                              </span>
+                            {dayMeals && (
+                              <div className="mb-3 grid grid-cols-3 gap-1 rounded-full border border-hairline bg-surface-inner p-1 text-[11px] font-semibold">
+                                {(["breakfast", "lunch", "dinner"] as const).map((slotKey) => (
+                                  <button
+                                    key={slotKey}
+                                    type="button"
+                                    onClick={() => setMealTab(slotKey)}
+                                    className={`rounded-full py-1 capitalize transition ${
+                                      mealTab === slotKey
+                                        ? "bg-ember text-[#140E05]"
+                                        : "text-ink-muted hover:text-champagne"
+                                    }`}
+                                  >
+                                    {slotKey}
+                                  </button>
+                                ))}
+                              </div>
                             )}
-                        </div>
 
-                        <div className="mb-3 flex items-center gap-2 rounded-xl border border-hairline bg-surface-inner px-3 py-2 text-xs text-ink-muted">
-                          <Wallet className="h-3.5 w-3.5 text-ember" />
-                          <span className="tabular-nums">
-                            Approx. budget ≤ ₹{Math.round(planBundle.plan.dinner.budget_inr)}
-                          </span>
-                        </div>
-
-                        <ul className="space-y-2">
-                          {planBundle.plan.dinner.items.map((item) => (
-                            <li
-                              key={item.food_id}
-                              className="flex items-center justify-between rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5 text-sm text-ink"
-                            >
-                              <span>
-                                {item.name}{" "}
-                                <span className="text-xs text-ink-muted">({item.unit})</span>
+                            <div className="mb-4 flex items-baseline gap-2.5">
+                              <span className="font-display text-5xl font-semibold italic leading-none text-champagne tabular-nums">
+                                ₹{Math.round(activeMeal.approx_price_inr)}
                               </span>
-                              <span className="inline-flex items-center gap-2 text-xs text-ink-muted tabular-nums">
-                                ≈₹{Math.round(item.approx_price_inr)}
-                                <CheckCircle2 className="h-4 w-4 shrink-0 text-sage" />
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                              {mealTab === "dinner" &&
+                                planBundle.diff.has_previous &&
+                                planBundle.diff.dinner_price_inr.from !== planBundle.diff.dinner_price_inr.to && (
+                                  <span className="text-lg text-ink-muted line-through tabular-nums">
+                                    ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
+                                  </span>
+                                )}
+                            </div>
 
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
-                        <span className="inline-flex items-center gap-1 text-ink">
-                          <Flame className="h-3.5 w-3.5 text-ember" />
-                          {planBundle.plan.dinner.macros.kcal} kcal
-                        </span>
-                        <span>P {planBundle.plan.dinner.macros.protein_g} g</span>
-                        <span>C {planBundle.plan.dinner.macros.carbs_g} g</span>
-                        <span>F {planBundle.plan.dinner.macros.fat_g} g</span>
-                      </div>
-                    </section>
+                            <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-inner px-3 py-2 text-xs text-ink-muted">
+                              <span className="inline-flex items-center gap-2 tabular-nums">
+                                <Wallet className="h-3.5 w-3.5 text-ember" />
+                                {slotLabel} budget ≤ ₹{Math.round(activeMeal.budget_inr)}
+                              </span>
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-sage">
+                                {activeMeal.budget_shortfall ? "Shortfall" : "Planned"}
+                              </span>
+                            </div>
+
+                            <ul className="space-y-2">
+                              {activeMeal.items.map((item) => (
+                                <li
+                                  key={`${mealTab}-${item.food_id}`}
+                                  className="flex items-center justify-between rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5 text-sm text-ink"
+                                >
+                                  <span>
+                                    {item.name}{" "}
+                                    <span className="text-xs text-ink-muted">({item.unit})</span>
+                                  </span>
+                                  <span className="inline-flex items-center gap-2 text-xs text-ink-muted tabular-nums">
+                                    ≈₹{Math.round(item.approx_price_inr)}
+                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-sage" />
+                                  </span>
+                                </li>
+                              ))}
+                              {activeMeal.items.length === 0 && (
+                                <li className="rounded-xl border border-dashed border-hairline bg-surface-inner/60 px-3.5 py-3 text-center text-xs text-ink-muted">
+                                  No affordable {slotLabel.toLowerCase()} combo within ₹{Math.round(activeMeal.budget_inr)}.
+                                </li>
+                              )}
+                            </ul>
+                          </div>
+
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-inner px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
+                            <span className="inline-flex items-center gap-1 text-ink">
+                              <Flame className="h-3.5 w-3.5 text-ember" />
+                              {macros.kcal !== null ? `${macros.kcal} kcal` : "— kcal"}
+                            </span>
+                            <span>P {macros.protein_g !== null ? `${macros.protein_g} g` : "—"}</span>
+                            <span>C {macros.carbs_g !== null ? `${macros.carbs_g} g` : "—"}</span>
+                            <span>F {macros.fat_g !== null ? `${macros.fat_g} g` : "—"}</span>
+                          </div>
+                        </section>
+                      );
+                    })()}
 
                     {/* Plan Diff & Why Card */}
                     <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">

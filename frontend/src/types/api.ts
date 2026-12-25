@@ -294,11 +294,33 @@ export interface PlanData {
     approx_price_inr: number;
     budget_inr: number;
     budget_shortfall: boolean;
-    macros: { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
+    macros: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
     price_note: string;
+  };
+  meals?: {
+    breakfast: MealSlotPlan;
+    lunch: MealSlotPlan;
+    dinner: MealSlotPlan;
+    daily_budget_inr: number;
+    daily_approx_cost_inr: number;
+    daily_incomplete_macros: boolean;
+    daily_macros: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
+    default_split_note?: string;
   };
   preserved: string[];
   tamil_summary?: string;
+}
+
+export interface MealSlotPlan {
+  slot?: "breakfast" | "lunch" | "dinner";
+  status?: "logged" | "planned";
+  items: DinnerItem[];
+  approx_price_inr: number;
+  budget_inr: number;
+  budget_shortfall: boolean;
+  incomplete_macros?: boolean;
+  macros: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
+  price_note: string;
 }
 
 export interface PlanBundle {

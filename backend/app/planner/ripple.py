@@ -9,7 +9,7 @@ from app.context.snapshot import ContextSnapshot, DEFAULT_DINNER_BUDGET_INR, DEF
 from app.exercise.planner import build_workout_session
 from app.exercise.readiness import assess_readiness
 from app.nutrition.assessment import MIN_COMPLETE_DAYS_7D, assess_nutrition_window
-from app.nutrition.recommendations import suggest_budget_meals
+from app.nutrition.recommendations import suggest_budget_meals, suggest_day_meals
 from app.planner.rules import TraceEntry, TraceLog, compute_plan_diff
 from app.planner.templates import build_tamil_summary, tts_text_normalizer
 
@@ -193,6 +193,14 @@ def plan_day(
         priority_nutrients=priority_nutrients,
         meal_slot="dinner",
     )
+    meals = suggest_day_meals(
+        db,
+        dinner_budget_inr=snapshot.constraints.budget_inr,
+        diet_type=snapshot.diet_type,
+        allergens=snapshot.allergens,
+        priority_nutrients=priority_nutrients,
+        dinner_plan=dinner,
+    )
     if dinner.get("budget_shortfall"):
         trace.add(
             TraceEntry(
@@ -254,6 +262,7 @@ def plan_day(
         "constraints": snapshot.constraints.model_dump(),
         "workout": workout,
         "dinner": dinner,
+        "meals": meals,
         "preserved": preserved,
     }
     diff = compute_plan_diff(previous_plan, new_plan)
