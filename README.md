@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
 
-**Live App:** https://ripple-hj5b.onrender.com · **10 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **70 Tests Passing** · **Docker + CI Verified**
+**Live App:** https://ripple-hj5b.onrender.com · **10 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **74 Tests Passing** · **Docker + CI Verified**
 
 RIPPLE is an adaptive, context-aware personal fitness intelligence system built for the **Sarvam AI Year-End Hackathon (Track 02: Hit the Gym)**. It coordinates nutrition, exercise, and recovery through one evolving `ContextSnapshot` and speaks natural Tamil-English (Tanglish).
 
@@ -16,7 +16,7 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 
 ## Screenshots (Live Build)
 
-| Living Plan & Full-Day Meals (`₹180` Split) | Tamil Check-In Call Voice Agent | Honest Nutrition & Quick Food Log |
+| Living Plan & Full-Day Meals (`₹180` Split) | Tamil Check-In Call Voice Agent | Nutrient Gap Rescue & 7-Day Completeness |
 | :---: | :---: | :---: |
 | ![Living Plan](docs/screenshots/living-plan.png) | ![Check-In Call](docs/screenshots/checkin-call.png) | ![Nutrition](docs/screenshots/nutrition-log.png) |
 
@@ -34,7 +34,11 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 
 ## Key Capabilities
 
-- **Cross-Domain Ripple Planning (`R1`–`R11`):** A single update (e.g., 5 hrs sleep, legs sore, 30 min available, ₹70 dinner budget) causally adapts **both** today's workout and dinner priorities from the same deterministic `snapshot_hash`.
+- **Cross-Domain Ripple Planning (`R1`–`R11`):** A single update (e.g., 5 hrs sleep, legs sore, 30 min available, ₹70 dinner budget) causally adapts **both** today's workout and dinner priorities from the same deterministic `snapshot_hash`. Includes inline **click-to-edit Time & Dinner Budget popovers** and an inline **`Clear pain`** action directly inside `Red Readiness` on `Living Plan`.
+- **What-If Ripple Impact Simulator (Read-Only Dry Run):** `POST /api/plan/simulate` clones the user's `ContextSnapshot` in memory and previews changes across **Workout time**, **Dinner budget**, **Gym access**, **Sleep duration**, and **Diet type** with **zero database writes** — showing live `Readiness`, `Workout`, `Dinner`, preserved constraints, and triggered rules before optionally applying time/budget/gym caps to today.
+- **Nutrient Gap Rescue (`GET /api/nutrition/gap-rescue`):** Strictly honesty-gated by `R10` (`≥ 4` complete days & `≥ 80%` mass coverage). Surfaces low-intake nutrients (e.g., Protein, Fibre, Iron) alongside affordable, diet- and allergen-safe South Indian/hostel rescues ranked by nutrient value per rupee, showing serving sizes, `+unit (% daily ref)`, `≈₹` cost, `X/80 foods tracked` uncertainty notes, and 1-tap **`+ Log`**.
+- **Adaptive Memory & Preferences (`GET /api/memory`, `POST /api/memory/preference/clear`):** Lives inside **Progress**, clearly separating **`Stated by you`** (explicit defaults & preferred exercises with `Reset` / remove) from **`Observed patterns (14d)`** (deterministic `≥ 3` repeats in 14 days with `Make default` / `Dismiss` / `Restore` and feedback counts). Includes an explicit, clearly labeled **`Load 5-day sample log`** (`POST /api/demo/seed-5d`) helper for instant hackathon demos.
+- **Warm Chalk & Graphite Design System (`v4.1`):** Anti-AI-slop, calm athletic interface (`#111110` canvas, `#181816` surface, `#22221F` elevated, `#F2F0EC` ink, restrained `#E89A3C` signal amber), upright `Plus Jakarta Sans` + `Noto Sans Tamil`, `6px` compact geometry with a `rounded-full` composer, subtle monochrome `RippleWaves` contour motif, `Show reasoning` toggle (OFF by default to keep raw rule hashes and model names out of everyday coaching copy), and a 5-item fixed mobile bottom tab bar (`390×844` zero horizontal scroll).
 - **Hero Plan Diff + Why Trace:** Inspect what changed, what stayed unchanged, which rule fired, and the exact inputs/provenance — generated deterministically, never hardcoded.
 - **Hybrid Exercise Visual Guidance (46 Exercises, 100% Offline):**
   - **8 bespoke Forest-Obsidian editorial hero illustrations** (`bb_bench`, `landmine_press`, `goblet_squat`, `db_row`, `push_up`, `glute_bridge`, `plank`, `bird_dog`) rendered natively in `#EAD8B7` champagne-sand and `#8AB870` sage green.
@@ -79,10 +83,11 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 
 ```mermaid
 flowchart TD
-    subgraph Client["Living Plan PWA (React · TS · Vite · Tailwind)"]
+    subgraph Client["Living Plan PWA — Warm Chalk & Graphite v4.1 (React · TS · Vite · Tailwind)"]
         UI["Voice / Text / Camera / Check-In Call"]
+        SIM_UI["What-If Simulator Drawer (Read-Only)"]
         CC["ConfirmCard (User Gate — Never Auto-Committed)"]
-        VIEW["Plan Diff · Train · Nutrition · Progress"]
+        VIEW["Living Plan · Nutrition + Gap Rescue · Train · Progress + Adaptive Memory"]
     end
 
     subgraph Sarvam["Sarvam AI Layer (Server-Side, Consented)"]
@@ -101,6 +106,8 @@ flowchart TD
         EVT["Append-Only Event Log (UTC Stored · IST Bucketed)"]
         SNAP["ContextSnapshot (Canonical SHA-256 Hash)"]
         PLAN["Ripple Planner (R1–R11 · NULL != 0)"]
+        GAP["Nutrient Gap Rescue (R10 Gated · Value / ₹)"]
+        MEM["Adaptive Memory (Promotions ≥3/14d + Feedback)"]
         DB[("SQLite WAL / PostgreSQL")]
     end
 
@@ -117,7 +124,12 @@ flowchart TD
     EVT --> DB
     DB --> SNAP
     SNAP --> PLAN
+    SIM_UI -. "POST /api/plan/simulate (Zero Writes)" .-> PLAN
     PLAN --> VIEW
+    DB --> GAP
+    GAP --> VIEW
+    DB --> MEM
+    MEM --> VIEW
     PLAN --> TF
     VIEW -- "On-Click" --> TRN
     TRN --> TTS
@@ -155,7 +167,7 @@ See [.agent/memory/CURRENT_STATUS.md](.agent/memory/CURRENT_STATUS.md) for the s
 *Epistemic note: Small benchmark (`n=15` realistic Tanglish/Tamil/English utterances in [eval_tanglish_results.json](scripts/smoke_out/eval_tanglish_results.json)) — useful as a regression baseline, not a statistically large-scale claim.*
 
 - **Bug-Hunt Swarm Remediation (`93d898d`, 37 files) + Voice Cloning (`f867d2c`):** Fixed async/threadpool SQLAlchemy `Session` isolation, Postgres cold-start & `IntegrityError` TOCTOU races (`register`, `seed`, `price override`, `day/complete`), proxy-aware rate limiting with TTL eviction, production `RIPPLE_SESSION_SECRET` fail-fast, `prism.py` truthy-string & Tanglish `"vali"` handling, `food_resolver.py` `fuzz.ratio >= 85` fuzzy-vs-compound guard, `stt.py` consecutive bi-gram hallucination check & MIME allowlist, `doc_ai.py` filename sanitization, `tts.py` allowlists, `pace` rounding & optional **Sarvam Instant Voice Cloning** (`/voices/clone`, `1,000`-char guard, SHA-256 cache isolation, automatic `bulbul:v3` fallback), IST (`+05:30`) date bucketing, strict `NULL != 0` aggregate macros, `X-User-Id` cookie compatibility, and `Dockerfile`/`ci.yml` `pyproject.toml` sync + `docker-build` CI job.
-- **Automated suite (`pytest`):** **70 total tests** (57 baseline + 13 bug-hunt & voice-cloning regression tests; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`) — includes full E2E synthetic Arun scenario (`test_e2e_arun_ripple.py`), check-in agent tests, and full-day meal split tests.
+- **Automated suite (`pytest`):** **74 total tests** (57 baseline + 13 bug-hunt & voice-cloning regressions + 3 new feature tests in `test_three_features.py` covering Gap Rescue `R10` honesty gate, read-only `/api/plan/simulate` zero-DB-write guarantee, Adaptive Memory inspect/restore, and idempotent 5-day demo seed; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`).
 - **Offline / `degraded_manual` check:** Verified (`SARVAM_API_KEY=""` → `sarvam_mode: "degraded_manual"`, planner, Nutrition, Exercise Visuals, and Progress all continue working).
 - **Datasets verified:** **80 foods** (`IFCT_2017_USDA_cooked_est`, `0` missing source/version, `54` honest `NULL` nutrient cells) and **46 exercises**.
 - **Frontend build:** `tsc -b && vite build` clean (`0` TS errors, `dist/` served single-origin by FastAPI at `/`).
