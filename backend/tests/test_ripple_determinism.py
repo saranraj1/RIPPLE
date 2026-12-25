@@ -76,32 +76,48 @@ def test_cross_domain_recovery_and_constraint_ripple(db_session):
 
 
 def test_constraint_scope_precedence_today_beats_later_standing(db_session):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    t_early = now.replace(hour=0, minute=1, second=0, microsecond=0)
+    t_late = t_early + timedelta(minutes=30)
+    t_yesterday = now - timedelta(days=1)
+
     append_event(
         db_session,
         user_id=DEMO_USER_ID,
         event_type="constraint_set",
         payload={"type": "time_min", "value": 30, "scope": "today", "applies_to": "workout"},
-        occurred_at="2026-12-25T08:00:00+00:00",
+        occurred_at=t_early.isoformat(),
     )
     append_event(
         db_session,
         user_id=DEMO_USER_ID,
         event_type="constraint_set",
         payload={"type": "time_min", "value": 90, "scope": "standing", "applies_to": "workout"},
-        occurred_at="2026-12-25T09:00:00+00:00",
+        occurred_at=t_late.isoformat(),
+    )
+    # Yesterday's 'today' override MUST expire and NOT win over standing/today
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="constraint_set",
+        payload={"type": "budget_inr", "value": 40, "scope": "today", "applies_to": "dinner"},
+        occurred_at=t_yesterday.isoformat(),
     )
     append_event(
         db_session,
         user_id=DEMO_USER_ID,
         event_type="workout_logged",
         payload={"muscle": "chest", "when": "yesterday"},
-        occurred_at="2026-12-24T18:00:00+00:00",
+        occurred_at=t_yesterday.isoformat(),
     )
     db_session.commit()
 
     snap = build_snapshot(db_session, DEMO_USER_ID)
     assert snap.constraints.time_min == 30
     assert snap.provenance["time_min"].endswith(":today")
+    assert snap.constraints.budget_inr == 120.0  # yesterday's ₹40 expired
     assert "chest" in snap.recent_muscles
 
 

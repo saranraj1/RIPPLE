@@ -94,9 +94,12 @@ def build_workout_session(
                 ],
                 "estimated_min": round(est, 1),
                 "superset_applied": False,
+                "volume_accounting": {"core": 0.5},
                 "excluded_by_pain": excluded_by_pain,
                 "pain_regions": pain_regions,
                 "removed_for_recovery": [e.name for e in all_ex if e.is_compound][:2],
+                "preferred_active": len({p for p in (preferred_exercises or set()) if p}) > 0,
+                "override_items": [],
                 "heuristic_note": "S(e) is an experimental engineering heuristic, not validated physiology.",
             }
 

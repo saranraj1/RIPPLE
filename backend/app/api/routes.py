@@ -396,6 +396,10 @@ def confirm_interpretation(
                     resolved_entry["slot"] = edited_item.slot
                     if edited_item.name_as_said != resolved_entry.get("name_as_said"):
                         resolved_entry["name_as_said"] = edited_item.name_as_said
+                        resolved_entry["food_id"] = None
+                        resolved_entry["food_name"] = None
+                        resolved_entry["status"] = "unresolved"
+                        resolved_entry["confidence"] = 0.0
         else:
             meal_payload_items = [m.model_dump() for m in p.meal_items]
         ev = append_event(

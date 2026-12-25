@@ -82,6 +82,7 @@ export default function App() {
   const [userLabel, setUserLabel] = useState<string | null>(null);
   const [consentAt, setConsentAt] = useState<string | null>(null);
   const [consentOpen, setConsentOpen] = useState(false);
+  const pendingParseAfterConsentRef = useRef(false);
   const [snapshotHash, setSnapshotHash] = useState<string>("");
   const [events, setEvents] = useState<StoredEvent[]>([]);
   const [transcript, setTranscript] = useState("");
@@ -129,6 +130,12 @@ export default function App() {
     setConsentAt(res.consent_sarvam_at);
     setConsentOpen(false);
     setStatusMsg("Consent recorded. Voice and Tanglish parsing enabled.");
+    if (pendingParseAfterConsentRef.current && transcript.trim()) {
+      pendingParseAfterConsentRef.current = false;
+      await handleParse();
+    } else {
+      pendingParseAfterConsentRef.current = false;
+    }
   };
 
   const handleRevokeConsent = async () => {
@@ -152,6 +159,7 @@ export default function App() {
     } catch (e) {
       const err = e as Error & { status?: number };
       if (err.status === 403) {
+        pendingParseAfterConsentRef.current = true;
         setConsentOpen(true);
       } else {
         setErrorMsg(err.message);
@@ -259,9 +267,16 @@ export default function App() {
 
   const handleDeleteAll = async () => {
     setErrorMsg(null);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
     await deleteAllData();
     setEvents([]);
     setPending(null);
+    setPromotions([]);
+    setPreferredExercises([]);
+    setTranscript("");
     setConsentAt(null);
     setSnapshotHash("");
     await loadSession();
@@ -793,7 +808,6 @@ export default function App() {
 
             {tab === "train" && !pending?.proposal && (
               <TrainView
-                key={planBundle?.plan_id || "none"}
                 planBundle={planBundle}
                 preferredExercises={preferredExercises}
                 onPreferredSaved={(ids, nextPlan) => {

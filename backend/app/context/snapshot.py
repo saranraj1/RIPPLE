@@ -57,6 +57,16 @@ def _is_within_recent_window(occurred_at: str, now_utc: datetime) -> bool:
         return False
 
 
+def _is_today_utc(occurred_at: str, today_iso: str) -> bool:
+    try:
+        dt = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).date().isoformat() == today_iso
+    except ValueError:
+        return False
+
+
 def _compute_hash(payload: dict[str, Any]) -> str:
     # Exclude wall-clock noise so identical state always hashes identically
     clean = {k: v for k, v in payload.items() if k not in {"as_of", "snapshot_hash"}}
@@ -94,6 +104,7 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
     }
     recent_muscles: list[str] = []
     now_utc = datetime.now(timezone.utc)
+    today_iso = now_utc.date().isoformat()
 
     events = db.scalars(
         select(Event)
@@ -109,6 +120,9 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
             scope = str(payload.get("scope") or "today")
             if scope not in SCOPE_PRIORITY:
                 scope = "today"
+            # Expire yesterday's/older 'today' overrides so they don't stick forever
+            if scope == "today" and not _is_today_utc(ev.occurred_at, today_iso):
+                continue
             if ctype == "time_min" and isinstance(val, (int, float)):
                 scoped_values["time_min"][scope] = (int(val), ev.provenance)
             elif ctype == "budget_inr" and isinstance(val, (int, float)):
