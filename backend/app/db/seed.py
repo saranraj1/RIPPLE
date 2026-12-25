@@ -59,7 +59,7 @@ def seed_foods(db: Session) -> int:
                     grams_per_unit=float(item["grams_per_unit"]),
                     approx_price_inr=float(item["approx_price_inr"]),
                     price_source="manual_estimate",
-                    source_name=item.get("source_name", "IFCT_2017_est_seed"),
+                    source_name=item.get("source_name", "IFCT_2017_USDA_cooked_est"),
                     source_version=item.get("source_version", "2026.12-mvp"),
                 )
             )
@@ -86,7 +86,7 @@ def seed_foods(db: Session) -> int:
                         food_id=fid,
                         nutrient_code=code,
                         per_100g=None if val is None else float(val),
-                        source_name=item.get("source_name", "IFCT_2017_est_seed"),
+                        source_name=item.get("source_name", "IFCT_2017_USDA_cooked_est"),
                         source_version=item.get("source_version", "2026.12-mvp"),
                     )
                 )

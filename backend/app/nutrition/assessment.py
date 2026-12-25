@@ -17,9 +17,10 @@ MIN_COMPLETE_DAYS_7D = 4
 MIN_MASS_COVERAGE_PCT = 80.0
 LOW_RATIO_THRESHOLD = 0.75
 
-# Reference values (adult Indian male moderate reference approximations for prototype)
+# ICMR-NIN 2020 RDAs for adult Indian male (65 kg reference, sedentary).
+# Note: protein_g is set to 60.0 g prototype goal (+6 g above 54.0 g sedentary RDA) for muscle-gain persona.
 PROTOTYPE_REFERENCE_VALUES: dict[str, float] = {
-    "protein_g": 60.0,
+    "protein_g": 60.0,  # ICMR-NIN 2020 sedentary RDA is 54.0 g/day (0.83 g/kg x 65 kg)
     "carbs_g": 250.0,
     "fat_g": 60.0,
     "fibre_g": 30.0,
