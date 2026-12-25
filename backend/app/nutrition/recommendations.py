@@ -167,10 +167,50 @@ def suggest_budget_meals(
         else:
             solid_main_count += 1
 
+    # Pass 0: Pick one diet-authentic anchor item when affordable within budget_inr
+    # so switching diet preference (vegan / vegetarian / eggetarian / non_veg) produces
+    # genuinely distinct, budget-respecting meals instead of always picking the cheapest vegan legume.
+    def _food_tags(food: Food) -> set[str]:
+        return {t.lower() for t in json.loads(food.diet_tags_json or "[]")}
+
+    anchor_tag: str | None = (
+        "meat"
+        if diet == "non_veg"
+        else "egg"
+        if diet == "eggetarian"
+        else "dairy"
+        if diet == "vegetarian"
+        else None
+    )
+    if anchor_tag is not None:
+        anchor_candidates = [
+            f
+            for f in ranked
+            if anchor_tag in _food_tags(f)
+            and f.approx_price_inr <= budget_inr
+            and not (anchor_tag == "dairy" and f.id in {"tea_milk", "buttermilk"})
+        ]
+        if anchor_candidates:
+            # Prefer highest nutrient density (especially protein/serving) within the user's budget
+            anchor_candidates.sort(
+                key=lambda f: (
+                    -sum(
+                        ((f.grams_per_unit / 100.0) * (nutrients.get(f.id, {}).get(c) or 0.0))
+                        / max(PROTOTYPE_REFERENCE_VALUES.get(c, 1.0), 1e-6)
+                        for c in priorities
+                    ),
+                    f.approx_price_inr,
+                    f.id,
+                )
+            )
+            _add_food(anchor_candidates[0])
+
     # Pass 1: pick up to 2 solid main items (egg/legume/tiffin/hostel_meal/meat_fish) so dinner is a real meal
     for f in ranked:
         if solid_main_count >= 2 or len(chosen) >= 3:
             break
+        if any(c["food_id"] == f.id for c in chosen):
+            continue
         if f.category == "dairy":
             continue
         if total_cost + f.approx_price_inr > budget_inr:
