@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import Event
+
+VALID_EVENT_TYPES = {
+    "meal_logged",
+    "workout_logged",
+    "readiness_reported",
+    "constraint_set",
+    "feedback_given",
+    "safety_flag_raised",
+}
+
+
+def append_event(
+    db: Session,
+    *,
+    user_id: str,
+    event_type: str,
+    payload: dict[str, Any],
+    provenance: str = "user_stated",
+    occurred_at: str | None = None,
+) -> Event:
+    if event_type not in VALID_EVENT_TYPES:
+        raise ValueError(f"Unsupported event_type: {event_type}")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    ev = Event(
+        id=f"ev_{uuid.uuid4().hex[:16]}",
+        user_id=user_id,
+        event_type=event_type,
+        payload_json=json.dumps(payload, ensure_ascii=False),
+        provenance=provenance,
+        occurred_at=occurred_at or now_iso,
+        created_at=now_iso,
+    )
+    db.add(ev)
+    db.flush()
+    return ev
+
+
+def list_user_events(db: Session, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    rows = db.scalars(
+        select(Event)
+        .where(Event.user_id == user_id)
+        .order_by(Event.occurred_at.desc(), Event.created_at.desc())
+        .limit(limit)
+    ).all()
+    return [
+        {
+            "id": r.id,
+            "event_type": r.event_type,
+            "payload": json.loads(r.payload_json),
+            "provenance": r.provenance,
+            "occurred_at": r.occurred_at,
+        }
+        for r in rows
+    ]
