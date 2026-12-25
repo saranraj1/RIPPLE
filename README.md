@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
 
-**Live App:** https://ripple-hj5b.onrender.com · **10 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **69 Tests Passing** · **Docker + CI Verified**
+**Live App:** https://ripple-hj5b.onrender.com · **10 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **70 Tests Passing** · **Docker + CI Verified**
 
 RIPPLE is an adaptive, context-aware personal fitness intelligence system built for the **Sarvam AI Year-End Hackathon (Track 02: Hit the Gym)**. It coordinates nutrition, exercise, and recovery through one evolving `ContextSnapshot` and speaks natural Tamil-English (Tanglish).
 
@@ -60,7 +60,7 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 | :--- | :---: | :--- | :--- | :--- |
 | **Sarvam 105B** | Live | `sarvam/llm.py`, `interpret/extraction.py`, `interpret/onboarding.py` | Living Plan parser & 1-Sentence Onboarding | Manual form entry |
 | **Saaras v4** | Live | `sarvam/stt.py` · `POST /api/voice/transcribe` | Sticky `MicBar` push-to-talk | Text input |
-| **Bulbul v3** | Live | `sarvam/tts.py` · `POST /api/tts` | Plan Diff `Listen`, Exercise Guide & Coach cues | On-screen text |
+| **Bulbul v3** | Live | `sarvam/tts.py` · `POST /api/tts` | Plan Diff `Listen`, Exercise Guide & Coach cues (optional **Instant Voice Cloning** via `SARVAM_CLONED_VOICE_ID` → `/voices/clone`) | On-screen text / `bulbul:v3` fallback |
 | **Mayura Translate** | Live | `sarvam/translate.py` · `POST /api/tts`, `/api/progress/recap` | Settings 10-language selector | Original English/Tamil text |
 | **Document AI** | Live | `sarvam/doc_ai.py` · `POST /api/document/parse` | Nutrition → **Scan Menu / Label** | Quick food search / paste |
 | **Dictate** | Live | `sarvam/dictate.py` · `POST /api/voice/dictate` | Onboarding **Dictate** & Train **Mid-Workout Coach** | Text input |
@@ -103,8 +103,8 @@ See [.agent/memory/CURRENT_STATUS.md](.agent/memory/CURRENT_STATUS.md) for the s
 
 *Epistemic note: Small benchmark (`n=15` realistic Tanglish/Tamil/English utterances in [eval_tanglish_results.json](scripts/smoke_out/eval_tanglish_results.json)) — useful as a regression baseline, not a statistically large-scale claim.*
 
-- **Bug-Hunt Swarm Remediation (`93d898d`, 37 files):** Fixed async/threadpool SQLAlchemy `Session` isolation, Postgres cold-start & `IntegrityError` TOCTOU races (`register`, `seed`, `price override`, `day/complete`), proxy-aware rate limiting with TTL eviction, production `RIPPLE_SESSION_SECRET` fail-fast, `prism.py` truthy-string & Tanglish `"vali"` handling, `food_resolver.py` `fuzz.ratio >= 85` fuzzy-vs-compound guard, `stt.py` consecutive bi-gram hallucination check & MIME allowlist, `doc_ai.py` filename sanitization, `tts.py` allowlists & `pace` rounding, IST (`+05:30`) date bucketing, strict `NULL != 0` aggregate macros, `X-User-Id` cookie compatibility, and `Dockerfile`/`ci.yml` `pyproject.toml` sync + `docker-build` CI job.
-- **Automated suite (`pytest`):** **69 total tests** (57 baseline + 12 new bug-hunt regression tests; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`) — includes full E2E synthetic Arun scenario (`test_e2e_arun_ripple.py`), check-in agent tests, and full-day meal split tests.
+- **Bug-Hunt Swarm Remediation (`93d898d`, 37 files) + Voice Cloning (`f867d2c`):** Fixed async/threadpool SQLAlchemy `Session` isolation, Postgres cold-start & `IntegrityError` TOCTOU races (`register`, `seed`, `price override`, `day/complete`), proxy-aware rate limiting with TTL eviction, production `RIPPLE_SESSION_SECRET` fail-fast, `prism.py` truthy-string & Tanglish `"vali"` handling, `food_resolver.py` `fuzz.ratio >= 85` fuzzy-vs-compound guard, `stt.py` consecutive bi-gram hallucination check & MIME allowlist, `doc_ai.py` filename sanitization, `tts.py` allowlists, `pace` rounding & optional **Sarvam Instant Voice Cloning** (`/voices/clone`, `1,000`-char guard, SHA-256 cache isolation, automatic `bulbul:v3` fallback), IST (`+05:30`) date bucketing, strict `NULL != 0` aggregate macros, `X-User-Id` cookie compatibility, and `Dockerfile`/`ci.yml` `pyproject.toml` sync + `docker-build` CI job.
+- **Automated suite (`pytest`):** **70 total tests** (57 baseline + 13 bug-hunt & voice-cloning regression tests; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`) — includes full E2E synthetic Arun scenario (`test_e2e_arun_ripple.py`), check-in agent tests, and full-day meal split tests.
 - **Offline / `degraded_manual` check:** Verified (`SARVAM_API_KEY=""` → `sarvam_mode: "degraded_manual"`, planner, Nutrition, Exercise Visuals, and Progress all continue working).
 - **Datasets verified:** **80 foods** (`IFCT_2017_USDA_cooked_est`, `0` missing source/version, `54` honest `NULL` nutrient cells) and **46 exercises**.
 - **Frontend build:** `tsc -b && vite build` clean (`0` TS errors, `dist/` served single-origin by FastAPI at `/`).
