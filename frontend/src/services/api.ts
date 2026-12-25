@@ -130,6 +130,24 @@ export async function searchFoodsApi(q: string): Promise<{ total?: number; items
   return handleJson(res);
 }
 
+export async function updateFoodPriceApi(
+  foodId: string,
+  approx_price_inr: number
+): Promise<{
+  food_id: string;
+  name: string;
+  approx_price_inr: number;
+  price_source: string;
+  plan_bundle: PlanBundle | null;
+}> {
+  const res = await fetch(`/api/foods/${encodeURIComponent(foodId)}/price`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify({ approx_price_inr }),
+  });
+  return handleJson(res);
+}
+
 export async function logMealApi(
   foodId: string,
   qty: number,

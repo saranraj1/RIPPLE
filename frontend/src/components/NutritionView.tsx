@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from "react";
-import { Bone, Calendar, Check, Droplet, Info, Plus, Search, Sun } from "lucide-react";
+import { Bone, Calendar, Check, Droplet, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
   fetchNutritionAssessment,
   fetchNutritionDay,
   logMealApi,
   searchFoodsApi,
   toggleDayComplete,
+  updateFoodPriceApi,
 } from "../services/api";
 import type {
   FoodSearchItem,
   NutritionAssessmentResponse,
   NutritionDayResponse,
+  PlanBundle,
 } from "../types/api";
 
 const NUTRIENT_LABELS: Record<string, string> = {
@@ -56,14 +58,18 @@ const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) =>
 
 interface Props {
   refreshToken: number;
+  onPlanUpdated?: (pb: PlanBundle) => void;
 }
 
-export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
+export const NutritionView: React.FC<Props> = ({ refreshToken, onPlanUpdated }) => {
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
   const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<FoodSearchItem[]>([]);
   const [foodTotal, setFoodTotal] = useState<number | null>(null);
+  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
+  const [priceDraft, setPriceDraft] = useState("");
+  const [priceNote, setPriceNote] = useState<string | null>(null);
   const [slot, setSlot] = useState("lunch");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +119,35 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not log meal.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSavePrice = async (food: FoodSearchItem) => {
+    const val = Number(priceDraft);
+    if (!Number.isFinite(val) || val <= 0 || val > 5000) {
+      setError("Enter a valid price between ₹1 and ₹5,000.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await updateFoodPriceApi(food.id, val);
+      setResults((prev) =>
+        prev.map((item) =>
+          item.id === food.id ? { ...item, approx_price_inr: res.approx_price_inr } : item
+        )
+      );
+      setEditingPriceId(null);
+      setPriceDraft("");
+      setPriceNote(`Updated ${res.name} price to ₹${res.approx_price_inr}. Dinner plan recalculated.`);
+      if (res.plan_bundle && onPlanUpdated) {
+        onPlanUpdated(res.plan_bundle);
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update price.");
     } finally {
       setBusy(false);
     }
@@ -350,30 +385,91 @@ export const NutritionView: React.FC<Props> = ({ refreshToken }) => {
           </div>
         </div>
 
+        {priceNote && (
+          <div className="mt-3 rounded-xl border border-sage/35 bg-sage-soft px-3 py-2 text-xs text-sage">
+            {priceNote}
+          </div>
+        )}
+
         {results.length > 0 && (
           <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {results.map((f) => (
-              <li
-                key={f.id}
-                className="flex items-center justify-between rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs"
-              >
-                <div>
-                  <p className="font-medium text-ink">{f.name}</p>
-                  <p className="text-ink-muted tabular-nums">
-                    1 {f.serving_unit} ({f.grams_per_unit} g) · ≈ ₹{f.approx_price_inr}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleAdd(f)}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-ember px-3 py-1 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-40"
+            {results.map((f) => {
+              const isEditing = editingPriceId === f.id;
+              return (
+                <li
+                  key={f.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-canvas px-3 py-2 text-xs"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add
-                </button>
-              </li>
-            ))}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-ink">{f.name}</p>
+                    {isEditing ? (
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <span className="text-ink-muted">₹</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={5000}
+                          step="1"
+                          value={priceDraft}
+                          onChange={(e) => setPriceDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") handleSavePrice(f);
+                            if (e.key === "Escape") setEditingPriceId(null);
+                          }}
+                          aria-label={`Price in INR for ${f.name}`}
+                          className="w-20 rounded-lg border border-ember/50 bg-surface-inner px-2 py-0.5 text-xs text-ink tabular-nums focus:outline-none"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleSavePrice(f)}
+                          className="rounded-md bg-ember px-2 py-0.5 text-[11px] font-semibold text-[#140E05] disabled:opacity-40"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingPriceId(null)}
+                          className="rounded-md p-0.5 text-ink-muted hover:text-ink"
+                          aria-label="Cancel price edit"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="flex items-center gap-1.5 text-ink-muted tabular-nums">
+                        <span>
+                          1 {f.serving_unit} ({f.grams_per_unit} g) · ≈ ₹{f.approx_price_inr}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPriceId(f.id);
+                            setPriceDraft(String(f.approx_price_inr));
+                            setPriceNote(null);
+                          }}
+                          aria-label={`Edit price for ${f.name}`}
+                          className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] text-ember hover:bg-ember/10"
+                        >
+                          <Pencil className="h-2.5 w-2.5" />
+                          Edit
+                        </button>
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleAdd(f)}
+                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full bg-ember px-3 py-1 text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-40"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

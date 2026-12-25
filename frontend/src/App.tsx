@@ -826,7 +826,15 @@ export default function App() {
               </>
             )}
 
-            {tab === "nutrition" && !pending?.proposal && <NutritionView refreshToken={nutritionRefresh} />}
+            {tab === "nutrition" && !pending?.proposal && (
+              <NutritionView
+                refreshToken={nutritionRefresh}
+                onPlanUpdated={(pb) => {
+                  setPlanBundle(pb);
+                  setSnapshotHash(pb.snapshot_hash);
+                }}
+              />
+            )}
 
             {tab === "train" && !pending?.proposal && (
               <TrainView

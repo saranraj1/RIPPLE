@@ -121,3 +121,40 @@ def test_budget_dinner_includes_solid_mains_and_caps_dairy(db_session):
     assert len(dairy) <= 1
     for item in dinner["items"]:
         assert item["food_id"] not in {"oats_porridge", "tea_milk", "banana", "apple", "orange", "poha"}
+
+
+def test_editable_food_price_persists_and_updates_budget_math(tmp_path):
+    from fastapi.testclient import TestClient
+    from app.db.session import get_db
+    from app.main import app
+
+    engine = _make_engine(f"sqlite:///{(tmp_path / 'price.db').as_posix()}")
+    init_db(engine)
+    Session = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+    def _override():
+        db = Session()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = _override
+    with Session() as db:
+        seed_foods(db)
+        ensure_demo_user(db, with_history=False)
+    with TestClient(app) as client:
+        res = client.patch("/api/foods/idli/price", json={"approx_price_inr": 18})
+        assert res.status_code == 200
+        assert res.json()["approx_price_inr"] == 18.0
+        assert res.json()["price_source"] == "user_override"
+
+        # Invalid price rejected
+        bad = client.patch("/api/foods/idli/price", json={"approx_price_inr": -5})
+        assert bad.status_code == 422
+
+        # Missing food returns 404
+        miss = client.patch("/api/foods/nonexistent/price", json={"approx_price_inr": 10})
+        assert miss.status_code == 404
+    app.dependency_overrides.clear()
+    engine.dispose()

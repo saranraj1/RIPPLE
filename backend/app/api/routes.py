@@ -106,6 +106,10 @@ class ConstraintPromotionRequest(BaseModel):
     action: str = Field(pattern="^(accept|dismiss)$")
 
 
+class FoodPriceUpdateRequest(BaseModel):
+    approx_price_inr: float = Field(gt=0, le=5000)
+
+
 class TTSRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2500)
     language_code: str = "ta-IN"
@@ -486,6 +490,32 @@ def foods_search(
 ) -> dict[str, Any]:
     total = db.query(Food).count()
     return {"query": q, "total": total, "items": search_foods(db, q, limit=limit)}
+
+
+@router.patch("/foods/{food_id}/price")
+def update_food_price(
+    food_id: str,
+    body: FoodPriceUpdateRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    food = db.get(Food, food_id)
+    if food is None:
+        raise HTTPException(status_code=404, detail=f"Food not found: {food_id}")
+    food.approx_price_inr = round(float(body.approx_price_inr), 1)
+    food.price_source = "user_override"
+    db.commit()
+    plan_bundle = None
+    uid = (x_user_id or DEMO_USER_ID).strip()
+    if db.get(User, uid) is not None and db.get(Profile, uid) is not None:
+        plan_bundle = _persist_new_plan(db, uid)
+    return {
+        "food_id": food.id,
+        "name": food.name,
+        "approx_price_inr": food.approx_price_inr,
+        "price_source": food.price_source,
+        "plan_bundle": plan_bundle,
+    }
 
 
 @router.post("/meals")
