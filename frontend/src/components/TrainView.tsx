@@ -614,7 +614,7 @@ export const TrainView: React.FC<Props> = ({
                     </p>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{active.cues}</p>
                     {!isSwapped && ex.is_override && ex.override_reason && (
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-xs text-amber">
+                      <div className="mt-2.5 flex flex-col gap-2 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-xs text-amber sm:flex-row sm:items-center sm:justify-between">
                         <span>{ex.override_reason}</span>
                         <button
                           type="button"

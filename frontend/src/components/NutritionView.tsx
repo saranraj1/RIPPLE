@@ -536,9 +536,9 @@ export const NutritionView: React.FC<Props> = ({
               return (
                 <li
                   key={f.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-canvas px-3 py-2 text-xs"
+                  className="flex flex-col gap-2 rounded-xl border border-hairline bg-canvas px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 sm:flex-1">
                     <p className="truncate font-medium text-ink">{f.name}</p>
                     {isEditing ? (
                       <div className="mt-1 flex items-center gap-1.5">

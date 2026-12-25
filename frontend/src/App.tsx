@@ -217,15 +217,29 @@ export default function App() {
     setSessionState("ready");
   }, []);
 
+  const restoreSessionSafe = async (): Promise<DemoSessionResponse> => {
+    try {
+      return await fetchCurrentSession();
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      // Only fall back to demo on an explicit 401 (no valid session).
+      // Never silently overwrite a real user's account cookie on network drops, aborts, or 5xx errors.
+      if (status === 401) {
+        return await startDemoSession();
+      }
+      await new Promise((r) => window.setTimeout(r, 450));
+      return await fetchCurrentSession();
+    }
+  };
+
   const loadSession = useCallback(async () => {
     setErrorMsg(null);
     setSessionState("loading");
     try {
-      const restorePromise = fetchCurrentSession().catch(() => startDemoSession());
       const [h, langsRes, s] = await Promise.all([
         fetchHealth(),
         fetchLanguages().catch(() => ({ items: [] as LanguageOption[] })),
-        restorePromise,
+        restoreSessionSafe(),
       ]);
       if (langsRes.items.length > 0) {
         languagesRef.current = langsRes.items;
@@ -1395,10 +1409,10 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-hairline bg-surface-inner p-4 text-xs">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface-inner p-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="min-w-0 sm:flex-1">
                     <p className="text-sm font-semibold text-ink">Preferred Interaction Language</p>
-                    <p className="mt-0.5 text-ink-muted">
+                    <p className="mt-0.5 leading-relaxed text-ink-muted">
                       Controls Sarvam Mayura translation &amp; Bulbul v3 voice cues across Plan Diff and Exercise Guides (10 Indian languages + English).
                     </p>
                   </div>
@@ -1406,7 +1420,7 @@ export default function App() {
                     aria-label="Preferred interaction language"
                     value={preferredLanguage}
                     onChange={(e) => handleLanguageChange(e.target.value)}
-                    className="min-h-[38px] rounded-xl border border-hairline bg-canvas px-3 text-xs text-champagne focus:border-ember focus:outline-none"
+                    className="min-h-[40px] w-full shrink-0 rounded-xl border border-hairline bg-canvas px-3 text-xs text-champagne focus:border-ember focus:outline-none sm:w-auto"
                   >
                     {languages.map((l) => (
                       <option key={l.code} value={l.code}>
@@ -1416,18 +1430,28 @@ export default function App() {
                   </select>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-hairline bg-surface-inner p-4 text-xs">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface-inner p-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="min-w-0 sm:flex-1">
                     <p className="text-sm font-semibold text-ink">Sarvam AI Consent</p>
-                    <p className="mt-0.5 text-ink-muted">
-                      {consentAt ? `Granted at ${consentAt}` : "Not granted yet (manual mode only)"}
+                    <p className="mt-0.5 leading-relaxed text-ink-muted">
+                      {consentAt
+                        ? (() => {
+                            const d = new Date(consentAt);
+                            return Number.isNaN(d.getTime())
+                              ? `Granted at ${consentAt}`
+                              : `Granted on ${d.toLocaleString(undefined, {
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                })}`;
+                          })()
+                        : "Not granted yet (manual mode only)"}
                     </p>
                   </div>
                   {consentAt ? (
                     <button
                       type="button"
                       onClick={handleRevokeConsent}
-                      className="min-h-[40px] rounded-full bg-ember px-5 py-2 text-xs font-semibold text-[#140E05] hover:bg-ember-hover"
+                      className="min-h-[40px] w-full shrink-0 rounded-full bg-ember px-5 py-2 text-xs font-semibold text-[#140E05] hover:bg-ember-hover sm:w-auto"
                     >
                       Revoke Consent
                     </button>
@@ -1435,24 +1459,24 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setConsentOpen(true)}
-                      className="min-h-[40px] rounded-full bg-ember px-5 py-2 text-xs font-semibold text-[#140E05] hover:bg-ember-hover"
+                      className="min-h-[40px] w-full shrink-0 rounded-full bg-ember px-5 py-2 text-xs font-semibold text-[#140E05] hover:bg-ember-hover sm:w-auto"
                     >
                       Review Consent
                     </button>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-hairline bg-surface-inner p-4 text-xs">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface-inner p-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="min-w-0 sm:flex-1">
                     <p className="text-sm font-semibold text-ink">Data Control</p>
-                    <p className="mt-0.5 text-ink-muted">
-                      Permanently delete your logged meals, workouts, plans, and locally stored SQLite data.
+                    <p className="mt-0.5 leading-relaxed text-ink-muted">
+                      Permanently delete your logged meals, workouts, plans, and stored account data.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleDeleteAll}
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-danger/45 bg-danger/10 px-5 py-2 text-xs font-semibold text-danger hover:bg-danger/20"
+                    className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center gap-2 rounded-full border border-danger/45 bg-danger/10 px-5 py-2 text-xs font-semibold text-danger hover:bg-danger/20 sm:w-auto"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Delete All My Data
