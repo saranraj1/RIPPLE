@@ -166,4 +166,83 @@ export interface ConfirmResponse {
   events_created: string[];
   snapshot_hash: string;
   events: StoredEvent[];
+  plan_bundle?: PlanBundle;
+}
+
+export interface WorkoutItem {
+  id: string;
+  name: string;
+  primary_muscles: string[];
+  secondary_muscles: string[];
+  sets: number;
+  reps: string;
+  rir: string;
+  is_compound: boolean;
+  est_min: number;
+  cues: string;
+}
+
+export interface DinnerItem {
+  food_id: string;
+  name: string;
+  qty: number;
+  unit: string;
+  approx_price_inr: number;
+  protein_g: number;
+}
+
+export interface TraceEntry {
+  rule_id: string;
+  domain: string;
+  trigger: string;
+  effect: string;
+  provenance: string;
+  assumption: string;
+}
+
+export interface PlanDiff {
+  has_previous: boolean;
+  workout_added: { id: string; name: string; sets: number; reps: string }[];
+  workout_removed: { id: string; name: string }[];
+  workout_modified: { id: string; name: string; field: string; from: number; to: number }[];
+  workout_duration_min: { from: number; to: number };
+  dinner_price_inr: { from: number; to: number };
+  dinner_changed: boolean;
+  preserved: string[];
+}
+
+export interface PlanData {
+  rules_version: string;
+  snapshot_hash: string;
+  readiness: { level: "green" | "amber" | "red"; reasons: string[]; note: string };
+  constraints: { time_min: number; budget_inr: number; gym_ok: boolean; equipment: string[] };
+  workout: {
+    focus: string;
+    items: WorkoutItem[];
+    estimated_min: number;
+    superset_applied: boolean;
+    excluded_by_pain: string[];
+    removed_for_recovery: string[];
+    heuristic_note: string;
+  };
+  dinner: {
+    items: DinnerItem[];
+    approx_price_inr: number;
+    budget_inr: number;
+    budget_shortfall: boolean;
+    macros: { kcal: number; protein_g: number; carbs_g: number; fat_g: number };
+    price_note: string;
+  };
+  preserved: string[];
+  tamil_summary?: string;
+}
+
+export interface PlanBundle {
+  plan_id: string;
+  snapshot_hash: string;
+  rules_version: string;
+  plan: PlanData;
+  previous_plan: PlanData | null;
+  diff: PlanDiff;
+  trace: TraceEntry[];
 }

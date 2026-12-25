@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass
+class TraceEntry:
+    rule_id: str
+    domain: str
+    trigger: str
+    effect: str
+    provenance: str = "user_stated"
+    assumption: str = "Prototype engineering heuristic."
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "rule_id": self.rule_id,
+            "domain": self.domain,
+            "trigger": self.trigger,
+            "effect": self.effect,
+            "provenance": self.provenance,
+            "assumption": self.assumption,
+        }
+
+
+@dataclass
+class TraceLog:
+    entries: list[TraceEntry] = field(default_factory=list)
+
+    def add(self, entry: TraceEntry) -> None:
+        self.entries.append(entry)
+
+    def to_list(self) -> list[dict[str, str]]:
+        return [e.to_dict() for e in self.entries]
+
+
+def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, Any]) -> dict[str, Any]:
+    if not previous_plan:
+        return {
+            "has_previous": False,
+            "workout_added": [],
+            "workout_removed": [],
+            "workout_modified": [],
+            "workout_duration_min": {
+                "from": new_plan["workout"]["estimated_min"],
+                "to": new_plan["workout"]["estimated_min"],
+            },
+            "dinner_price_inr": {
+                "from": new_plan["dinner"]["approx_price_inr"],
+                "to": new_plan["dinner"]["approx_price_inr"],
+            },
+            "dinner_changed": False,
+            "preserved": new_plan.get("preserved", []),
+        }
+
+    prev_ex = {e["id"]: e for e in previous_plan["workout"]["items"]}
+    new_ex = {e["id"]: e for e in new_plan["workout"]["items"]}
+
+    added = [{"id": eid, "name": e["name"], "sets": e["sets"], "reps": e["reps"]} for eid, e in new_ex.items() if eid not in prev_ex]
+    removed = [{"id": eid, "name": e["name"]} for eid, e in prev_ex.items() if eid not in new_ex]
+    modified = []
+    for eid, e in new_ex.items():
+        if eid in prev_ex and prev_ex[eid]["sets"] != e["sets"]:
+            modified.append({"id": eid, "name": e["name"], "field": "sets", "from": prev_ex[eid]["sets"], "to": e["sets"]})
+
+    prev_dinner_ids = [i["food_id"] for i in previous_plan["dinner"]["items"]]
+    new_dinner_ids = [i["food_id"] for i in new_plan["dinner"]["items"]]
+
+    return {
+        "has_previous": True,
+        "workout_added": added,
+        "workout_removed": removed,
+        "workout_modified": modified,
+        "workout_duration_min": {
+            "from": previous_plan["workout"]["estimated_min"],
+            "to": new_plan["workout"]["estimated_min"],
+        },
+        "dinner_price_inr": {
+            "from": previous_plan["dinner"]["approx_price_inr"],
+            "to": new_plan["dinner"]["approx_price_inr"],
+        },
+        "dinner_changed": prev_dinner_ids != new_dinner_ids,
+        "dinner_from": [i["name"] for i in previous_plan["dinner"]["items"]],
+        "dinner_to": [i["name"] for i in new_plan["dinner"]["items"]],
+        "preserved": new_plan.get("preserved", []),
+    }

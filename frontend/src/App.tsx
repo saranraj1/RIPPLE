@@ -35,10 +35,18 @@ import {
   confirmInterpretation,
   deleteAllData,
   fetchHealth,
+  fetchPlanToday,
   interpretText,
+  replanToday,
   startDemoSession,
 } from "./services/api";
-import type { InterpretResponse, ResolvedMealItem, RippleExtractionProposal, StoredEvent } from "./types/api";
+import type {
+  InterpretResponse,
+  PlanBundle,
+  ResolvedMealItem,
+  RippleExtractionProposal,
+  StoredEvent,
+} from "./types/api";
 
 type TabKey = "living" | "nutrition" | "train" | "progress" | "settings";
 
@@ -74,6 +82,8 @@ export default function App() {
   const [pending, setPending] = useState<InterpretResponse | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [planBundle, setPlanBundle] = useState<PlanBundle | null>(null);
+  const [replanning, setReplanning] = useState(false);
 
   const loadSession = async () => {
     setErrorMsg(null);
@@ -83,6 +93,8 @@ export default function App() {
     setConsentAt(s.profile.consent_sarvam_at);
     setSnapshotHash(s.snapshot_hash);
     setEvents(s.events);
+    const pb = await fetchPlanToday();
+    setPlanBundle(pb);
   };
 
   useEffect(() => {
@@ -139,10 +151,29 @@ export default function App() {
     );
     setSnapshotHash(res.snapshot_hash);
     setEvents(res.events);
+    if (res.plan_bundle) {
+      setPlanBundle(res.plan_bundle);
+    }
     setPending(null);
     setTranscript("");
     setNutritionRefresh((n) => n + 1);
-    setStatusMsg(`Saved ${res.events_created.length} event(s). Context snapshot updated.`);
+    setStatusMsg(`Saved ${res.events_created.length} event(s). Plan & diff recalculated.`);
+  };
+
+  const handleToggleGym = async () => {
+    if (!planBundle) return;
+    setReplanning(true);
+    try {
+      const nextGymOk = !planBundle.plan.constraints.gym_ok;
+      const pb = await replanToday({ gym_ok: nextGymOk });
+      setPlanBundle(pb);
+      setSnapshotHash(pb.snapshot_hash);
+      setStatusMsg(nextGymOk ? "Gym set to open — gym movements restored." : "Gym closed (R3) — swapped to home-suitable exercises.");
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Could not replan.");
+    } finally {
+      setReplanning(false);
+    }
   };
 
   const handleDeleteAll = async () => {
@@ -308,225 +339,277 @@ export default function App() {
                   <div className="mt-2 h-1 w-20 rounded-full bg-volt" aria-hidden="true" />
                 </div>
 
-                {/* Unified Status & Constraints Strip */}
-                <div className="ripple-card grid grid-cols-1 divide-y divide-white/10 rounded-2xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-                  <div className="flex items-center gap-3 px-4 py-3.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-amber/40 bg-amber/10 text-amber">
-                      <Activity className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-amber">Amber Readiness</p>
-                      <p className="truncate text-xs text-ink-muted">5h sleep, legs sore</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2.5 px-4 py-3.5">
-                    <Timer className="h-4 w-4 shrink-0 text-volt" />
-                    <span className="text-sm font-semibold text-ink tabular-nums">30 min</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 px-4 py-3.5">
-                    <Wallet className="h-4 w-4 shrink-0 text-volt" />
-                    <span className="text-sm font-semibold text-ink tabular-nums">₹70 dinner</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 px-4 py-3.5">
-                    <Dumbbell className="h-4 w-4 shrink-0 text-volt" />
-                    <span className="text-sm font-semibold text-ink">Gym open</span>
-                  </div>
-                </div>
-
-                {/* 3-Column Bento Grid */}
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                  {/* Workout Card */}
-                  <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
-                    <div>
-                      <div className="mb-3 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Dumbbell className="h-4 w-4 text-volt" />
-                          <h2 className="text-base font-semibold text-ink">Workout</h2>
+                {/* Unified Status & Constraints Strip (Live from Ripple Planner) */}
+                {(() => {
+                  const p = planBundle?.plan;
+                  const level = p?.readiness.level || "green";
+                  const levelColor =
+                    level === "red"
+                      ? "text-danger border-danger/40 bg-danger/10"
+                      : level === "amber"
+                      ? "text-amber border-amber/40 bg-amber/10"
+                      : "text-volt border-volt/40 bg-volt/10";
+                  return (
+                    <div className="ripple-card grid grid-cols-1 divide-y divide-white/10 rounded-2xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                      <div className="flex items-center gap-3 px-4 py-3.5">
+                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${levelColor}`}>
+                          <Activity className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className={`text-xs font-semibold capitalize ${level === "red" ? "text-danger" : level === "amber" ? "text-amber" : "text-volt"}`}>
+                            {level} Readiness
+                          </p>
+                          <p className="truncate text-xs text-ink-muted">
+                            {p?.readiness.reasons.join(", ") || "Loading…"}
+                          </p>
                         </div>
-                        <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-ink-muted">
-                          Day 3 preview
+                      </div>
+                      <div className="flex items-center gap-2.5 px-4 py-3.5">
+                        <Timer className="h-4 w-4 shrink-0 text-volt" />
+                        <span className="text-sm font-semibold text-ink tabular-nums">
+                          {p ? `${p.constraints.time_min} min` : "—"}
                         </span>
                       </div>
-
-                      <div className="mb-4 flex items-baseline gap-2.5">
-                        <span className="text-4xl font-bold text-volt tabular-nums">28</span>
-                        <span className="text-xl font-semibold text-ink">min</span>
-                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-ink-muted line-through tabular-nums">
-                          60 min
+                      <div className="flex items-center gap-2.5 px-4 py-3.5">
+                        <Wallet className="h-4 w-4 shrink-0 text-volt" />
+                        <span className="text-sm font-semibold text-ink tabular-nums">
+                          {p ? `₹${p.constraints.budget_inr} dinner` : "—"}
                         </span>
                       </div>
-
-                      <div className="mb-2.5 flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-xs">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-                          <Zap className="h-3.5 w-3.5 text-volt" />
-                          Superset A
+                      <button
+                        type="button"
+                        disabled={replanning || !p}
+                        onClick={handleToggleGym}
+                        className="flex items-center gap-2.5 px-4 py-3.5 text-left transition hover:bg-white/5 disabled:opacity-50"
+                      >
+                        <Dumbbell className={`h-4 w-4 shrink-0 ${p?.constraints.gym_ok ? "text-volt" : "text-amber"}`} />
+                        <span className="text-sm font-semibold text-ink">
+                          {p ? (p.constraints.gym_ok ? "Gym open (tap)" : "Gym closed · R3") : "—"}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-ink-muted tabular-nums">
-                          2 sets · RIR 2–3
-                          <Info className="h-3.5 w-3.5" />
-                        </span>
-                      </div>
+                      </button>
+                    </div>
+                  );
+                })()}
 
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5">
-                          <div>
-                            <p className="text-sm font-medium text-ink">DB Floor Press</p>
-                            <p className="text-xs text-ink-muted">Chest · Triceps</p>
+                {/* 3-Column Bento Grid (100% Live Deterministic Ripple Output) */}
+                {planBundle && (
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                    {/* Workout Card */}
+                    <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
+                      <div>
+                        <div className="mb-3 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Dumbbell className="h-4 w-4 text-volt" />
+                            <h2 className="text-base font-semibold text-ink">Workout</h2>
                           </div>
-                          <span className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
-                            2 × 8–12
+                          <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
+                            Live Planner
                           </span>
                         </div>
-                        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5">
-                          <div>
-                            <p className="text-sm font-medium text-ink">DB Row</p>
-                            <p className="text-xs text-ink-muted">Back · Biceps</p>
+
+                        <div className="mb-4 flex items-baseline gap-2.5">
+                          <span className="text-4xl font-bold text-volt tabular-nums">
+                            {Math.round(planBundle.plan.workout.estimated_min)}
+                          </span>
+                          <span className="text-xl font-semibold text-ink">min</span>
+                          {planBundle.diff.has_previous &&
+                            planBundle.diff.workout_duration_min.from !== planBundle.diff.workout_duration_min.to && (
+                              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-ink-muted line-through tabular-nums">
+                                {Math.round(planBundle.diff.workout_duration_min.from)} min
+                              </span>
+                            )}
+                        </div>
+
+                        {planBundle.plan.workout.superset_applied && (
+                          <div className="mb-2.5 flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                              <Zap className="h-3.5 w-3.5 text-volt" />
+                              Superset Mode (R1)
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-ink-muted tabular-nums">
+                              ≤30 min fit
+                              <Info className="h-3.5 w-3.5" />
+                            </span>
                           </div>
-                          <span className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
-                            2 × 8–12
-                          </span>
+                        )}
+
+                        <div className="space-y-2">
+                          {planBundle.plan.workout.items.slice(0, 4).map((ex) => (
+                            <div
+                              key={ex.id}
+                              className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5"
+                            >
+                              <div className="min-w-0 pr-2">
+                                <p className="truncate text-sm font-medium text-ink">{ex.name}</p>
+                                <p className="truncate text-xs capitalize text-ink-muted">
+                                  {ex.primary_muscles.join(" · ")}
+                                </p>
+                              </div>
+                              <span className="shrink-0 rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-xs font-medium text-ink tabular-nums">
+                                {ex.sets} × {ex.reps}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       </div>
-                    </div>
 
-                    <div className="mt-4 flex items-center justify-between rounded-xl border border-danger/35 bg-danger/10 px-3.5 py-2.5 text-xs">
-                      <span className="inline-flex items-center gap-2 font-medium text-danger">
-                        <MinusCircle className="h-4 w-4 shrink-0" />
-                        Removed: Barbell Squat
-                      </span>
-                      <span className="rounded bg-danger/20 px-1.5 py-0.5 text-[10px] font-bold text-danger">
-                        R2
-                      </span>
-                    </div>
-                  </section>
-
-                  {/* Dinner Card */}
-                  <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
-                    <div>
-                      <div className="mb-3 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Utensils className="h-4 w-4 text-volt" />
-                          <h2 className="text-base font-semibold text-ink">Dinner</h2>
+                      {(planBundle.plan.workout.excluded_by_pain.length > 0 ||
+                        planBundle.plan.workout.removed_for_recovery.length > 0) && (
+                        <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-danger/35 bg-danger/10 px-3.5 py-2.5 text-xs">
+                          <span className="inline-flex min-w-0 items-center gap-2 truncate font-medium text-danger">
+                            <MinusCircle className="h-4 w-4 shrink-0" />
+                            Removed:{" "}
+                            {planBundle.plan.workout.excluded_by_pain[0] ||
+                              planBundle.plan.workout.removed_for_recovery[0]}
+                          </span>
+                          <span className="shrink-0 rounded bg-danger/20 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                            {planBundle.plan.workout.excluded_by_pain.length > 0 ? "R8" : "R2"}
+                          </span>
                         </div>
-                        <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-ink-muted">
-                          Day 2 preview
+                      )}
+                    </section>
+
+                    {/* Dinner Card */}
+                    <section className="ripple-card flex flex-col justify-between rounded-2xl p-5">
+                      <div>
+                        <div className="mb-3 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Utensils className="h-4 w-4 text-volt" />
+                            <h2 className="text-base font-semibold text-ink">Dinner</h2>
+                          </div>
+                          <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">
+                            Live Planner
+                          </span>
+                        </div>
+
+                        <div className="mb-4 flex items-baseline gap-2.5">
+                          <span className="text-4xl font-bold text-volt tabular-nums">
+                            ₹{Math.round(planBundle.plan.dinner.approx_price_inr)}
+                          </span>
+                          {planBundle.diff.has_previous &&
+                            planBundle.diff.dinner_price_inr.from !== planBundle.diff.dinner_price_inr.to && (
+                              <span className="text-lg text-ink-muted line-through tabular-nums">
+                                ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
+                              </span>
+                            )}
+                        </div>
+
+                        <div className="mb-3 flex items-center gap-2 rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-xs text-ink-muted">
+                          <Wallet className="h-3.5 w-3.5 text-volt" />
+                          <span className="tabular-nums">
+                            Approx. budget ≤ ₹{Math.round(planBundle.plan.dinner.budget_inr)}
+                          </span>
+                        </div>
+
+                        <ul className="space-y-2">
+                          {planBundle.plan.dinner.items.map((item) => (
+                            <li
+                              key={item.food_id}
+                              className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-sm text-ink"
+                            >
+                              <span>
+                                {item.name}{" "}
+                                <span className="text-xs text-ink-muted">({item.unit})</span>
+                              </span>
+                              <span className="inline-flex items-center gap-2 text-xs text-ink-muted tabular-nums">
+                                ≈₹{Math.round(item.approx_price_inr)}
+                                <CheckCircle2 className="h-4 w-4 shrink-0 text-volt" />
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
+                        <span className="inline-flex items-center gap-1 text-ink">
+                          <Flame className="h-3.5 w-3.5 text-amber" />
+                          {planBundle.plan.dinner.macros.kcal} kcal
                         </span>
+                        <span>P {planBundle.plan.dinner.macros.protein_g} g</span>
+                        <span>C {planBundle.plan.dinner.macros.carbs_g} g</span>
+                        <span>F {planBundle.plan.dinner.macros.fat_g} g</span>
                       </div>
+                    </section>
 
-                      <div className="mb-4 flex items-baseline gap-2.5">
-                        <span className="text-4xl font-bold text-volt tabular-nums">₹68</span>
-                        <span className="text-lg text-ink-muted line-through tabular-nums">₹115</span>
-                      </div>
-
-                      <div className="mb-3 flex items-center gap-2 rounded-xl border border-white/10 bg-surface-inner px-3 py-2 text-xs text-ink-muted">
-                        <Wallet className="h-3.5 w-3.5 text-volt" />
-                        <span className="tabular-nums">Approx. budget ≤ ₹70</span>
-                      </div>
-
-                      <ul className="space-y-2">
-                        {["Egg Podimas (2)", "Idli + Sambar (2)", "Curd (1 bowl)"].map((meal) => (
-                          <li
-                            key={meal}
-                            className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-sm text-ink"
-                          >
-                            <span>{meal}</span>
-                            <CheckCircle2 className="h-4 w-4 shrink-0 text-volt" />
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs text-ink-muted tabular-nums">
-                      <span className="inline-flex items-center gap-1 text-ink">
-                        <Flame className="h-3.5 w-3.5 text-amber" />
-                        520 kcal
-                      </span>
-                      <span>P 42 g</span>
-                      <span>C 66 g</span>
-                      <span>F 12 g</span>
-                    </div>
-                  </section>
-
-                  {/* Plan Diff & Why Card */}
-                  <section className="ripple-card-volt flex flex-col justify-between rounded-2xl p-5">
-                    <div>
-                      <div className="mb-3 flex items-center gap-2">
-                        <Layers className="h-4 w-4 text-volt" />
-                        <h2 className="text-base font-semibold text-ink">Plan Diff &amp; Why</h2>
-                      </div>
-
-                      <div className="mb-3 space-y-2">
-                        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
-                          <span className="inline-flex items-center gap-2 font-medium text-ink">
-                            <Dumbbell className="h-3.5 w-3.5 text-volt" />
-                            Workout
-                          </span>
-                          <span className="tabular-nums">
-                            <span className="text-ink-muted">60 min</span>{" "}
-                            <span className="mx-1 text-volt">→</span>{" "}
-                            <strong className="text-ink">28 min</strong>
-                          </span>
+                    {/* Plan Diff & Why Card */}
+                    <section className="ripple-card-volt flex flex-col justify-between rounded-2xl p-5">
+                      <div>
+                        <div className="mb-3 flex items-center gap-2">
+                          <Layers className="h-4 w-4 text-volt" />
+                          <h2 className="text-base font-semibold text-ink">Plan Diff &amp; Why</h2>
                         </div>
-                        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
-                          <span className="inline-flex items-center gap-2 font-medium text-ink">
-                            <Utensils className="h-3.5 w-3.5 text-volt" />
-                            Dinner
-                          </span>
-                          <span className="tabular-nums">
-                            <span className="text-ink-muted">₹115</span>{" "}
-                            <span className="mx-1 text-volt">→</span>{" "}
-                            <strong className="text-ink">₹68</strong>
-                          </span>
-                        </div>
-                      </div>
 
-                      <div className="mb-3 flex items-center gap-2 rounded-xl border border-volt/25 bg-[#101E16] px-3 py-2 text-[11px] text-ink-muted">
-                        <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-volt" />
-                        <span className="font-semibold text-volt">Preserved</span>
-                        <span className="truncate">Eggetarian · No nuts · No comp. vol</span>
-                      </div>
-
-                      <div className="relative space-y-3 pl-5 text-xs">
-                        <span className="absolute bottom-2 left-1.5 top-2 w-px bg-volt/35" aria-hidden="true" />
-                        <div className="relative">
-                          <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-volt" />
-                          <p className="mb-0.5 flex items-center gap-1.5">
-                            <span className="rounded bg-volt/15 px-1.5 py-0.5 text-[10px] font-bold text-volt">
-                              R2
+                        <div className="mb-3 space-y-2">
+                          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
+                            <span className="inline-flex items-center gap-2 font-medium text-ink">
+                              <Dumbbell className="h-3.5 w-3.5 text-volt" />
+                              Workout
                             </span>
-                            <span className="font-semibold text-ink">Cross-domain</span>
-                          </p>
-                          <p className="text-ink-muted">
-                            5h sleep &amp; sore legs reduced volume and prioritized recovery protein.
-                          </p>
-                        </div>
-                        <div className="relative">
-                          <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-volt" />
-                          <p className="mb-0.5 flex items-center gap-1.5">
-                            <span className="rounded bg-volt/15 px-1.5 py-0.5 text-[10px] font-bold text-volt">
-                              R4
+                            <span className="tabular-nums">
+                              <span className="text-ink-muted">
+                                {Math.round(planBundle.diff.workout_duration_min.from)} min
+                              </span>{" "}
+                              <span className="mx-1 text-volt">→</span>{" "}
+                              <strong className="text-ink">
+                                {Math.round(planBundle.diff.workout_duration_min.to)} min
+                              </strong>
                             </span>
-                            <span className="font-semibold text-ink">Budget</span>
-                          </p>
-                          <p className="text-ink-muted">
-                            ₹70 ceiling swapped paneer bhurji for egg and idli.
-                          </p>
+                          </div>
+                          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-surface-inner px-3.5 py-2.5 text-xs">
+                            <span className="inline-flex items-center gap-2 font-medium text-ink">
+                              <Utensils className="h-3.5 w-3.5 text-volt" />
+                              Dinner
+                            </span>
+                            <span className="tabular-nums">
+                              <span className="text-ink-muted">
+                                ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
+                              </span>{" "}
+                              <span className="mx-1 text-volt">→</span>{" "}
+                              <strong className="text-ink">
+                                ₹{Math.round(planBundle.diff.dinner_price_inr.to)}
+                              </strong>
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mb-3 flex items-center gap-2 rounded-xl border border-volt/25 bg-[#101E16] px-3 py-2 text-[11px] text-ink-muted">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-volt" />
+                          <span className="font-semibold text-volt">Preserved</span>
+                          <span className="truncate">{planBundle.plan.preserved.join(" · ")}</span>
+                        </div>
+
+                        <div className="relative max-h-44 space-y-3 overflow-y-auto pl-5 text-xs">
+                          <span className="absolute bottom-2 left-1.5 top-2 w-px bg-volt/35" aria-hidden="true" />
+                          {planBundle.trace.map((tr, i) => (
+                            <div key={`${tr.rule_id}-${i}`} className="relative">
+                              <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-volt" />
+                              <p className="mb-0.5 flex items-center gap-1.5">
+                                <span className="rounded bg-volt/15 px-1.5 py-0.5 text-[10px] font-bold text-volt">
+                                  {tr.rule_id}
+                                </span>
+                                <span className="font-semibold capitalize text-ink">
+                                  {tr.domain.replace("_", " ")}
+                                </span>
+                              </p>
+                              <p className="text-ink-muted">{tr.effect}</p>
+                            </div>
+                          ))}
                         </div>
                       </div>
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setStatusMsg("Tamil TTS playback (Bulbul v3) connects in Day 4 — cache & client verified.")
-                      }
-                      className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full bg-volt px-4 py-2.5 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover"
-                    >
-                      <Play className="h-4 w-4 fill-current" />
-                      <span>Listen · தமிழ்</span>
-                    </button>
-                  </section>
-                </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setStatusMsg("Tamil TTS playback (Bulbul v3) connects in Day 4 — cache & client verified.")
+                        }
+                        className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-full bg-volt px-4 py-2.5 text-sm font-semibold text-[#0A0F0D] transition hover:bg-volt-hover"
+                      >
+                        <Play className="h-4 w-4 fill-current" />
+                        <span>Listen · தமிழ்</span>
+                      </button>
+                    </section>
+                  </div>
+                )}
 
                 {/* Live Day 1 Persisted Events Strip */}
                 <section className="ripple-card rounded-2xl p-4">

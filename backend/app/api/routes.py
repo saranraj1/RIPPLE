@@ -7,12 +7,13 @@ from typing import Any
 from datetime import date
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.context.events import append_event, list_user_events
 from app.context.snapshot import build_snapshot
 from app.core.config import settings
-from app.db.models import DayStatus, Food, Interpretation, Profile, User
+from app.db.models import DayStatus, Food, Interpretation, Plan, Profile, RecommendationFeedback, User
 from app.db.seed import DEMO_USER_ID, ensure_demo_user, utc_now_iso
 from app.db.session import get_db
 from app.interpret.extraction import extract_proposal
@@ -20,6 +21,7 @@ from app.interpret.food_resolver import resolve_meal_items, search_foods
 from app.interpret.schemas import RippleExtractionProposal
 from app.nutrition.assessment import assess_nutrition_window
 from app.nutrition.calculator import calculate_day_nutrition
+from app.planner.ripple import plan_day
 from app.sarvam.client import (
     SarvamQuotaError,
     SarvamRateLimitError,
@@ -59,6 +61,70 @@ class MealLogRequest(BaseModel):
 class DayCompleteRequest(BaseModel):
     date: str
     is_complete: bool
+
+
+class ReadinessInputRequest(BaseModel):
+    sleep_hours: float | None = Field(default=None, ge=0, le=24)
+    fatigue: int | None = Field(default=None, ge=0, le=10)
+    soreness: list[dict[str, Any]] = Field(default_factory=list)
+    pain: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ReplanRequest(BaseModel):
+    gym_ok: bool | None = None
+    time_min: int | None = Field(default=None, ge=10, le=180)
+    budget_inr: float | None = Field(default=None, ge=10, le=5000)
+    missed_workout: bool = False
+
+
+class SetLogRequest(BaseModel):
+    exercise_id: str
+    set_num: int = Field(ge=1, le=10)
+    reps: int = Field(ge=1, le=100)
+    weight_kg: float | None = Field(default=None, ge=0, le=500)
+    rir: int | None = Field(default=None, ge=0, le=10)
+    completed: bool = True
+
+
+class FeedbackRequest(BaseModel):
+    plan_id: str
+    target_type: str
+    target_id: str
+    action: str
+    reason: str | None = None
+
+
+def _persist_new_plan(db: Session, user_id: str, *, missed_workout: bool = False) -> dict[str, Any]:
+    prev_row = db.scalars(
+        select(Plan).where(Plan.user_id == user_id).order_by(Plan.created_at.desc()).limit(1)
+    ).first()
+    previous_plan = json.loads(prev_row.plan_json) if prev_row is not None else None
+    snapshot = build_snapshot(db, user_id)
+    result = plan_day(db, snapshot, previous_plan=previous_plan, missed_workout=missed_workout)
+    plan_row = Plan(
+        id=f"pln_{uuid.uuid4().hex[:16]}",
+        user_id=user_id,
+        date=date.today().isoformat(),
+        snapshot_hash=snapshot.snapshot_hash,
+        rules_version=snapshot.rules_version,
+        previous_plan_id=prev_row.id if prev_row else None,
+        snapshot_json=json.dumps(snapshot.model_dump(), ensure_ascii=False),
+        plan_json=json.dumps(result["plan"], ensure_ascii=False),
+        diff_json=json.dumps(result["diff"], ensure_ascii=False),
+        trace_json=json.dumps(result["trace"], ensure_ascii=False),
+        created_at=utc_now_iso(),
+    )
+    db.add(plan_row)
+    db.commit()
+    return {
+        "plan_id": plan_row.id,
+        "snapshot_hash": snapshot.snapshot_hash,
+        "rules_version": snapshot.rules_version,
+        "plan": result["plan"],
+        "previous_plan": previous_plan,
+        "diff": result["diff"],
+        "trace": result["trace"],
+    }
 
 
 def _validate_iso_date(value: str) -> str:
@@ -370,6 +436,7 @@ def confirm_interpretation(
     interp.resolved_json = json.dumps(p.model_dump(), ensure_ascii=False)
     db.commit()
 
+    plan_bundle = _persist_new_plan(db, user.id)
     snapshot = build_snapshot(db, user.id)
     events = list_user_events(db, user.id)
     return {
@@ -379,6 +446,7 @@ def confirm_interpretation(
         "snapshot_hash": snapshot.snapshot_hash,
         "snapshot": snapshot.model_dump(),
         "events": events,
+        "plan_bundle": plan_bundle,
     }
 
 
@@ -467,3 +535,149 @@ def get_nutrition_assessment(
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id)
     return assess_nutrition_window(db, user.id, days=days)
+
+
+# --- Day 3: Exercise, Readiness & Ripple Planner Routes ---
+
+@router.post("/readiness")
+def report_readiness(
+    body: ReadinessInputRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    ev = append_event(
+        db,
+        user_id=user.id,
+        event_type="readiness_reported",
+        payload=body.model_dump(),
+        provenance="user_stated",
+    )
+    for pain_item in body.pain:
+        if pain_item.get("region"):
+            append_event(
+                db,
+                user_id=user.id,
+                event_type="safety_flag_raised",
+                payload={"region": pain_item["region"]},
+                provenance="user_stated",
+            )
+    db.commit()
+    return {"event_id": ev.id, **_persist_new_plan(db, user.id)}
+
+
+@router.get("/plan/today")
+def get_plan_today(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    latest = db.scalars(
+        select(Plan).where(Plan.user_id == user.id).order_by(Plan.created_at.desc()).limit(1)
+    ).first()
+    if latest is None:
+        return _persist_new_plan(db, user.id)
+    prev = db.get(Plan, latest.previous_plan_id) if latest.previous_plan_id else None
+    return {
+        "plan_id": latest.id,
+        "snapshot_hash": latest.snapshot_hash,
+        "rules_version": latest.rules_version,
+        "plan": json.loads(latest.plan_json),
+        "previous_plan": json.loads(prev.plan_json) if prev else None,
+        "diff": json.loads(latest.diff_json),
+        "trace": json.loads(latest.trace_json),
+    }
+
+
+@router.post("/plan/replan")
+def replan_today(
+    body: ReplanRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    if body.gym_ok is not None:
+        append_event(
+            db,
+            user_id=user.id,
+            event_type="constraint_set",
+            payload={"type": "gym_ok", "value": body.gym_ok, "scope": "today", "applies_to": "workout"},
+            provenance="user_stated",
+        )
+    if body.time_min is not None:
+        append_event(
+            db,
+            user_id=user.id,
+            event_type="constraint_set",
+            payload={"type": "time_min", "value": body.time_min, "scope": "today", "applies_to": "workout"},
+            provenance="user_stated",
+        )
+    if body.budget_inr is not None:
+        append_event(
+            db,
+            user_id=user.id,
+            event_type="constraint_set",
+            payload={"type": "budget_inr", "value": body.budget_inr, "scope": "today", "applies_to": "dinner"},
+            provenance="user_stated",
+        )
+    db.commit()
+    return _persist_new_plan(db, user.id, missed_workout=body.missed_workout)
+
+
+@router.get("/plan/{plan_id}/trace")
+def get_plan_trace(
+    plan_id: str,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    row = db.get(Plan, plan_id)
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Plan not found.")
+    return {
+        "plan_id": row.id,
+        "snapshot_hash": row.snapshot_hash,
+        "rules_version": row.rules_version,
+        "trace": json.loads(row.trace_json),
+    }
+
+
+@router.post("/workouts/{plan_id}/sets")
+def log_workout_set(
+    plan_id: str,
+    body: SetLogRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    ev = append_event(
+        db,
+        user_id=user.id,
+        event_type="workout_logged",
+        payload={"plan_id": plan_id, **body.model_dump()},
+        provenance="user_stated",
+    )
+    db.commit()
+    return {"event_id": ev.id}
+
+
+@router.post("/feedback")
+def submit_feedback(
+    body: FeedbackRequest,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id)
+    row = RecommendationFeedback(
+        id=f"fb_{uuid.uuid4().hex[:16]}",
+        user_id=user.id,
+        plan_id=body.plan_id,
+        target_type=body.target_type,
+        target_id=body.target_id,
+        action=body.action,
+        reason=body.reason,
+        created_at=utc_now_iso(),
+    )
+    db.add(row)
+    db.commit()
+    return {"id": row.id}

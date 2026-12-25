@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.context.snapshot import ContextSnapshot
+from app.exercise.planner import build_workout_session
+from app.exercise.readiness import assess_readiness
+from app.nutrition.assessment import assess_nutrition_window
+from app.nutrition.recommendations import suggest_budget_meals
+from app.planner.rules import TraceEntry, TraceLog, compute_plan_diff
+from app.planner.templates import build_tamil_summary, tts_text_normalizer
+
+
+def plan_day(
+    db: Session,
+    snapshot: ContextSnapshot,
+    *,
+    previous_plan: dict[str, Any] | None = None,
+    missed_workout: bool = False,
+) -> dict[str, Any]:
+    """Pure deterministic 4-stage Ripple Planner (R1-R10).
+
+    Stage 1 (Gates):      R8 (Pain Exclude) -> R10 (Incomplete Log Gate)
+    Stage 2 (Core Adapt): R2 (Readiness Cross-Domain) -> R3 (Gym/Home Swap) -> R9 (Missed Workout)
+    Stage 3 (Time Fit):   R1 (Compress Workout + Meal Timing Note)
+    Stage 4 (Nutrition):  R7 (Supported Nutrient Boost) -> R4 (Budget Ceiling) -> R5/R6 (Workout vs Rest)
+    """
+    trace = TraceLog()
+
+    # Assess nutrition window first (for R10 gate + R7 boost)
+    nutr_assess = assess_nutrition_window(db, snapshot.user_id, end_date=date.today(), days=7)
+    readiness = assess_readiness(snapshot)
+    r_level = readiness["level"]
+    sore_regions = {str(s.get("region", "")).lower() for s in snapshot.readiness.soreness}
+
+    # --- Stage 1: Safety & Data Integrity Gates ---
+    if snapshot.readiness.pain:
+        regions = ", ".join(str(p.get("region", "joint")) for p in snapshot.readiness.pain)
+        trace.add(
+            TraceEntry(
+                rule_id="R8",
+                domain="safety",
+                trigger=f"Active pain flag: {regions}",
+                effect="Excluded aggravating risk-tagged exercises. Consult a qualified professional (no rehab prescribed).",
+                provenance=snapshot.provenance.get("safety", "user_stated"),
+                assumption="Conservative exclusion mapping by joint region.",
+            )
+        )
+
+    can_claim_low_intake = nutr_assess["complete_days"] >= 4
+    if not can_claim_low_intake:
+        trace.add(
+            TraceEntry(
+                rule_id="R10",
+                domain="nutrition",
+                trigger=f"Only {nutr_assess['complete_days']} of 7 days marked complete",
+                effect="Suppressed low-intake claims; energy/nutrient nudges gated.",
+                provenance="system_inferred",
+                assumption="Minimum 4 complete days required before pattern claims.",
+            )
+        )
+
+    # --- Stage 2: Cross-domain Readiness, Equipment, Schedule ---
+    priority_nutrients = ["protein_g"]
+    if r_level in {"amber", "red"}:
+        reason_str = ", ".join(readiness["reasons"])
+        trace.add(
+            TraceEntry(
+                rule_id="R2",
+                domain="cross_domain",
+                trigger=f"{reason_str} -> readiness={r_level}",
+                effect="Reduced workout volume/fatigue load AND prioritized affordable high-protein recovery dinner.",
+                provenance=snapshot.provenance.get("readiness", "user_stated"),
+                assumption="Amber: sleep <6.0h or soreness >=3; Red: sleep <4.5h or pain flag.",
+            )
+        )
+        priority_nutrients = ["protein_g", "calcium_mg"]
+
+    if not snapshot.constraints.gym_ok:
+        trace.add(
+            TraceEntry(
+                rule_id="R3",
+                domain="exercise",
+                trigger="gym_ok=false",
+                effect="Substituted gym-only movements with home_suitable equivalents.",
+                provenance=snapshot.provenance.get("gym_ok", "user_stated"),
+            )
+        )
+
+    if missed_workout:
+        trace.add(
+            TraceEntry(
+                rule_id="R9",
+                domain="exercise",
+                trigger="Missed previous workout",
+                effect="Kept logical focus without adding compensatory sets or volume.",
+                provenance="user_stated",
+            )
+        )
+
+    # --- Build Workout (Stages 1-3 combined deterministically) ---
+    workout = build_workout_session(
+        db,
+        goal=snapshot.goal,
+        experience_level=snapshot.experience_level,
+        available_time_min=snapshot.constraints.time_min,
+        gym_ok=snapshot.constraints.gym_ok,
+        equipment=snapshot.constraints.equipment,
+        readiness_level=r_level,
+        sore_regions=sore_regions,
+        pain_items=snapshot.readiness.pain,
+    )
+
+    if snapshot.constraints.time_min < 60:
+        trace.add(
+            TraceEntry(
+                rule_id="R1",
+                domain="exercise",
+                trigger=f"available_time_min={snapshot.constraints.time_min} (< 60 min baseline)",
+                effect=(
+                    f"Compressed workout to {workout['estimated_min']} min"
+                    + (" using antagonist superset pairing." if workout["superset_applied"] else " by trimming sets/accessories.")
+                ),
+                provenance=snapshot.provenance.get("time_min", "user_stated"),
+                assumption="Superset savings ~30% rest time heuristic when <=30 min.",
+            )
+        )
+
+    # --- Stage 4: Nutrition ---
+    if can_claim_low_intake:
+        low_codes = [
+            code
+            for code, pat in nutr_assess["patterns"].items()
+            if pat["status"] == "consistently_low" and code not in priority_nutrients
+        ]
+        if low_codes:
+            priority_nutrients.extend(low_codes[:2])
+            trace.add(
+                TraceEntry(
+                    rule_id="R7",
+                    domain="nutrition",
+                    trigger=f"Consistently low recorded intake: {', '.join(low_codes[:2])}",
+                    effect="Boosted foods rich in supported low-recorded nutrients.",
+                    provenance="system_inferred",
+                )
+            )
+
+    dinner = suggest_budget_meals(
+        db,
+        budget_inr=snapshot.constraints.budget_inr,
+        diet_type=snapshot.diet_type,
+        allergens=snapshot.allergens,
+        priority_nutrients=priority_nutrients,
+    )
+    if snapshot.constraints.budget_inr < 120:
+        trace.add(
+            TraceEntry(
+                rule_id="R4",
+                domain="nutrition",
+                trigger=f"budget_inr={snapshot.constraints.budget_inr:g} (< ₹120 baseline)",
+                effect=f"Filtered affordable dinner options totaling ≈ ₹{dinner['approx_price_inr']:g}.",
+                provenance=snapshot.provenance.get("budget_inr", "user_stated"),
+                assumption="Approximate manually seeded prices (user-editable).",
+            )
+        )
+
+    is_rest_day = r_level == "red" or len(workout["items"]) == 0
+    if is_rest_day:
+        trace.add(
+            TraceEntry(
+                rule_id="R6",
+                domain="nutrition",
+                trigger="Recovery/rest day",
+                effect="Did not automatically push extra workout calories.",
+                provenance="system_inferred",
+            )
+        )
+    else:
+        trace.add(
+            TraceEntry(
+                rule_id="R5",
+                domain="nutrition",
+                trigger=f"Workout scheduled ({workout['estimated_min']} min)",
+                effect="Positioned high-protein recovery dinner around workout window.",
+                provenance="system_inferred",
+            )
+        )
+
+    preserved = [
+        snapshot.diet_type.capitalize(),
+        *[f"No {a}" for a in snapshot.allergens],
+        "No compensatory volume",
+    ]
+    new_plan: dict[str, Any] = {
+        "rules_version": snapshot.rules_version,
+        "snapshot_hash": snapshot.snapshot_hash,
+        "readiness": readiness,
+        "constraints": snapshot.constraints.model_dump(),
+        "workout": workout,
+        "dinner": dinner,
+        "preserved": preserved,
+    }
+    diff = compute_plan_diff(previous_plan, new_plan)
+    tamil_summary = tts_text_normalizer(build_tamil_summary(diff, r_level))
+    new_plan["tamil_summary"] = tamil_summary
+
+    return {
+        "plan": new_plan,
+        "diff": diff,
+        "trace": trace.to_list(),
+    }

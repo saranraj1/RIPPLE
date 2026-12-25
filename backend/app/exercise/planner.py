@@ -1,0 +1,197 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import Exercise
+from app.exercise.safety import BEGINNER_MAX_SETS, active_risk_exclusions, is_exercise_safe
+
+# Experimental engineering heuristic constants (NOT validated physiology)
+LAMBDA_BY_READINESS: dict[str, float] = {"green": 0.5, "amber": 1.5, "red": 3.0}
+SUPERSET_TRIGGER_MIN = 30
+SUPERSET_REST_SAVINGS = 0.30
+
+
+def estimate_exercise_minutes(ex: Exercise, sets: int) -> float:
+    return ex.setup_min + (sets * ex.work_min_per_set) + (max(sets - 1, 0) * ex.rest_sec / 60.0)
+
+
+def _experimental_score(ex: Exercise, readiness_level: str, goal: str, sore_regions: set[str]) -> float:
+    g_val = 1.2 if (goal == "muscle_gain" and ex.is_compound) else 1.0
+    m_val = 1.3 if ex.is_compound else 0.85
+    p_val = 1.1 if ex.movement_pattern in {"horizontal_push", "horizontal_pull", "squat", "hinge"} else 0.9
+    primaries = {m.lower() for m in json.loads(ex.primary_muscles_json or "[]")}
+    c_val = 0.55 if (primaries & sore_regions) else 1.0
+    t_val = estimate_exercise_minutes(ex, 3)
+    f_val = 4.0 if ex.id in {"bb_squat", "bb_rdl", "bb_ohp"} else (2.5 if ex.is_compound else 1.0)
+    lam = LAMBDA_BY_READINESS.get(readiness_level, 1.0)
+    return (g_val * m_val * p_val * c_val) / max(t_val + lam * f_val, 0.1)
+
+
+def _equipment_ok(ex: Exercise, gym_ok: bool, user_equipment: set[str]) -> bool:
+    req = {e.lower() for e in json.loads(ex.equipment_json or "[]")}
+    if not gym_ok and not ex.home_suitable:
+        return False
+    return bool(req & user_equipment) or ("bodyweight" in req)
+
+
+def _total_minutes(items: list[dict[str, Any]], use_superset: bool) -> float:
+    if not items:
+        return 0.0
+    raw = sum(i["est_min"] for i in items)
+    return round(raw * (1.0 - SUPERSET_REST_SAVINGS) if use_superset and len(items) >= 2 else raw, 1)
+
+
+def build_workout_session(
+    db: Session,
+    *,
+    goal: str,
+    experience_level: str,
+    available_time_min: int,
+    gym_ok: bool,
+    equipment: list[str],
+    readiness_level: str,
+    sore_regions: set[str],
+    pain_items: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Deterministic compound-first workout builder with safety exclusion, R2/R3 adaptation, and R1 compression."""
+    all_ex = list(db.scalars(select(Exercise)).all())
+    excluded_tags, pain_regions = active_risk_exclusions(pain_items)
+    user_eq = {e.lower() for e in equipment}
+    if not gym_ok:
+        user_eq.discard("gym_full")
+
+    # Stage 1: R8 safety & R3 equipment hard filters
+    safe_pool = [ex for ex in all_ex if is_exercise_safe(ex, excluded_tags)]
+    excluded_by_pain = [ex.name for ex in all_ex if not is_exercise_safe(ex, excluded_tags)]
+
+    # Light recovery session on RED readiness
+    if readiness_level == "red":
+        mob = next((e for e in safe_pool if e.id == "mobility_flow"), None)
+        if mob is not None:
+            est = min(float(available_time_min), 15.0)
+            return {
+                "focus": "Active Recovery (Conservative)",
+                "items": [
+                    {
+                        "id": mob.id,
+                        "name": mob.name,
+                        "primary_muscles": json.loads(mob.primary_muscles_json),
+                        "secondary_muscles": json.loads(mob.secondary_muscles_json),
+                        "sets": 2,
+                        "reps": "5 min easy",
+                        "rir": "N/A",
+                        "is_compound": False,
+                        "est_min": est,
+                        "cues": mob.cues,
+                        "direct_sets": 0.5,
+                    }
+                ],
+                "estimated_min": round(est, 1),
+                "superset_applied": False,
+                "excluded_by_pain": excluded_by_pain,
+                "pain_regions": pain_regions,
+                "removed_for_recovery": [e.name for e in all_ex if e.is_compound][:2],
+                "heuristic_note": "S(e) is an experimental engineering heuristic, not validated physiology.",
+            }
+
+    eligible = [ex for ex in safe_pool if ex.movement_pattern != "recovery" and _equipment_ok(ex, gym_ok, user_eq)]
+
+    # Avoid heavy lower-body compound on sore legs under AMBER readiness
+    removed_for_recovery: list[str] = []
+    if readiness_level == "amber" and ("legs" in sore_regions or "quads" in sore_regions):
+        heavy_lower = [ex for ex in eligible if ex.id in {"bb_squat", "bb_rdl", "leg_press"}]
+        for ex in heavy_lower:
+            removed_for_recovery.append(ex.name)
+        eligible = [ex for ex in eligible if ex.id not in {"bb_squat", "bb_rdl", "leg_press"}]
+
+    # Deterministic selection by movement pattern (compound-first)
+    target_patterns = ["horizontal_push", "horizontal_pull", "squat", "hinge", "vertical_push", "core"]
+    base_sets = 3 if readiness_level == "green" else 2
+    if experience_level == "beginner":
+        base_sets = min(base_sets, BEGINNER_MAX_SETS)
+
+    selected: list[dict[str, Any]] = []
+    for pat in target_patterns:
+        cands = [ex for ex in eligible if ex.movement_pattern == pat]
+        if not cands:
+            continue
+        cands.sort(
+            key=lambda e: (-_experimental_score(e, readiness_level, goal, sore_regions), e.id)
+        )
+        pick = cands[0]
+        sets = base_sets if pick.is_compound else max(2, base_sets - 1)
+        est = estimate_exercise_minutes(pick, sets)
+        selected.append(
+            {
+                "id": pick.id,
+                "name": pick.name,
+                "primary_muscles": json.loads(pick.primary_muscles_json),
+                "secondary_muscles": json.loads(pick.secondary_muscles_json),
+                "sets": sets,
+                "reps": "8-12" if pick.is_compound else "12-15",
+                "rir": "2-3",
+                "is_compound": pick.is_compound,
+                "est_min": round(est, 1),
+                "cues": pick.cues,
+                "direct_sets": float(sets),
+                "_ex": pick,
+            }
+        )
+
+    # Stage 3: R1 time compression
+    use_superset = available_time_min <= SUPERSET_TRIGGER_MIN
+    while _total_minutes(selected, use_superset) > available_time_min and len(selected) > 0:
+        # 1. Trim accessories to floor 2
+        acc_trim = next((i for i in reversed(selected) if not i["is_compound"] and i["sets"] > 2), None)
+        if acc_trim:
+            acc_trim["sets"] -= 1
+            acc_trim["est_min"] = round(estimate_exercise_minutes(acc_trim["_ex"], acc_trim["sets"]), 1)
+            continue
+        # 2. Drop lowest-priority accessory
+        acc_drop = next((idx for idx in range(len(selected) - 1, -1, -1) if not selected[idx]["is_compound"]), None)
+        if acc_drop is not None:
+            selected.pop(acc_drop)
+            continue
+        # 3. Trim compounds to floor 2
+        comp_trim = next((i for i in reversed(selected) if i["sets"] > 2), None)
+        if comp_trim:
+            comp_trim["sets"] -= 1
+            comp_trim["est_min"] = round(estimate_exercise_minutes(comp_trim["_ex"], comp_trim["sets"]), 1)
+            continue
+        # 4. Drop last compound as final fallback if still over budget
+        if len(selected) > 1:
+            selected.pop()
+            continue
+        break
+
+    for item in selected:
+        item.pop("_ex", None)
+
+    est_total = _total_minutes(selected, use_superset)
+    # Never promise more minutes than available
+    est_total = min(est_total, float(available_time_min)) if selected else 0.0
+
+    # Calculate direct + indirect volume summary
+    volume: dict[str, float] = {}
+    for item in selected:
+        for m in item["primary_muscles"]:
+            volume[m] = round(volume.get(m, 0.0) + item["sets"], 1)
+        for m in item["secondary_muscles"]:
+            volume[m] = round(volume.get(m, 0.0) + item["sets"] * 0.5, 1)
+
+    focus = "Upper / Full-Body Recovery" if readiness_level == "amber" else "Full-Body Compound"
+    return {
+        "focus": focus,
+        "items": selected,
+        "estimated_min": round(est_total, 1),
+        "superset_applied": use_superset and len(selected) >= 2,
+        "volume_accounting": volume,
+        "excluded_by_pain": excluded_by_pain,
+        "pain_regions": pain_regions,
+        "removed_for_recovery": removed_for_recovery,
+        "heuristic_note": "S(e) is an experimental engineering heuristic, not validated physiology.",
+    }

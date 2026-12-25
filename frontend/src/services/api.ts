@@ -5,6 +5,7 @@ import type {
   InterpretResponse,
   NutritionAssessmentResponse,
   NutritionDayResponse,
+  PlanBundle,
   ResolvedMealItem,
   RippleExtractionProposal,
   TranscribeResponse,
@@ -134,6 +135,27 @@ export async function toggleDayComplete(dateStr: string, isComplete: boolean): P
     method: "POST",
     headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
     body: JSON.stringify({ date: dateStr, is_complete: isComplete }),
+  });
+  return handleJson(res);
+}
+
+export async function fetchPlanToday(): Promise<PlanBundle> {
+  const res = await fetch("/api/plan/today", {
+    headers: { "X-User-Id": getSavedUserId() },
+  });
+  return handleJson(res);
+}
+
+export async function replanToday(body: {
+  gym_ok?: boolean;
+  time_min?: number;
+  budget_inr?: number;
+  missed_workout?: boolean;
+}): Promise<PlanBundle> {
+  const res = await fetch("/api/plan/replan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-User-Id": getSavedUserId() },
+    body: JSON.stringify(body),
   });
   return handleJson(res);
 }

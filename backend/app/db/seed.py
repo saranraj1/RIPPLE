@@ -9,7 +9,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.context.events import append_event
-from app.db.models import DayStatus, Event, Food, FoodAlias, FoodNutrient, Profile, User
+from app.db.models import DayStatus, Event, Exercise, Food, FoodAlias, FoodNutrient, Profile, User
 from app.db.session import SessionLocal, init_db
 from app.interpret.food_resolver import normalize_food_text
 
@@ -94,6 +94,39 @@ def seed_foods(db: Session) -> int:
     return count
 
 
+def seed_exercises(db: Session) -> int:
+    seed_path = DATA_DIR / "exercises_seed.json"
+    if not seed_path.exists():
+        return 0
+    raw_ex: list[dict[str, Any]] = json.loads(seed_path.read_text(encoding="utf-8"))
+    count = 0
+    for ex in raw_ex:
+        if db.get(Exercise, ex["id"]) is None:
+            db.add(
+                Exercise(
+                    id=ex["id"],
+                    name=ex["name"],
+                    primary_muscles_json=json.dumps(ex["primary_muscles"]),
+                    secondary_muscles_json=json.dumps(ex.get("secondary_muscles", [])),
+                    direct_ratio=float(ex.get("direct_ratio", 0.5)),
+                    movement_pattern=ex["movement_pattern"],
+                    equipment_json=json.dumps(ex.get("equipment", [])),
+                    is_compound=bool(ex.get("is_compound", True)),
+                    difficulty=ex.get("difficulty", "beginner"),
+                    risk_tags_json=json.dumps(ex.get("risk_tags", [])),
+                    home_suitable=bool(ex.get("home_suitable", False)),
+                    substitution_group=ex["substitution_group"],
+                    setup_min=float(ex.get("setup_min", 1.0)),
+                    work_min_per_set=float(ex.get("work_min_per_set", 0.75)),
+                    rest_sec=int(ex.get("rest_sec", 90)),
+                    cues=ex.get("cues", ""),
+                )
+            )
+            count += 1
+    db.commit()
+    return count
+
+
 def seed_synthetic_arun_history(db: Session, user_id: str = DEMO_USER_ID) -> None:
     """Seed 7-day synthetic meal history (5 complete, 2 incomplete) once per user."""
     existing_ds = db.query(DayStatus).filter(DayStatus.user_id == user_id).count()
@@ -166,6 +199,7 @@ def ensure_demo_user(db: Session, *, with_history: bool = True) -> tuple[User, P
     db.commit()
     if with_history:
         seed_foods(db)
+        seed_exercises(db)
         seed_synthetic_arun_history(db, user.id)
     db.refresh(user)
     db.refresh(profile)
@@ -183,9 +217,14 @@ def main() -> None:
     init_db()
     with SessionLocal() as db:
         added_foods = seed_foods(db)
+        added_ex = seed_exercises(db)
         user, profile = ensure_demo_user(db)
         total_foods = db.query(Food).count()
-        print(f"Seeded {added_foods} new foods (total={total_foods}) and demo user: {user.id} ({profile.goal})")
+        total_ex = db.query(Exercise).count()
+        print(
+            f"Seeded {added_foods} new foods (total={total_foods}), "
+            f"{added_ex} new exercises (total={total_ex}), demo user: {user.id} ({profile.goal})"
+        )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+from app.context.events import append_event
+from app.context.snapshot import build_snapshot
+from app.db.seed import DEMO_USER_ID, ensure_demo_user, seed_exercises, seed_foods
+from app.db.session import _make_engine, init_db
+from app.planner.ripple import plan_day
+
+
+@pytest.fixture()
+def db_session(tmp_path):
+    engine = _make_engine(f"sqlite:///{(tmp_path / 'rip.db').as_posix()}")
+    init_db(engine)
+    Session = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    with Session() as db:
+        seed_foods(db)
+        seed_exercises(db)
+        ensure_demo_user(db, with_history=True)
+        yield db
+    engine.dispose()
+
+
+def test_ripple_determinism_identical_snapshot_same_plan(db_session):
+    snap = build_snapshot(db_session, DEMO_USER_ID)
+    r1 = plan_day(db_session, snap)
+    r2 = plan_day(db_session, snap)
+    assert json.dumps(r1["plan"], sort_keys=True) == json.dumps(r2["plan"], sort_keys=True)
+    assert r1["plan"]["snapshot_hash"] == r2["plan"]["snapshot_hash"]
+
+
+def test_cross_domain_recovery_and_constraint_ripple(db_session):
+    # Baseline plan
+    base_snap = build_snapshot(db_session, DEMO_USER_ID)
+    base_res = plan_day(db_session, base_snap)
+
+    # Single update: 5h sleep, legs sore, 30 min, ₹70 dinner
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="readiness_reported",
+        payload={"sleep_hours": 5.0, "soreness": [{"region": "legs", "level": 3}], "pain": []},
+    )
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="constraint_set",
+        payload={"type": "time_min", "value": 30, "scope": "today", "applies_to": "workout"},
+    )
+    append_event(
+        db_session,
+        user_id=DEMO_USER_ID,
+        event_type="constraint_set",
+        payload={"type": "budget_inr", "value": 70, "scope": "today", "applies_to": "dinner"},
+    )
+    db_session.commit()
+
+    new_snap = build_snapshot(db_session, DEMO_USER_ID)
+    new_res = plan_day(db_session, new_snap, previous_plan=base_res["plan"])
+
+    assert new_res["plan"]["readiness"]["level"] == "amber"
+    assert new_res["plan"]["workout"]["estimated_min"] <= 30.0
+    assert new_res["plan"]["dinner"]["approx_price_inr"] <= 70.0
+    fired = {t["rule_id"] for t in new_res["trace"]}
+    assert {"R1", "R2", "R4"}.issubset(fired)
+    assert new_res["diff"]["has_previous"] is True
+    assert new_res["diff"]["workout_duration_min"]["to"] <= 30.0
