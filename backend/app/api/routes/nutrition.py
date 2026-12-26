@@ -326,5 +326,65 @@ def update_body_metrics(
     return calculate_energy_metrics(db, user.id, _utc_today_iso())
 
 
+class AskAgentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=3, max_length=800)
+
+
+@router.post("/nutrition/ask-agent")
+async def ask_nutrition_agent(
+    body: AskAgentRequest,
+    request: Request,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Read-only advisory Q&A via Sarvam Managed Agents (ripple-nutrition-safety).
+
+    Strictly never mutates DB, meal logs, events, or plans.
+    """
+    from app.sarvam.managed_agent import ask_managed_agent
+
+    user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("ask_agent", f"{user.id}:{_client_ip(request)}", max_requests=10, window_seconds=60.0)
+    _require_consent(profile)
+
+    if settings.managed_agent_mode() != "live":
+        return {
+            "ok": False,
+            "mode": "degraded_manual",
+            "agent_id": None,
+            "conversation_id": None,
+            "reply": None,
+            "latency_ms": 0,
+            "read_only": True,
+            "error": "Managed Agent is not configured in this environment.",
+        }
+
+    allergens = profile.allergens_json or "[]"
+    context_summary = (
+        f"User profile context (read-only): diet_type={profile.diet_type}, "
+        f"goal={profile.goal}, allergens={allergens}, default_daily_budget_inr=180."
+    )
+    try:
+        return await ask_managed_agent(
+            body.question,
+            context_summary=context_summary,
+            end_user_id=user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SarvamQuotaError as exc:
+        raise HTTPException(status_code=402, detail={"message": str(exc), "fallback": "manual"}) from exc
+    except SarvamAuthError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Managed Agent authentication is misconfigured.", "fallback": "manual"},
+        ) from exc
+    except (SarvamRateLimitError, SarvamUnavailableError) as exc:
+        raise HTTPException(status_code=503, detail={"message": str(exc), "fallback": "manual"}) from exc
+
+
 # --- Day 3: Exercise, Readiness & Ripple Planner Routes ---
 

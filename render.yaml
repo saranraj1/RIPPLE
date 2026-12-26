@@ -33,6 +33,8 @@ services:
         sync: false
       - key: SARVAM_WEBHOOK_SECRET
         sync: false
+      - key: SARVAM_MANAGED_AGENT_ID
+        sync: false
       - key: RIPPLE_ENV
         value: production
       # Enable explicit demo session button without disabling auth/X-User-Id protection.

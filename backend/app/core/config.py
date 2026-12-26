@@ -91,9 +91,13 @@ class Settings:
     sarvam_webhook_secret: str = field(
         default_factory=lambda: os.environ.get("SARVAM_WEBHOOK_SECRET", "").strip()
     )
+    sarvam_managed_agent_id: str = field(
+        default_factory=lambda: os.environ.get("SARVAM_MANAGED_AGENT_ID", "").strip()
+    )
     sarvam_base_url: str = "https://api.sarvam.ai"
     sarvam_v2_base_url: str = "https://api.sarvam.ai/v2"
     sarvam_apps_base_url: str = "https://apps.sarvam.ai/api"
+    sarvam_managed_agents_base_url: str = "https://chat.sarvamclaw.sarvam.ai"
     max_audio_bytes: int = field(default_factory=_parse_max_audio_bytes)
     connect_timeout_s: float = 5.0
     stt_timeout_s: float = 15.0
@@ -138,6 +142,13 @@ class Settings:
             return "fallback_inapp"
         return "live"
 
+    def managed_agent_mode(self) -> str:
+        if not (self.sarvam_api_key and self.sarvam_managed_agent_id):
+            return "degraded_manual"
+        if time.monotonic() < self._quota_broken_until:
+            return "degraded_manual"
+        return "live"
+
     def voice_agent_mode(self) -> str:
         if not (
             self.sarvam_samvaad_api_key
@@ -148,6 +159,13 @@ class Settings:
             return "fallback_inapp"
         if time.monotonic() < self._quota_broken_until:
             return "fallback_inapp"
+        return "live"
+
+    def managed_agent_mode(self) -> str:
+        if not (self.sarvam_api_key and self.sarvam_managed_agent_id):
+            return "degraded_manual"
+        if time.monotonic() < self._quota_broken_until:
+            return "degraded_manual"
         return "live"
 
 

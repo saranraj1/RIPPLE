@@ -14,6 +14,7 @@ import {
   updateFoodPriceApi,
 } from "../services/api";
 import { EnergyMetricsCard } from "./EnergyMetricsCard";
+import { NutritionAgentCard } from "./NutritionAgentCard";
 import { NutrientGapRescue } from "./NutrientGapRescue";
 import type {
   EnergyMetricsResponse,
@@ -704,6 +705,9 @@ export const NutritionView: React.FC<Props> = ({
           }
         }}
       />
+
+      {/* Read-only Sarvam Managed Agent Q&A */}
+      <NutritionAgentCard />
 
       {/* 7-day completeness strip */}
       <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5">

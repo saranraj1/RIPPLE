@@ -547,6 +547,26 @@ export async function fetchGapRescue(): Promise<GapRescueResponse> {
   return handleJson(res);
 }
 
+export interface AskAgentResponse {
+  ok: boolean;
+  mode: "live" | "degraded_manual";
+  agent_id: string | null;
+  conversation_id: string | null;
+  reply: string | null;
+  latency_ms: number;
+  read_only: boolean;
+  error?: string;
+}
+
+export async function askNutritionAgent(question: string): Promise<AskAgentResponse> {
+  const res = await fetch("/api/nutrition/ask-agent", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ question }),
+  });
+  return handleJson(res);
+}
+
 export async function simulatePlan(payload: SimulateRequest): Promise<SimulateResponse> {
   const res = await fetch("/api/plan/simulate", {
     method: "POST",
