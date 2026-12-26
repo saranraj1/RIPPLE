@@ -383,11 +383,32 @@ export default function App() {
   };
 
   const handleParse = async () => {
+    const trimmed = transcript.trim();
+    const langMatch = trimmed.match(/^(?:switch|change|set)(?:\s+language)?\s+(?:to\s+)?(.+?)\s*[.!?]?\s*$/i);
+    if (langMatch) {
+      const target = langMatch[1].trim().toLowerCase();
+      const matched = languages.find(
+        (l) =>
+          l.label.toLowerCase() === target ||
+          l.native.toLowerCase() === target ||
+          l.code.toLowerCase() === target ||
+          l.code.toLowerCase().split("-")[0] === target ||
+          (target === "english" && l.code.toLowerCase() === "en-in")
+      );
+      if (matched) {
+        setErrorMsg(null);
+        await handleLanguageChange(matched.code);
+        setTranscript("");
+        setStatusMsg(`Switched language to ${matched.label} (${matched.native}).`);
+        return;
+      }
+    }
+
     setParsing(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const res = await interpretText(transcript.trim());
+      const res = await interpretText(trimmed);
       if (res.status === "failed" || !res.proposal) {
         setErrorMsg(
           res.error

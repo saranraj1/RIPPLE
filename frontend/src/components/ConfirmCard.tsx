@@ -102,11 +102,18 @@ export const ConfirmCard: React.FC<Props> = ({
         <div className="flex items-center gap-2.5">
           <MessageSquare className="h-5 w-5 text-ember" />
           <div>
-            <h3 className="font-display text-2xl font-bold leading-none text-ink">
-              Confirm Input
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-display text-2xl font-bold leading-none text-ink">
+                Confirm Input
+              </h3>
+              {latencyMs > 0 && Number.isFinite(latencyMs) && (
+                <span className="rounded-full border border-hairline bg-surface-inner px-2.5 py-0.5 text-[10px] font-medium text-ink-muted tabular-nums">
+                  Sarvam 105B · {Math.round(latencyMs)} ms
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-xs text-ink-muted tabular-nums">
-              Review before saving — nothing updates until you confirm
+              Review before saving. Nothing updates until you confirm.
             </p>
           </div>
         </div>
