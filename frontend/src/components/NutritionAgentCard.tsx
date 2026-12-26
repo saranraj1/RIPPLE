@@ -1,6 +1,7 @@
-import React, { useState } from "react";
-import { Loader2, MessageSquare, Send } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, Copy, Loader2, MessageSquare, Send } from "lucide-react";
 import { askNutritionAgent } from "../services/api";
+import { SimpleMarkdown } from "./SimpleMarkdown";
 
 const QUICK_PROMPTS = [
   "Compare dal, paneer, and soya chunks for a ₹65 lunch by protein per ₹1.",
@@ -13,6 +14,14 @@ export const NutritionAgentCard: React.FC = () => {
   const [reply, setReply] = useState<string | null>(null);
   const [meta, setMeta] = useState<{ latencyMs: number; mode: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const submit = async (raw: string) => {
     const cleaned = raw.trim();
@@ -22,6 +31,7 @@ export const NutritionAgentCard: React.FC = () => {
     setError(null);
     setReply(null);
     setMeta(null);
+    setCopied(false);
     try {
       const res = await askNutritionAgent(cleaned);
       if (res.ok && res.reply) {
@@ -37,8 +47,20 @@ export const NutritionAgentCard: React.FC = () => {
     }
   };
 
+  const handleCopy = async () => {
+    if (!reply) return;
+    try {
+      await navigator.clipboard.writeText(reply);
+      setCopied(true);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   return (
-    <section className="rounded-md bg-surface p-5">
+    <section className="rounded-xl bg-surface p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-ink">Ask Nutrition &amp; Safety Agent</h2>
@@ -46,7 +68,7 @@ export const NutritionAgentCard: React.FC = () => {
             Read-only Sarvam Managed Agent — enforces NULL ≠ 0, ₹180/day budget, and no medical diagnoses.
           </p>
         </div>
-        <span className="rounded bg-surface-inner px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+        <span className="rounded-md bg-surface-inner px-2 py-0.5 text-[10px] font-medium text-ink-muted">
           Read-only · Zero DB writes
         </span>
       </div>
@@ -93,26 +115,50 @@ export const NutritionAgentCard: React.FC = () => {
       </form>
 
       {busy && (
-        <p className="mt-3 flex items-center gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs text-ink-muted">
+        <p className="mt-3 flex items-center gap-2 rounded-lg bg-surface-inner px-3 py-2 text-xs text-ink-muted">
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-ember" />
           <span>Thinking… usually takes 4–7 seconds.</span>
         </p>
       )}
 
       {error && (
-        <p className="mt-3 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>
+        <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>
       )}
 
       {reply && (
-        <div className="mt-3 rounded-md bg-surface-inner p-3.5">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-muted">
+        <div className="mt-4 rounded-xl border border-hairline bg-surface-inner/80 p-4 sm:p-5">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2.5 text-[11px] text-ink-muted">
             <span className="inline-flex items-center gap-1.5 font-medium text-ink">
               <MessageSquare className="h-3.5 w-3.5 text-sage" />
               ripple-nutrition-safety
             </span>
-            {meta && <span className="tabular-nums">{(meta.latencyMs / 1000).toFixed(1)}s</span>}
+            <div className="flex items-center gap-2.5">
+              {meta && (
+                <span className="tabular-nums text-ink-muted">
+                  {(meta.latencyMs / 1000).toFixed(1)}s
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={handleCopy}
+                aria-label="Copy agent reply"
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium transition ${
+                  copied
+                    ? "bg-sage-soft text-sage"
+                    : "bg-surface text-ink-muted hover:text-ink"
+                }`}
+              >
+                {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                <span>{copied ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
           </div>
-          <p className="whitespace-pre-line text-xs leading-relaxed text-ink">{reply}</p>
+
+          <SimpleMarkdown content={reply} />
+
+          <p className="mt-4 border-t border-hairline pt-2.5 text-[10px] text-ink-muted">
+            Estimates only · Verify local prices &amp; food labels before logging.
+          </p>
         </div>
       )}
     </section>
