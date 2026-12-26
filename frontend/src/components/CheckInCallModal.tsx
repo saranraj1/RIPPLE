@@ -15,9 +15,11 @@ import {
 import {
   checkinComplete,
   checkinTurn,
+  fetchVoiceAgentStatus,
   synthesizeTts,
   transcribeAudioBlob,
   type CheckInStep,
+  type VoiceAgentStatus,
 } from "../services/api";
 import type { InterpretResponse } from "../types/api";
 
@@ -72,6 +74,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
   const [completing, setCompleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [painFlagged, setPainFlagged] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<VoiceAgentStatus | null>(null);
 
   const mountedRef = useRef(true);
   const startingRef = useRef(false);
@@ -162,6 +165,13 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
 
     const reqId = ++reqIdRef.current;
     setBusy(true);
+    fetchVoiceAgentStatus()
+      .then((st) => {
+        if (mountedRef.current) setAgentStatus(st);
+      })
+      .catch(() => {
+        if (mountedRef.current) setAgentStatus(null);
+      });
     checkinTurn({ step: "readiness", language_code: preferredLanguage })
       .then((res) => {
         if (!mountedRef.current || reqId !== reqIdRef.current) return;
@@ -461,6 +471,19 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
             <div className="mt-1 inline-flex items-center gap-1.5 rounded bg-danger/15 px-3 py-0.5 text-[11px] font-semibold text-danger">
               <AlertTriangle className="h-3 w-3" />
               Pain signal flagged — awaits your confirmation
+            </div>
+          )}
+          {agentStatus?.mode === "live" && agentStatus.phone_number && (
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2 rounded-md bg-surface-inner px-3 py-1.5 text-[11px] text-ink-muted">
+              <span className="inline-flex h-1.5 w-1.5 rounded-full bg-sage" />
+              <span>Samvaad live line</span>
+              <a
+                href={`tel:${agentStatus.phone_number}`}
+                className="font-semibold text-ink tabular-nums hover:text-ember"
+              >
+                {agentStatus.phone_number}
+              </a>
+              <span className="text-ink-muted/60">· EN / தமிழ் / हि</span>
             </div>
           )}
         </div>

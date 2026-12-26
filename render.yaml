@@ -19,6 +19,20 @@ services:
           property: connectionString
       - key: SARVAM_API_KEY
         sync: false
+      - key: SARVAM_SAMVAAD_API_KEY
+        sync: false
+      - key: SARVAM_ORG_ID
+        sync: false
+      - key: SARVAM_WORKSPACE_ID
+        sync: false
+      - key: SARVAM_VOICE_AGENT_ID
+        sync: false
+      - key: SARVAM_VOICE_AGENT_DEPLOYMENT_ID
+        sync: false
+      - key: SARVAM_VOICE_AGENT_PHONE
+        sync: false
+      - key: SARVAM_WEBHOOK_SECRET
+        sync: false
       - key: RIPPLE_ENV
         value: production
       # Enable explicit demo session button without disabling auth/X-User-Id protection.

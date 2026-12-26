@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
 
-**Live App:** https://ripple-hj5b.onrender.com · **10 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **74 Tests Passing** · **Docker + CI Verified**
+**Live App:** https://ripple-hj5b.onrender.com · **11 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **Docker + CI Verified**
 
 RIPPLE is an adaptive, context-aware personal fitness intelligence system built for the **Sarvam AI Year-End Hackathon (Track 02: Hit the Gym)**. It coordinates nutrition, exercise, and recovery through one evolving `ContextSnapshot` and speaks natural Tamil-English (Tanglish).
 
@@ -73,6 +73,7 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 | **Dictate** | Live | `sarvam/dictate.py` · `POST /api/voice/dictate` | Onboarding **Dictate** & Train **Mid-Workout Coach** | Text input |
 | **Sarvam Prism** | Live | `sarvam/prism.py` · `POST /api/triage/prism` | Train → **Mid-Workout Voice Coach** triage | Deterministic keyword triage |
 | **Token Factory** | Live | `sarvam/token_factory.py` · `POST /api/progress/recap` | Progress → **Weekly Recap Brief** | Deterministic SQLite recap |
+| **Voice Agents (Samvaad)** | Live | `sarvam/voice_agent.py` · `GET /api/checkin/agent/status`, `GET /api/checkin/agent/interactions`, `POST /api/checkin/agent/webhook` | Check-In Call (`+918064277186` live line, `Arun`, EN / தமிழ் / हि; `HMAC-SHA256` webhook → `pending` `Interpretation`) | In-app 3-turn Saaras v4 / Bulbul v3 loop |
 | **Content Studio** | Live (Studio) | Indus Studio dashboard (`Text to Speech` · `Bulbul v4 Flash`, **48 kHz**) | 37.0s Tamil-English demo voiceover (**Kavya**, 494 chars) — [proof](docs/screenshots/content-studio-tts.png) | On-screen captions / demo script |
 
 ![Sarvam Content Studio — RIPPLE Tanglish Demo Voiceover](docs/screenshots/content-studio-tts.png)

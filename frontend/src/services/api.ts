@@ -524,6 +524,24 @@ export async function checkinComplete(turns: string[]): Promise<InterpretRespons
   return handleJson(res);
 }
 
+export interface VoiceAgentStatus {
+  mode: "live" | "fallback_inapp";
+  configured: boolean;
+  webhook_configured: boolean;
+  agent_id: string | null;
+  deployment_id: string | null;
+  phone_number: string | null;
+  voice: string;
+  languages: string[];
+  fallback_mode: string;
+  sarvam_mode?: "live" | "degraded_manual";
+}
+
+export async function fetchVoiceAgentStatus(): Promise<VoiceAgentStatus> {
+  const res = await fetch("/api/checkin/agent/status", { headers: authHeaders() });
+  return handleJson(res);
+}
+
 export async function fetchGapRescue(): Promise<GapRescueResponse> {
   const res = await fetch("/api/nutrition/gap-rescue", { headers: authHeaders() });
   return handleJson(res);

@@ -72,8 +72,28 @@ class Settings:
     sarvam_cloned_voice_id: str = field(
         default_factory=lambda: os.environ.get("SARVAM_CLONED_VOICE_ID", "").strip()
     )
+    sarvam_samvaad_api_key: str = field(
+        default_factory=lambda: os.environ.get("SARVAM_SAMVAAD_API_KEY", "").strip()
+    )
+    sarvam_org_id: str = field(default_factory=lambda: os.environ.get("SARVAM_ORG_ID", "").strip())
+    sarvam_workspace_id: str = field(
+        default_factory=lambda: os.environ.get("SARVAM_WORKSPACE_ID", "").strip()
+    )
+    sarvam_voice_agent_id: str = field(
+        default_factory=lambda: os.environ.get("SARVAM_VOICE_AGENT_ID", "").strip()
+    )
+    sarvam_voice_agent_deployment_id: str = field(
+        default_factory=lambda: os.environ.get("SARVAM_VOICE_AGENT_DEPLOYMENT_ID", "").strip()
+    )
+    sarvam_voice_agent_phone: str = field(
+        default_factory=lambda: os.environ.get("SARVAM_VOICE_AGENT_PHONE", "").strip()
+    )
+    sarvam_webhook_secret: str = field(
+        default_factory=lambda: os.environ.get("SARVAM_WEBHOOK_SECRET", "").strip()
+    )
     sarvam_base_url: str = "https://api.sarvam.ai"
     sarvam_v2_base_url: str = "https://api.sarvam.ai/v2"
+    sarvam_apps_base_url: str = "https://apps.sarvam.ai/api"
     max_audio_bytes: int = field(default_factory=_parse_max_audio_bytes)
     connect_timeout_s: float = 5.0
     stt_timeout_s: float = 15.0
@@ -104,6 +124,30 @@ class Settings:
             return "degraded_manual"
         if time.monotonic() < self._quota_broken_until:
             return "degraded_manual"
+        return "live"
+
+    def voice_agent_mode(self) -> str:
+        if not (
+            self.sarvam_samvaad_api_key
+            and self.sarvam_org_id
+            and self.sarvam_workspace_id
+            and self.sarvam_voice_agent_id
+        ):
+            return "fallback_inapp"
+        if time.monotonic() < self._quota_broken_until:
+            return "fallback_inapp"
+        return "live"
+
+    def voice_agent_mode(self) -> str:
+        if not (
+            self.sarvam_samvaad_api_key
+            and self.sarvam_org_id
+            and self.sarvam_workspace_id
+            and self.sarvam_voice_agent_id
+        ):
+            return "fallback_inapp"
+        if time.monotonic() < self._quota_broken_until:
+            return "fallback_inapp"
         return "live"
 
 

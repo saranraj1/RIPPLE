@@ -1,6 +1,12 @@
 from __future__ import annotations
 
 from app.api.routes.common import *  # noqa: F401,F403
+from app.sarvam.voice_agent import (
+    extract_transcript_from_webhook,
+    get_voice_agent_status,
+    list_recent_interactions,
+    verify_webhook_signature,
+)
 from app.api.routes.common import (  # noqa: F401
     _DUMMY_SCRYPT_HASH,
     _build_session_payload,
@@ -638,4 +644,148 @@ async def checkin_call_complete(
         "needs_clarification": proposal.needs_clarification,
         "latency_ms": result["latency_ms"],
         "attempts": result.get("attempts", 1),
+    }
+
+
+# --- Hosted Sarvam Voice Agent (Samvaad) Status, Analytics & Verified Webhook ---
+
+@router.get("/checkin/agent/status")
+def checkin_agent_status(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return non-secret hosted Samvaad Voice Agent status (never leaks API keys/secrets)."""
+    _require_user(db, x_user_id, authorization, ripple_session)
+    status = get_voice_agent_status()
+    status["sarvam_mode"] = settings.sarvam_mode()
+    return status
+
+
+@router.get("/checkin/agent/interactions")
+async def checkin_agent_interactions(
+    limit: int = 5,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Fetch recent sanitized Samvaad Voice Agent call records (PII stripped, read-only)."""
+    _user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    if settings.voice_agent_mode() != "live" or not profile.consent_sarvam_at:
+        return {"mode": settings.voice_agent_mode(), "items": []}
+    try:
+        items = await list_recent_interactions(limit=limit)
+    except SarvamQuotaError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except SarvamAuthError as exc:
+        raise HTTPException(status_code=503, detail="Samvaad authentication is misconfigured.") from exc
+    except (SarvamRateLimitError, SarvamUnavailableError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"mode": "live", "items": items}
+
+
+@router.post("/checkin/agent/webhook")
+async def checkin_agent_webhook(
+    request: Request,
+    sarvam_signature: str | None = Header(default=None, alias="Sarvam-Signature"),
+    sarvam_timestamp: str | None = Header(default=None, alias="Sarvam-Timestamp"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Receive HMAC-SHA256 verified callbacks from Sarvam Samvaad.
+
+    Security & safety invariants:
+    - Fails closed (503 if SARVAM_WEBHOOK_SECRET unset, 401 if signature/timestamp invalid or stale).
+    - NEVER mutates Event or Plan directly. Only stages a pending Interpretation for ConfirmCard
+      if a valid user_id is explicitly present and Sarvam extraction succeeds.
+    """
+    if not settings.sarvam_webhook_secret:
+        raise HTTPException(status_code=503, detail="Webhook signing secret is not configured.")
+
+    raw_body = await request.body()
+    if len(raw_body) > 512_000:
+        raise HTTPException(status_code=413, detail="Webhook payload too large.")
+
+    if not verify_webhook_signature(raw_body, sarvam_signature, sarvam_timestamp):
+        raise HTTPException(status_code=401, detail="Invalid or expired webhook signature.")
+
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON webhook payload.") from exc
+
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Webhook payload must be a JSON object.")
+
+    interaction_id = str(payload.get("interaction_id") or "")[:128]
+    summary_text = extract_transcript_from_webhook(payload)
+
+    # Only stage a pending Interpretation if the caller maps to a real RIPPLE user_id
+    raw_vars = payload.get("agent_variables") if isinstance(payload.get("agent_variables"), dict) else {}
+    meta = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
+    target_user_id = str(meta.get("ripple_user_id") or raw_vars.get("ripple_user_id") or "").strip()
+
+    if not target_user_id or not summary_text:
+        return {
+            "received": True,
+            "staged": False,
+            "interaction_id": interaction_id or None,
+            "reason": "no_target_user_id" if not target_user_id else "empty_transcript",
+        }
+
+    def _lookup_user_and_consent() -> tuple[User | None, bool]:
+        u = db.get(User, target_user_id)
+        if u is None:
+            return None, False
+        prof = db.get(Profile, u.id)
+        return u, bool(prof and prof.consent_sarvam_at)
+
+    user, has_consent = await run_in_threadpool(_lookup_user_and_consent)
+    if user is None or not has_consent:
+        return {
+            "received": True,
+            "staged": False,
+            "interaction_id": interaction_id or None,
+            "reason": "user_not_found" if user is None else "consent_required",
+        }
+
+    interp_id = f"int_{uuid.uuid4().hex[:16]}"
+    try:
+        result = await extract_proposal(summary_text)
+    except Exception:
+        result = {"ok": False, "proposal": None, "latency_ms": 0}
+
+    if result.get("ok") and result.get("proposal") is not None:
+        proposal: RippleExtractionProposal = result["proposal"]
+        proposal_dict = proposal.model_dump()
+        resolved_meals = await resolve_meal_items(db, proposal_dict.get("meal_items", []))
+        status = "pending"
+    else:
+        proposal_dict = {}
+        resolved_meals = []
+        status = "failed"
+
+    row = Interpretation(
+        id=interp_id,
+        user_id=user.id,
+        raw_text=summary_text,
+        proposal_json=json.dumps(proposal_dict, ensure_ascii=False),
+        resolved_json=json.dumps({"meal_items": resolved_meals}, ensure_ascii=False),
+        status=status,
+        latency_ms=int(result.get("latency_ms") or 0),
+        created_at=utc_now_iso(),
+    )
+
+    def _save_webhook_interp() -> None:
+        db.add(row)
+        db.commit()
+
+    await run_in_threadpool(_save_webhook_interp)
+    return {
+        "received": True,
+        "staged": status == "pending",
+        "interpretation_id": interp_id,
+        "status": status,
+        "interaction_id": interaction_id or None,
     }
