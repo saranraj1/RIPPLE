@@ -518,9 +518,35 @@ export async function fetchProgressWeek(): Promise<ProgressWeekResponse> {
   return handleJson(res);
 }
 
+export interface LastLoggedExercise {
+  exercise_id: string;
+  date: string;
+  set_num: number | null;
+  reps: number | null;
+  weight_kg: number | null;
+  summary: string;
+  is_synthetic: boolean;
+  cue: string;
+}
+
+export async function fetchLastLoggedExercises(): Promise<{
+  readiness_level: "green" | "amber" | "red" | string;
+  items: Record<string, LastLoggedExercise>;
+}> {
+  const res = await fetch("/api/exercise/last-logged", { headers: authHeaders() });
+  return handleJson(res);
+}
+
 export async function logWorkoutSet(
   planId: string,
-  payload: { exercise_id: string; set_num: number; reps: number; completed: boolean }
+  payload: {
+    exercise_id: string;
+    set_num?: number;
+    reps?: number | null;
+    weight_kg?: number | null;
+    rir?: number | null;
+    completed?: boolean;
+  }
 ): Promise<{ event_id: string }> {
   const res = await fetch(`/api/workouts/${encodeURIComponent(planId)}/sets`, {
     method: "POST",

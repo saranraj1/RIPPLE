@@ -296,5 +296,93 @@ def flag_safety_pain(
     return _persist_new_plan(db, user.id)
 
 
+@router.get("/exercise/last-logged")
+def get_last_logged_exercises(
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return the most recent workout_logged entry per exercise_id with a readiness-aware cue."""
+    from app.context.events import to_local_date
+    from app.exercise.readiness import assess_readiness
+
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    snap = build_snapshot(db, user.id)
+    readiness = assess_readiness(snap)
+    level = str(readiness.get("level") or "green")
+
+    rows = db.scalars(
+        select(Event)
+        .where(Event.user_id == user.id, Event.event_type == "workout_logged")
+        .order_by(Event.occurred_at.desc(), Event.created_at.desc(), Event.id.desc())
+    ).all()
+
+    items: dict[str, dict[str, Any]] = {}
+    for ev in rows:
+        try:
+            payload = json.loads(ev.payload_json or "{}")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        ex_id = payload.get("exercise_id")
+        if not isinstance(ex_id, str) or not ex_id.strip() or ex_id in items:
+            continue
+
+        raw_w = payload.get("weight_kg")
+        weight_kg: float | None = None
+        if raw_w is not None and not isinstance(raw_w, bool):
+            try:
+                fw = float(raw_w)
+                if math.isfinite(fw) and fw >= 0:
+                    weight_kg = round(fw, 1)
+            except (TypeError, ValueError):
+                weight_kg = None
+
+        raw_r = payload.get("reps")
+        reps: int | None = None
+        if raw_r is not None and not isinstance(raw_r, bool):
+            try:
+                ir = int(raw_r)
+                if ir > 0:
+                    reps = ir
+            except (TypeError, ValueError):
+                reps = None
+
+        try:
+            date_iso = to_local_date(ev.occurred_at).isoformat()
+        except ValueError:
+            date_iso = ev.occurred_at[:10]
+
+        parts: list[str] = []
+        if weight_kg is not None:
+            w_str = f"{int(weight_kg)}" if weight_kg.is_integer() else f"{weight_kg}"
+            parts.append(f"{w_str} kg")
+        if reps is not None:
+            parts.append(f"{reps} reps")
+        summary = " × ".join(parts) if parts else "completed"
+
+        if level == "red":
+            cue = "Recovery day — skip progression and protect your body."
+        elif level == "amber":
+            cue = "Low sleep today — match or go lighter than last time."
+        else:
+            cue = f"Last time: {summary}. Feeling good? Try 1 extra rep."
+
+        items[ex_id] = {
+            "exercise_id": ex_id,
+            "date": date_iso,
+            "set_num": payload.get("set_num"),
+            "reps": reps,
+            "weight_kg": weight_kg,
+            "summary": summary,
+            "is_synthetic": ev.provenance == "synthetic_demo",
+            "cue": cue,
+        }
+
+    return {"readiness_level": level, "items": items}
+
+
 # --- Day 4: Progress & Bulbul v3 TTS Routes ---
 

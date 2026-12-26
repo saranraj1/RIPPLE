@@ -168,12 +168,50 @@ def seed_exercises(db: Session) -> int:
 
 
 def seed_synthetic_arun_history(db: Session, user_id: str = DEMO_USER_ID) -> None:
-    """Seed 7-day synthetic meal history (5 complete, 2 incomplete) once per user."""
+    """Seed 7-day synthetic meal history (5 complete, 2 incomplete) and 3 demo workouts once per user."""
+    today = to_local_date(datetime.now(timezone.utc))
+
+    # Seed 3 clearly labeled synthetic workout_logged rows idempotently (even if meal DayStatus already exists)
+    existing_wk = (
+        db.query(Event)
+        .filter(
+            Event.user_id == user_id,
+            Event.event_type == "workout_logged",
+            Event.provenance == "synthetic_demo",
+        )
+        .count()
+    )
+    if existing_wk == 0:
+        demo_workouts = [
+            (2, "bb_bench", 1, 8, 40.0),
+            (2, "goblet_squat", 1, 10, 12.0),
+            (3, "db_row", 1, 10, 10.0),
+        ]
+        for day_offset, ex_id, set_num, reps, weight_kg in demo_workouts:
+            if db.get(Exercise, ex_id) is None:
+                continue
+            d_str = (today - timedelta(days=day_offset)).isoformat()
+            append_event(
+                db,
+                user_id=user_id,
+                event_type="workout_logged",
+                payload={
+                    "exercise_id": ex_id,
+                    "set_num": set_num,
+                    "reps": reps,
+                    "weight_kg": weight_kg,
+                    "completed": True,
+                    "synthetic_seed": True,
+                },
+                provenance="synthetic_demo",
+                occurred_at=f"{d_str}T14:00:00+00:00",
+            )
+        db.commit()
+
     existing_ds = db.query(DayStatus).filter(DayStatus.user_id == user_id).count()
     if existing_ds > 0:
         return
 
-    today = to_local_date(datetime.now(timezone.utc))
     for offset, is_complete, meals in _SYNTHETIC_DAYS:
         d = today - timedelta(days=offset)
         d_str = d.isoformat()

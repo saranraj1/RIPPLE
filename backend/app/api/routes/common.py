@@ -268,10 +268,10 @@ class ReplanRequest(BaseModel):
 
 
 class SetLogRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     exercise_id: str = Field(min_length=1, max_length=64)
-    set_num: int = Field(ge=1, le=10)
-    reps: int = Field(ge=1, le=100)
+    set_num: int = Field(default=1, ge=1, le=10)
+    reps: int | None = Field(default=None, ge=1, le=100)
     weight_kg: float | None = Field(default=None, ge=0, le=500)
     rir: int | None = Field(default=None, ge=0, le=10)
     completed: bool = True

@@ -8,12 +8,13 @@ import {
   HelpCircle,
   LayoutGrid,
   List,
+  Mic,
+  Play,
   Plus,
   Search,
   SlidersHorizontal,
-  ThumbsDown,
-  ThumbsUp,
   Timer,
+  X,
 } from "lucide-react";
 import { ExerciseGuideDrawer, type GuideExerciseInput } from "./ExerciseGuideDrawer";
 import { ExerciseVisual } from "./ExerciseVisual";
@@ -22,10 +23,12 @@ import { WorkoutCoachPanel } from "./WorkoutCoachPanel";
 import {
   clearSafetyFlag,
   fetchExercises,
+  fetchLastLoggedExercises,
   flagSafetyPain,
   logWorkoutSet,
   savePreferredExercises,
   submitFeedback,
+  type LastLoggedExercise,
 } from "../services/api";
 import type {
   ExerciseCatalogItem,
@@ -72,15 +75,27 @@ export const TrainView: React.FC<Props> = ({
   onCoachText,
   onNotify,
 }) => {
-  const [doneSets, setDoneSets] = useState<Record<string, boolean>>({});
-  const [pendingSets, setPendingSets] = useState<Record<string, boolean>>({});
+  const [doneExercises, setDoneExercises] = useState<Record<string, boolean>>({});
+  const [pendingExercises, setPendingExercises] = useState<Record<string, boolean>>({});
+  const [weightOpen, setWeightOpen] = useState<Record<string, boolean>>({});
+  const [weightDraft, setWeightDraft] = useState<Record<string, string>>({});
+  const [repsDraft, setRepsDraft] = useState<Record<string, string>>({});
+  const [lastLogged, setLastLogged] = useState<Record<string, LastLoggedExercise>>({});
   const [restSec, setRestSec] = useState<number>(0);
   const [localSwaps, setLocalSwaps] = useState<Record<string, number>>({});
   const swaps = controlledSwaps ?? localSwaps;
   const [guideExercise, setGuideExercise] = useState<GuideExerciseInput | null>(null);
 
-  // Exercise library preference picker state
+  // Calm Focus Mode (1 exercise at a time)
+  const [focusOpen, setFocusOpen] = useState(false);
+  const [focusIdx, setFocusIdx] = useState(0);
+
+  // Progressive disclosure toggles (all collapsed by default)
+  const [showMap, setShowMap] = useState(false);
+  const [showCoach, setShowCoach] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  // Exercise library preference picker state
   const [catalog, setCatalog] = useState<ExerciseCatalogItem[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [draftPref, setDraftPref] = useState<string[]>(preferredExercises);
@@ -100,9 +115,24 @@ export const TrainView: React.FC<Props> = ({
 
   useEffect(() => {
     activePlanIdRef.current = planBundle?.plan_id;
-    setDoneSets({});
-    setPendingSets({});
+    setDoneExercises({});
+    setPendingExercises({});
     setLocalSwaps({});
+    setFocusIdx(0);
+  }, [planBundle?.plan_id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchLastLoggedExercises()
+      .then((res) => {
+        if (!cancelled) setLastLogged(res.items || {});
+      })
+      .catch(() => {
+        if (!cancelled) setLastLogged({});
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [planBundle?.plan_id]);
 
   useEffect(() => {
@@ -135,11 +165,18 @@ export const TrainView: React.FC<Props> = ({
     };
   }, [pickerOpen, catalog.length]);
 
+  // Rest timer (auto-clears on unmount or reset)
   useEffect(() => {
     if (restSec <= 0) return;
     const t = window.setInterval(() => setRestSec((s) => Math.max(0, s - 1)), 1000);
     return () => window.clearInterval(t);
   }, [restSec]);
+
+  useEffect(() => {
+    return () => {
+      setRestSec(0);
+    };
+  }, []);
 
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -165,6 +202,7 @@ export const TrainView: React.FC<Props> = ({
   }
 
   const { workout } = planBundle.plan;
+  const totalExercises = workout.items.length;
 
   const getActiveExercise = (ex: WorkoutItem): { active: WorkoutItem | ExerciseSubstitute; isSwapped: boolean } => {
     const subs = ex.substitutes ?? [];
@@ -173,6 +211,12 @@ export const TrainView: React.FC<Props> = ({
     const picked = subs[(idx - 1) % subs.length];
     return { active: picked, isSwapped: true };
   };
+
+  const doneCount = workout.items.filter((ex) => {
+    const { active } = getActiveExercise(ex);
+    return Boolean(doneExercises[active.id]);
+  }).length;
+  const allDone = totalExercises > 0 && doneCount >= totalExercises;
 
   const handleSwap = async (ex: WorkoutItem) => {
     const subs = ex.substitutes ?? [];
@@ -192,9 +236,74 @@ export const TrainView: React.FC<Props> = ({
         action: "accept",
       });
     } catch {
-      // Non-blocking feedback logging
+      // Non-blocking feedback
     }
     onNotify(`Swapped ${ex.name} → ${nextEx.name}.`);
+  };
+
+  const handleLogDone = async (activeId: string, activeName: string): Promise<boolean> => {
+    const submittedPlanId = planBundle.plan_id;
+    if (pendingExercises[activeId] || doneExercises[activeId]) return true;
+    const rawW = (weightDraft[activeId] || "").trim();
+    const rawR = (repsDraft[activeId] || "").trim();
+    const weightKg = rawW === "" ? null : Number(rawW);
+    const repsVal = rawR === "" ? null : Math.round(Number(rawR));
+
+    if (weightKg !== null && (!Number.isFinite(weightKg) || weightKg < 0 || weightKg > 500)) {
+      onNotify("Weight must be between 0 and 500 kg.");
+      return false;
+    }
+    if (repsVal !== null && (!Number.isFinite(repsVal) || repsVal < 1 || repsVal > 100)) {
+      onNotify("Reps must be between 1 and 100.");
+      return false;
+    }
+
+    setPendingExercises((prev) => ({ ...prev, [activeId]: true }));
+    setDoneExercises((prev) => ({ ...prev, [activeId]: true }));
+    try {
+      await logWorkoutSet(submittedPlanId, {
+        exercise_id: activeId,
+        set_num: 1,
+        reps: repsVal,
+        weight_kg: weightKg,
+        completed: true,
+      });
+      if (activePlanIdRef.current !== submittedPlanId) return true;
+      fetchLastLoggedExercises()
+        .then((res) => setLastLogged(res.items || {}))
+        .catch(() => {});
+      onNotify(`Logged ${activeName}.`);
+      return true;
+    } catch (e) {
+      if (activePlanIdRef.current !== submittedPlanId) return false;
+      setDoneExercises((prev) => {
+        const copy = { ...prev };
+        delete copy[activeId];
+        return copy;
+      });
+      onNotify(e instanceof Error ? e.message : "Could not log exercise.");
+      return false;
+    } finally {
+      if (activePlanIdRef.current === submittedPlanId) {
+        setPendingExercises((prev) => {
+          const copy = { ...prev };
+          delete copy[activeId];
+          return copy;
+        });
+      }
+    }
+  };
+
+  const handleHurts = async (regionRaw: string) => {
+    const region = (regionRaw || "shoulder").toLowerCase().trim();
+    try {
+      const next = await flagSafetyPain(region);
+      onPlanUpdated?.(next);
+      onNotify(`Got it — protecting your ${region} and swapping safely.`);
+      setFocusIdx(0);
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : "Could not flag pain.");
+    }
   };
 
   const handleTogglePref = (id: string) => {
@@ -209,8 +318,8 @@ export const TrainView: React.FC<Props> = ({
       setPickerOpen(false);
       onNotify(
         res.preferred_exercises.length === 0
-          ? `Exercise filter cleared — all ${catalog.length || "library"} exercises enabled.`
-          : `Saved ${res.preferred_exercises.length} preferred exercise(s). Plan recalculated (R11 explains any override).`
+          ? "Exercise filter cleared."
+          : `Saved ${res.preferred_exercises.length} preferred exercise(s).`
       );
     } catch (e) {
       onNotify(e instanceof Error ? e.message : "Could not save preferences.");
@@ -219,87 +328,280 @@ export const TrainView: React.FC<Props> = ({
     }
   };
 
-  const handleAddOverrideToPreferred = async (id: string, name: string) => {
-    const nextIds = Array.from(new Set([...preferredExercises, id]));
-    setSavingPref(true);
-    try {
-      const res = await savePreferredExercises(nextIds);
-      onPreferredSaved(res.preferred_exercises, res.plan_bundle);
-      onNotify(`Added ${name} to your preferred exercises.`);
-    } catch (e) {
-      onNotify(e instanceof Error ? e.message : "Could not update preferences.");
-    } finally {
-      setSavingPref(false);
-    }
+  const openGuide = (ex: WorkoutItem, active: WorkoutItem | ExerciseSubstitute, isSwapped: boolean) => {
+    setGuideExercise({
+      id: active.id,
+      name: active.name,
+      movement_pattern: active.movement_pattern ?? ex.movement_pattern,
+      equipment: active.equipment ?? ex.equipment,
+      primary_muscles: active.primary_muscles,
+      secondary_muscles: active.secondary_muscles,
+      cues: active.cues,
+      sets: ex.sets,
+      reps: ex.reps,
+      rir: ex.rir,
+      is_override: !isSwapped && ex.is_override,
+      override_reason: !isSwapped ? ex.override_reason : null,
+    });
   };
 
-  const handleToggleSet = async (exId: string, setNum: number, repsStr: string) => {
-    const key = `${exId}:${setNum}`;
-    const submittedPlanId = planBundle.plan_id;
-    if (pendingSets[key] || doneSets[key]) return;
-    setPendingSets((prev) => ({ ...prev, [key]: true }));
-    setDoneSets((prev) => ({ ...prev, [key]: true }));
-    const reps = parseInt(repsStr.split("-")[0], 10) || 10;
-    try {
-      await logWorkoutSet(submittedPlanId, {
-        exercise_id: exId,
-        set_num: setNum,
-        reps,
-        completed: true,
-      });
-      if (activePlanIdRef.current !== submittedPlanId) return;
-      setRestSec(60);
-      onNotify(`Logged set ${setNum} — rest timer started (60s).`);
-    } catch (e) {
-      if (activePlanIdRef.current !== submittedPlanId) return;
-      setDoneSets((prev) => {
-        const copy = { ...prev };
-        delete copy[key];
-        return copy;
-      });
-      onNotify(e instanceof Error ? e.message : "Could not log set.");
-    } finally {
-      if (activePlanIdRef.current === submittedPlanId) {
-        setPendingSets((prev) => {
-          const copy = { ...prev };
-          delete copy[key];
-          return copy;
-        });
-      }
-    }
-  };
-
-  const handleFeedback = async (action: "accept" | "reject") => {
-    try {
-      await submitFeedback({
-        plan_id: planBundle.plan_id,
-        target_type: "workout",
-        target_id: planBundle.plan_id,
-        action,
-      });
-      onNotify(action === "accept" ? "Feedback saved: Workout works for you." : "Feedback saved: Noted for tuning.");
-    } catch (e) {
-      onNotify(e instanceof Error ? e.message : "Could not save feedback.");
-    }
-  };
+  const focusEx = workout.items[Math.min(focusIdx, Math.max(0, totalExercises - 1))];
+  const focusResolved = focusEx ? getActiveExercise(focusEx) : null;
+  const focusLast = focusResolved ? lastLogged[focusResolved.active.id] : undefined;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      {/* 1. Calm Workout Header + Counter + Primary Start Button */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
             {workout.focus}
           </h1>
           <p className="mt-1 text-sm text-ink-muted tabular-nums">
-            Estimated {Math.round(workout.estimated_min)} min
-            {workout.superset_applied ? ", superset compression active" : ""}
-            {preferredExercises.length > 0 ? `, ${preferredExercises.length} preferred active` : ""}
+            {Math.round(workout.estimated_min)} min ·{" "}
+            <span className="font-medium text-ink">
+              {doneCount} of {totalExercises} done
+            </span>
           </p>
         </div>
-        {(workout.pain_regions?.length ?? 0) > 0 && (
-          <button
-            type="button"
-            onClick={async () => {
+
+        <div className="flex flex-wrap items-center gap-2">
+          {(workout.pain_regions?.length ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const next = await clearSafetyFlag();
+                  onPlanUpdated?.(next);
+                  onNotify("Pain flag cleared — workout updated.");
+                } catch (e) {
+                  onNotify(e instanceof Error ? e.message : "Could not clear pain flag.");
+                }
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-danger/45 bg-danger/10 px-3.5 text-xs font-semibold text-danger hover:bg-danger/20"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Clear pain ({workout.pain_regions?.join(", ")})
+            </button>
+          )}
+          {totalExercises > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setFocusIdx(0);
+                setFocusOpen(true);
+              }}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-ember px-5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              Start workout
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Warm closing line when all exercises are complete */}
+      {allDone && (
+        <div className="flex items-center gap-2 rounded-xl bg-sage-soft px-4 py-3 text-sm font-medium text-sage">
+          <Check className="h-4 w-4 shrink-0 stroke-[3]" />
+          <span>You showed up today — that&apos;s what counts.</span>
+        </div>
+      )}
+
+      {/* 2. Clean Exercise List (1 exercise · 1 tap · optional tucked weight/reps) */}
+      <div className="space-y-2.5">
+        {workout.items.map((ex) => {
+          const { active, isSwapped } = getActiveExercise(ex);
+          const hasSubs = (ex.substitutes ?? []).length > 0;
+          const isDone = Boolean(doneExercises[active.id]);
+          const isPending = Boolean(pendingExercises[active.id]);
+          const last = lastLogged[active.id];
+          const wOpen = Boolean(weightOpen[active.id]);
+
+          return (
+            <div key={ex.id} className="ripple-card rounded-xl p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openGuide(ex, active, isSwapped)}
+                      className="text-left text-base font-semibold text-ink hover:text-ember"
+                    >
+                      {active.name}
+                    </button>
+                    {isSwapped && (
+                      <span className="rounded bg-surface-inner px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                        Swapped
+                      </span>
+                    )}
+                    {!isSwapped && ex.is_override && xrayMode && (
+                      <span className="rounded bg-ember/15 px-1.5 py-0.5 text-[10px] font-semibold text-ember">
+                        R11
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                    {ex.sets} × {ex.reps}
+                  </p>
+                  {last && (
+                    <p className="mt-1 text-[11px] text-ink-muted">
+                      {last.cue}
+                      {last.is_synthetic ? (
+                        <span className="ml-1.5 rounded bg-surface-inner px-1.5 py-0.5 text-[9px] uppercase tracking-wider">
+                          Demo
+                        </span>
+                      ) : null}
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isDone || isPending}
+                  onClick={() => void handleLogDone(active.id, active.name)}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition disabled:cursor-default ${
+                    isDone
+                      ? "bg-sage text-[#0F170D]"
+                      : "bg-surface-inner text-ink hover:bg-sage/20 hover:text-sage"
+                  }`}
+                >
+                  <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                  {isPending ? "Saving…" : isDone ? "Done" : "Done"}
+                </button>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-ink-muted">
+                {!isDone && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setWeightOpen((prev) => ({ ...prev, [active.id]: !prev[active.id] }))
+                    }
+                    className="hover:text-ink"
+                  >
+                    {wOpen ? "− hide weight" : "+ log weight"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openGuide(ex, active, isSwapped)}
+                  className="inline-flex items-center gap-1 hover:text-ink"
+                >
+                  <HelpCircle className="h-3 w-3" />
+                  How to
+                </button>
+                {hasSubs && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSwap(ex)}
+                    className="inline-flex items-center gap-1 hover:text-ink"
+                  >
+                    <ArrowLeftRight className="h-3 w-3" />
+                    Swap
+                  </button>
+                )}
+              </div>
+
+              {wOpen && !isDone && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-surface-inner p-2.5 text-xs">
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    step="0.5"
+                    aria-label={`Weight in kg for ${active.name}`}
+                    placeholder="Weight (kg)"
+                    value={weightDraft[active.id] ?? ""}
+                    onChange={(e) =>
+                      setWeightDraft((prev) => ({ ...prev, [active.id]: e.target.value }))
+                    }
+                    className="h-8 w-28 rounded-md bg-canvas px-2.5 text-xs text-ink tabular-nums placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-ember"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    aria-label={`Reps for ${active.name}`}
+                    placeholder="Reps"
+                    value={repsDraft[active.id] ?? ""}
+                    onChange={(e) =>
+                      setRepsDraft((prev) => ({ ...prev, [active.id]: e.target.value }))
+                    }
+                    className="h-8 w-20 rounded-md bg-canvas px-2.5 text-xs text-ink tabular-nums placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-ember"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 3. Progressive Disclosure Toggles (all collapsed by default) */}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button
+          type="button"
+          aria-expanded={showMap}
+          onClick={() => setShowMap((v) => !v)}
+          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition ${
+            showMap ? "bg-surface-inner text-ink" : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
+          }`}
+        >
+          <span>Muscle map</span>
+          {showMap ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={pickerOpen}
+          onClick={() => setPickerOpen((v) => !v)}
+          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition ${
+            pickerOpen ? "bg-surface-inner text-ink" : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
+          }`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span>
+            {preferredExercises.length > 0
+              ? `Customize library (${preferredExercises.length})`
+              : "Customize library"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={showCoach}
+          onClick={() => setShowCoach((v) => !v)}
+          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition ${
+            showCoach ? "bg-surface-inner text-ink" : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
+          }`}
+        >
+          <Mic className="h-3.5 w-3.5" />
+          <span>Voice coach</span>
+        </button>
+      </div>
+
+      {showCoach && (
+        <WorkoutCoachPanel
+          preferredLanguage={preferredLanguage}
+          preferredLanguageLabel={preferredLanguageLabel}
+          hasConsent={hasConsent}
+          sarvamMode={sarvamMode}
+          xrayMode={xrayMode}
+          onRequireConsent={onRequireConsent}
+          onCoachText={onCoachText}
+          onNotify={onNotify}
+        />
+      )}
+
+      {showMap && (
+        <section className="ripple-card rounded-xl p-4 sm:p-5">
+          <h2 className="mb-3 text-sm font-semibold text-ink">Muscle State Map</h2>
+          <MuscleMap
+            data={muscleState}
+            onFlagPain={async (region) => {
+              await handleHurts(region);
+            }}
+            onClearPain={async () => {
               try {
                 const next = await clearSafetyFlag();
                 onPlanUpdated?.(next);
@@ -308,92 +610,17 @@ export const TrainView: React.FC<Props> = ({
                 onNotify(e instanceof Error ? e.message : "Could not clear pain flag.");
               }
             }}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-danger/45 bg-danger/10 px-3.5 text-xs font-semibold text-danger hover:bg-danger/20"
-          >
-            <AlertTriangle className="h-3.5 w-3.5" />
-            Pain resolved — clear ({workout.pain_regions?.join(", ")})
-          </button>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPickerOpen((o) => !o)}
-            className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-hairline bg-surface px-4 py-1.5 text-xs font-semibold text-champagne transition hover:border-ember/55"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-ember" />
-            <span>
-              {preferredExercises.length > 0
-                ? `Preferred (${preferredExercises.length})`
-                : "Customize Library"}
-            </span>
-            {pickerOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </button>
-          <div className="flex items-center gap-2 rounded-full border border-ember/45 bg-[#1B160D] px-4 py-2 text-xs tabular-nums">
-            <Timer className={`h-4 w-4 ${restSec > 0 ? "text-ember" : "text-champagne"}`} />
-            <span className={restSec > 0 ? "font-semibold text-ember" : "text-champagne"}>
-              {restSec > 0 ? `Rest: ${restSec}s` : "Rest timer ready"}
-            </span>
-          </div>
-        </div>
-      </div>
+          />
+        </section>
+      )}
 
-      <WorkoutCoachPanel
-        preferredLanguage={preferredLanguage}
-        preferredLanguageLabel={preferredLanguageLabel}
-        hasConsent={hasConsent}
-        sarvamMode={sarvamMode}
-        xrayMode={xrayMode}
-        onRequireConsent={onRequireConsent}
-        onCoachText={onCoachText}
-        onNotify={onNotify}
-      />
-
-      {/* Visual Muscle-State Map (real backend data + quick pain toggle) */}
-      <section className="ripple-card rounded-md p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-ink">Muscle State Map</h2>
-            <p className="text-xs text-ink-muted">
-              Live from your workout plan, 72h history, soreness, and safety flags.
-            </p>
-          </div>
-          {(muscleState?.pain_regions?.length ?? 0) > 0 && (
-            <span className="rounded bg-danger/15 px-2 py-0.5 text-[11px] font-semibold text-danger">
-              Pain flag: {muscleState?.pain_regions.join(", ")}
-            </span>
-          )}
-        </div>
-        <MuscleMap
-          data={muscleState}
-          onFlagPain={async (region) => {
-            try {
-              const next = await flagSafetyPain(region);
-              onPlanUpdated?.(next);
-              onNotify(`Flagged ${region} pain — R8 safety override active.`);
-            } catch (e) {
-              onNotify(e instanceof Error ? e.message : "Could not flag pain.");
-            }
-          }}
-          onClearPain={async () => {
-            try {
-              const next = await clearSafetyFlag();
-              onPlanUpdated?.(next);
-              onNotify("Pain flag cleared — workout recalculated.");
-            } catch (e) {
-              onNotify(e instanceof Error ? e.message : "Could not clear pain flag.");
-            }
-          }}
-        />
-      </section>
-
-      {/* Collapsible Exercise Preference Picker (46-exercise library) */}
       {pickerOpen && (
         <div className="ripple-card space-y-3 rounded-2xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-ink">Preferred Exercise Library</h2>
               <p className="text-xs text-ink-muted">
-                Unselected exercises stay out unless needed for safety (R8), equipment (R3), or pattern gaps — and RIPPLE always notifies you (R11).
+                Choose favorites; safety rules still protect you if something hurts.
               </p>
             </div>
             <div className="flex gap-2">
@@ -418,201 +645,66 @@ export const TrainView: React.FC<Props> = ({
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="flex min-h-[40px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-surface-inner px-3">
-              <Search className="h-4 w-4 shrink-0 text-ink-muted" />
+              <Search className="h-4 w-4 text-ink-muted" />
               <input
                 type="text"
-                aria-label="Search exercises"
+                aria-label="Search exercise library"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${catalog.length > 0 ? `${catalog.length} ` : ""}exercises (e.g. push, row, bridge, landmine)...`}
+                placeholder="Search exercise or muscle…"
                 className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(["all", "bodyweight", "home", "gym"] as EquipFilter[]).map((f) => (
+            <div className="flex items-center gap-1.5">
+              {(["all", "bodyweight", "home", "gym"] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setEquipFilter(f)}
-                  className={`min-h-[34px] rounded-full px-3 text-xs font-medium capitalize transition ${
-                    equipFilter === f
-                      ? "bg-ember text-[#140E05]"
-                      : "border border-hairline bg-surface-inner text-ink-muted hover:text-ink"
+                  className={`rounded-md px-2.5 py-1.5 text-xs capitalize ${
+                    equipFilter === f ? "bg-surface-inner text-ink" : "text-ink-muted hover:text-ink"
                   }`}
                 >
                   {f}
                 </button>
               ))}
-              <div className="ml-1 inline-flex rounded-full border border-white/10 bg-surface-inner p-0.5">
-                <button
-                  type="button"
-                  aria-label="Grid view"
-                  onClick={() => setViewMode("grid")}
-                  className={`rounded-full p-1.5 transition ${
-                    viewMode === "grid" ? "bg-ember text-[#140E05]" : "text-ink-muted hover:text-ink"
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="List view"
-                  onClick={() => setViewMode("list")}
-                  className={`rounded-full p-1.5 transition ${
-                    viewMode === "list" ? "bg-ember text-[#140E05]" : "text-ink-muted hover:text-ink"
-                  }`}
-                >
-                  <List className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                aria-label="Toggle library view mode"
+                onClick={() => setViewMode((m) => (m === "grid" ? "list" : "grid"))}
+                className="rounded-md bg-surface-inner p-1.5 text-ink-muted hover:text-ink"
+              >
+                {viewMode === "grid" ? <List className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
-            <span>
-              {loadingCatalog
-                ? "Loading exercise library…"
-                : `Showing ${filteredCatalog.length} of ${catalog.length} exercises`}
-            </span>
-            <span>Tap any card to select · 2-step guides bundled offline</span>
-          </div>
-
-          {viewMode === "grid" ? (
-            <div className="grid max-h-[520px] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredCatalog.map((ex) => {
-                const checked = draftPref.includes(ex.id);
-                return (
-                  <div
-                    key={ex.id}
-                    className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3 text-left text-xs transition ${
-                      checked
-                        ? "border-sage/50 bg-sage-soft text-ink"
-                        : "border-hairline bg-surface-inner text-ink-muted hover:border-ember/40"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      aria-label={`Open form guide for ${ex.name}`}
-                      onClick={() =>
-                        setGuideExercise({
-                          id: ex.id,
-                          name: ex.name,
-                          movement_pattern: ex.movement_pattern,
-                          equipment: ex.equipment,
-                          cues: ex.cues,
-                        })
-                      }
-                      className="w-full overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-ember/60"
-                    >
-                      <ExerciseVisual
-                        exerciseId={ex.id}
-                        name={ex.name}
-                        pattern={ex.movement_pattern}
-                        size="md"
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePref(ex.id)}
-                      className="flex w-full items-start justify-between gap-2 text-left"
-                    >
-                      <div className="min-w-0">
-                        <p className={`truncate text-sm font-semibold ${checked ? "text-sage" : "text-ink"}`}>
-                          {ex.name}
-                        </p>
-                        <p className="mt-0.5 truncate capitalize text-[11px] text-ink-muted">
-                          {ex.movement_pattern.replace("_", " ")} · {ex.equipment.join(", ")}
-                        </p>
-                      </div>
-                      <span
-                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                          checked ? "border-sage bg-sage text-[#09120D]" : "border-[rgba(234,216,183,0.25)]"
-                        }`}
-                      >
-                        {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+          {loadingCatalog ? (
+            <p className="text-xs text-ink-muted">Loading library…</p>
           ) : (
-            <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">
-              {filteredCatalog.map((ex) => {
-                const checked = draftPref.includes(ex.id);
+            <div
+              className={
+                viewMode === "grid"
+                  ? "grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
+                  : "space-y-1.5"
+              }
+            >
+              {filteredCatalog.map((item) => {
+                const selected = draftPref.includes(item.id);
                 return (
-                  <div
-                    key={ex.id}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs transition ${
-                      checked
-                        ? "border-sage/50 bg-sage-soft text-ink"
-                        : "border-hairline bg-surface-inner text-ink-muted hover:border-ember/40"
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleTogglePref(item.id)}
+                    className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs transition ${
+                      selected
+                        ? "bg-sage-soft text-sage"
+                        : "bg-surface-inner text-ink hover:bg-canvas"
                     }`}
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <button
-                        type="button"
-                        aria-label={`Open form guide for ${ex.name}`}
-                        onClick={() =>
-                          setGuideExercise({
-                            id: ex.id,
-                            name: ex.name,
-                            movement_pattern: ex.movement_pattern,
-                            equipment: ex.equipment,
-                            cues: ex.cues,
-                          })
-                        }
-                        className="shrink-0 overflow-hidden rounded-lg focus:outline-none focus:ring-2 focus:ring-ember/60"
-                      >
-                        <ExerciseVisual
-                          exerciseId={ex.id}
-                          name={ex.name}
-                          pattern={ex.movement_pattern}
-                          size="sm"
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePref(ex.id)}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <p className={`truncate text-sm font-semibold ${checked ? "text-sage" : "text-ink"}`}>
-                          {ex.name}
-                        </p>
-                        <p className="mt-0.5 truncate capitalize text-[11px] text-ink-muted">
-                          {ex.movement_pattern.replace("_", " ")} · {ex.equipment.join(", ")}
-                          {ex.home_suitable ? " · Home OK" : ""}
-                        </p>
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`How to perform ${ex.name}`}
-                      onClick={() =>
-                        setGuideExercise({
-                          id: ex.id,
-                          name: ex.name,
-                          movement_pattern: ex.movement_pattern,
-                          equipment: ex.equipment,
-                          cues: ex.cues,
-                        })
-                      }
-                      className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-hairline bg-canvas px-2 py-1 text-[11px] font-medium text-champagne hover:border-ember/50 hover:text-ember"
-                    >
-                      <HelpCircle className="h-3 w-3" />
-                      Guide
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={checked ? `Remove ${ex.name} from preferred` : `Add ${ex.name} to preferred`}
-                      onClick={() => handleTogglePref(ex.id)}
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                        checked ? "border-sage bg-sage text-[#09120D]" : "border-[rgba(234,216,183,0.25)]"
-                      }`}
-                    >
-                      {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                    </button>
-                  </div>
+                    <span className="truncate font-medium">{item.name}</span>
+                    {selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Plus className="h-3.5 w-3.5 shrink-0 text-ink-muted" />}
+                  </button>
                 );
               })}
             </div>
@@ -620,186 +712,141 @@ export const TrainView: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="space-y-3">
-        {workout.items.map((ex) => {
-          const { active, isSwapped } = getActiveExercise(ex);
-          const hasSubs = (ex.substitutes?.length ?? 0) > 0;
-          return (
-            <div
-              key={ex.id}
-              className={`rounded-2xl p-4 sm:p-5 ${
-                !isSwapped && ex.is_override ? "ripple-card-ember" : "ripple-card"
-              }`}
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex min-w-0 items-start gap-3 sm:flex-1">
-                  <button
-                    type="button"
-                    aria-label={`How to perform ${active.name}`}
-                    onClick={() =>
-                      setGuideExercise({
-                        id: active.id,
-                        name: active.name,
-                        movement_pattern: active.movement_pattern ?? ex.movement_pattern,
-                        equipment: active.equipment ?? ex.equipment,
-                        primary_muscles: active.primary_muscles,
-                        secondary_muscles: active.secondary_muscles,
-                        cues: active.cues,
-                        sets: ex.sets,
-                        reps: ex.reps,
-                        rir: ex.rir,
-                        is_override: !isSwapped && ex.is_override,
-                        override_reason: !isSwapped ? ex.override_reason : null,
-                      })
-                    }
-                    className="group relative shrink-0 overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-ember/60"
-                  >
-                    <ExerciseVisual
-                      exerciseId={active.id}
-                      name={active.name}
-                      pattern={active.movement_pattern ?? ex.movement_pattern ?? "recovery"}
-                      size="sm"
-                      autoPlay={false}
-                      className="h-16 w-16 sm:h-20 sm:w-20"
-                    />
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-semibold text-ink">{active.name}</h2>
-                      {isSwapped && (
-                        <span className="rounded bg-ember/15 px-2 py-0.5 text-[11px] font-medium text-ember">
-                          Swapped from {ex.name}
-                        </span>
-                      )}
-                      {!isSwapped && ex.is_override && (
-                        <span className="inline-flex items-center gap-1 rounded bg-ember/15 px-2 py-0.5 text-[11px] font-semibold text-ember">
-                          <AlertTriangle className="h-3 w-3" />
-                          {xrayMode ? "R11 · Suggested override" : "Suggested alternative"}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs capitalize text-ink-muted">
-                      {active.primary_muscles.join(", ")} — target RIR {ex.rir}
-                    </p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{active.cues}</p>
-                    {!isSwapped && ex.is_override && ex.override_reason && (
-                      <div className="mt-2.5 flex flex-col gap-2 rounded-lg bg-surface-inner px-3 py-2 text-xs text-ember sm:flex-row sm:items-center sm:justify-between">
-                        <span>{ex.override_reason}</span>
-                        <button
-                          type="button"
-                          disabled={savingPref}
-                          onClick={() => handleAddOverrideToPreferred(ex.id, ex.name)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-ember px-3 py-1 text-[11px] font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-40"
-                        >
-                          <Plus className="h-3 w-3" />
-                          Add to preferred
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-                  <span className="text-sm font-bold text-ink tabular-nums">
-                    {ex.sets} × {ex.reps}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setGuideExercise({
-                          id: active.id,
-                          name: active.name,
-                          movement_pattern: active.movement_pattern ?? ex.movement_pattern,
-                          equipment: active.equipment ?? ex.equipment,
-                          primary_muscles: active.primary_muscles,
-                          secondary_muscles: active.secondary_muscles,
-                          cues: active.cues,
-                          sets: ex.sets,
-                          reps: ex.reps,
-                          rir: ex.rir,
-                          is_override: !isSwapped && ex.is_override,
-                          override_reason: !isSwapped ? ex.override_reason : null,
-                        })
-                      }
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-2.5 py-1 text-xs font-medium text-ink transition hover:bg-canvas"
-                    >
-                      <HelpCircle className="h-3.5 w-3.5 text-ink-muted" />
-                      How to
-                    </button>
-                    {hasSubs && (
-                      <button
-                        type="button"
-                        onClick={() => handleSwap(ex)}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-2.5 py-1 text-xs font-medium text-ink transition hover:bg-canvas"
-                      >
-                        <ArrowLeftRight className="h-3.5 w-3.5 text-ink-muted" />
-                        Swap
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
+      {/* Calm Focus Mode Modal (1 exercise at a time + 60s/90s rest timer + Hurts button) */}
+      {focusOpen && focusEx && focusResolved && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+          onClick={() => {
+            setFocusOpen(false);
+            setRestSec(0);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Workout focus mode"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-surface p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-ink-muted tabular-nums">
+                Move {focusIdx + 1} of {totalExercises}
+              </span>
+              <button
+                type="button"
+                aria-label="Close focus mode"
+                onClick={() => {
+                  setFocusOpen(false);
+                  setRestSec(0);
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-inner text-ink-muted hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
-                <div className="flex flex-wrap gap-2">
-                  {Array.from({ length: ex.sets }).map((_, i) => {
-                    const sNum = i + 1;
-                    const key = `${active.id}:${sNum}`;
-                    const done = !!doneSets[key];
-                    const isPending = !!pendingSets[key];
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        disabled={done || isPending}
-                        title={done ? "Set logged in workout history" : `Log set ${sNum}`}
-                        onClick={() => handleToggleSet(active.id, sNum, ex.reps)}
-                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition disabled:cursor-default ${
-                          done
-                            ? "bg-sage text-[#0F170D]"
-                            : isPending
-                            ? "bg-surface-inner text-ember"
-                            : "bg-surface-inner text-ink hover:bg-sage/20 hover:text-sage"
-                        }`}
-                      >
-                        {done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                        {isPending ? "Saving…" : `Set ${sNum}`}
-                      </button>
-                    );
-                  })}
-                </div>
-                <span className="text-[11px] text-ink-muted tabular-nums">
-                  {Object.keys(doneSets).filter((k) => k.startsWith(`${active.id}:`)).length} / {ex.sets} logged
+            <div className="flex justify-center">
+              <ExerciseVisual
+                exerciseId={focusResolved.active.id}
+                name={focusResolved.active.name}
+                pattern={focusResolved.active.movement_pattern ?? focusEx.movement_pattern ?? "recovery"}
+                size="lg"
+                autoPlay
+                className="h-48 w-full rounded-xl"
+              />
+            </div>
+
+            <div className="text-center">
+              <h2 className="font-display text-2xl font-bold text-ink">{focusResolved.active.name}</h2>
+              <p className="mt-1 text-sm text-ink-muted tabular-nums">
+                {focusEx.sets} × {focusEx.reps}
+              </p>
+              {focusLast && <p className="mt-1 text-xs text-ink-muted">{focusLast.cue}</p>}
+            </div>
+
+            {/* Rest timer */}
+            <div className="flex items-center justify-between rounded-xl bg-surface-inner px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-2 text-ink">
+                <Timer className={`h-4 w-4 ${restSec > 0 ? "text-ember" : "text-ink-muted"}`} />
+                <span className="tabular-nums font-medium">
+                  {restSec > 0 ? `Rest: ${restSec}s` : "Rest timer"}
                 </span>
               </div>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setRestSec(60)}
+                  className="rounded-md bg-surface px-2.5 py-1 font-medium text-ink hover:bg-canvas"
+                >
+                  60s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRestSec(90)}
+                  className="rounded-md bg-surface px-2.5 py-1 font-medium text-ink hover:bg-canvas"
+                >
+                  90s
+                </button>
+                {restSec > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setRestSec(0)}
+                    className="rounded-md bg-surface px-2.5 py-1 text-ink-muted hover:text-ink"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
-          );
-        })}
-      </div>
 
-      <div className="ripple-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-xs">
-        <span className="text-ink-muted">
-          {xrayMode
-            ? workout.heuristic_note
-            : "Exercises adjust automatically based on your time limit, pain flags, and available equipment."}
-        </span>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => handleFeedback("accept")}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-sage/35 bg-sage-soft px-3.5 text-sage"
-          >
-            <ThumbsUp className="h-3.5 w-3.5" /> Feels right
-          </button>
-          <button
-            type="button"
-            onClick={() => handleFeedback("reject")}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-surface-inner px-3 text-ink-muted"
-          >
-            <ThumbsDown className="h-3.5 w-3.5" /> Too much
-          </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await handleLogDone(focusResolved.active.id, focusResolved.active.name);
+                  if (!ok) return;
+                  if (focusIdx + 1 < totalExercises) {
+                    setFocusIdx((i) => i + 1);
+                    setRestSec(60);
+                  } else {
+                    setFocusOpen(false);
+                    setRestSec(0);
+                    onNotify("You showed up today — that's what counts.");
+                  }
+                }}
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-ember text-xs font-semibold text-[#140E05] hover:bg-ember-hover"
+              >
+                <Check className="h-4 w-4" />
+                {focusIdx + 1 < totalExercises ? "Done → Next" : "Finish workout"}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <button
+                type="button"
+                disabled={(focusEx.substitutes ?? []).length === 0}
+                onClick={() => void handleSwap(focusEx)}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 font-medium text-ink disabled:opacity-40"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                Swap
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const muscle = focusResolved.active.primary_muscles?.[0] || "shoulder";
+                  void handleHurts(muscle);
+                }}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-danger/40 bg-danger/10 px-3 font-semibold text-danger hover:bg-danger/20"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                Hurts
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
       <ExerciseGuideDrawer
         exercise={guideExercise}
         painRegions={planBundle.plan.workout.pain_regions ?? []}
