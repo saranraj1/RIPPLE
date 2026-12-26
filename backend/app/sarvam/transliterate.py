@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from collections import OrderedDict
@@ -9,17 +10,20 @@ import httpx
 from app.core.config import settings
 from app.sarvam.client import SarvamError, sarvam_request
 
+logger = logging.getLogger(__name__)
 _TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
 _MAX_TRANSLIT_CACHE = 1024
 _TRANSLIT_CACHE: OrderedDict[str, str] = OrderedDict()
 
 
-def has_tamil_script(text: str) -> bool:
+def has_tamil_script(text: str | None) -> bool:
+    if not text:
+        return False
     return bool(_TAMIL_RE.search(text))
 
 
 async def transliterate_to_latin(
-    text: str,
+    text: str | None,
     *,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> str | None:
@@ -29,6 +33,8 @@ async def transliterate_to_latin(
     'சாம்பார்' -> 'Champaar'). Always pass output through RapidFuzz.
     Returns None on any error so callers never block meal logging.
     """
+    if not text:
+        return None
     key = unicodedata.normalize("NFC", text).strip()
     if not key or len(key) > 1000:
         return None
@@ -61,6 +67,7 @@ async def transliterate_to_latin(
             while len(_TRANSLIT_CACHE) > _MAX_TRANSLIT_CACHE:
                 _TRANSLIT_CACHE.popitem(last=False)
             return out
-    except (SarvamError, ValueError, TypeError, AttributeError):
+    except (SarvamError, ValueError, TypeError, AttributeError) as exc:
+        logger.warning("transliterate failed (%s); using fallback.", type(exc).__name__)
         return None
     return None

@@ -68,6 +68,13 @@ def calculate_energy_metrics(
     height_cm = profile.height_cm if profile else None
     weight_kg = profile.weight_kg if profile else None
     goal = (profile.goal if profile else "muscle_gain") or "muscle_gain"
+    norm_goal = goal.lower().strip()
+    if norm_goal in {"fat_loss", "weight_loss", "cut", "cutting"}:
+        active_key = "fat_loss"
+    elif norm_goal in {"muscle_gain", "bulk", "hypertrophy", "strength"}:
+        active_key = "muscle_gain"
+    else:
+        active_key = "maintenance"
 
     has_body = (
         age is not None
@@ -95,6 +102,7 @@ def calculate_energy_metrics(
             "bmr": None,
             "tdee": None,
             "targets": None,
+            "active_goal": active_key,
             "active_target_kcal": None,
             "logged_kcal": logged_kcal,
             "remaining_kcal": None,
@@ -137,14 +145,6 @@ def calculate_energy_metrics(
             "note": "Lean surplus for strength & hypertrophy.",
         },
     }
-
-    norm_goal = goal.lower().strip()
-    if norm_goal in {"fat_loss", "weight_loss", "cut", "cutting"}:
-        active_key = "fat_loss"
-    elif norm_goal in {"muscle_gain", "bulk", "hypertrophy", "strength"}:
-        active_key = "muscle_gain"
-    else:
-        active_key = "maintenance"
 
     active_target = targets[active_key]["kcal"]
     remaining = (active_target - logged_kcal) if logged_kcal is not None else None

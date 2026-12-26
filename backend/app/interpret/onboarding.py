@@ -6,7 +6,7 @@ import re
 from typing import Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.languages import SUPPORTED_LANGUAGE_CODES
 from app.interpret.extraction import strip_code_fences
@@ -48,12 +48,12 @@ class OnboardingProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     label: str | None = Field(default=None, max_length=80)
-    age: int | None = Field(default=None, ge=13, le=100)
+    age: int | None = Field(default=None, ge=14, le=100)
     height_cm: float | None = Field(default=None, ge=100.0, le=250.0, allow_inf_nan=False)
     weight_kg: float | None = Field(default=None, ge=25.0, le=300.0, allow_inf_nan=False)
     goal: Literal["muscle_gain", "fat_loss", "general_fitness"] | None = None
     experience_level: Literal["beginner", "intermediate"] | None = None
-    diet_type: Literal["veg", "vegan", "eggetarian", "non_veg"] | None = None
+    diet_type: Literal["veg", "vegetarian", "vegan", "eggetarian", "non_veg"] | None = None
     allergens: list[str] = Field(default_factory=list, max_length=10)
     dinner_budget_inr: float | None = Field(default=None, ge=0.0, le=5000.0, allow_inf_nan=False)
     gym_ok: bool | None = None
@@ -62,6 +62,16 @@ class OnboardingProposal(BaseModel):
     pain_regions: list[str] = Field(default_factory=list, max_length=8)
     preferred_language: str | None = None
     welcome_note: str | None = Field(default=None, max_length=200)
+
+    @field_validator("diet_type", mode="before")
+    @classmethod
+    def _normalize_diet(cls, v: object) -> object:
+        if isinstance(v, str):
+            norm = v.strip().lower()
+            if norm == "veg":
+                return "vegetarian"
+            return norm
+        return v
 
 
 def _sanitize_language(code: str | None) -> str | None:

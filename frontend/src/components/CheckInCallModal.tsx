@@ -109,6 +109,8 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
       streamRef.current = null;
     }
     if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.pause();
       audioRef.current = null;
     }
@@ -126,13 +128,28 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
           translate: false,
         });
         if (!mountedRef.current || reqId !== reqIdRef.current || mutedRef.current) return;
-        if (audioRef.current) audioRef.current.pause();
+        if (audioRef.current) {
+          audioRef.current.onended = null;
+          audioRef.current.onerror = null;
+          audioRef.current.pause();
+          audioRef.current = null;
+        }
         const audio = new Audio(`data:audio/${tts.codec || "wav"};base64,${tts.audio_base64}`);
         audioRef.current = audio;
         audio.onended = () => {
+          if (audioRef.current === audio) {
+            audio.onended = null;
+            audio.onerror = null;
+            audioRef.current = null;
+          }
           if (mountedRef.current && reqId === reqIdRef.current) setSpeaking(false);
         };
         audio.onerror = () => {
+          if (audioRef.current === audio) {
+            audio.onended = null;
+            audio.onerror = null;
+            audioRef.current = null;
+          }
           if (mountedRef.current && reqId === reqIdRef.current) setSpeaking(false);
         };
         await audio.play();
@@ -268,7 +285,10 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
     startingRef.current = true;
     setError(null);
     if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.pause();
+      audioRef.current = null;
       setSpeaking(false);
     }
     let stream: MediaStream | null = null;
@@ -400,7 +420,10 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
                 setMuted((m) => {
                   const next = !m;
                   if (next && audioRef.current) {
+                    audioRef.current.onended = null;
+                    audioRef.current.onerror = null;
                     audioRef.current.pause();
+                    audioRef.current = null;
                     setSpeaking(false);
                   }
                   return next;
@@ -478,7 +501,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
               <span className="inline-flex h-1.5 w-1.5 rounded-full bg-sage" />
               <span>Samvaad live line</span>
               <a
-                href={`tel:${agentStatus.phone_number}`}
+                href={`tel:${agentStatus.phone_number.replace(/[^+0-9()-]/g, "")}`}
                 className="font-semibold text-ink tabular-nums hover:text-ember"
               >
                 {agentStatus.phone_number}
@@ -529,6 +552,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
               >
                 <input
                   type="text"
+                  aria-label="Reply to check-in agent"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   disabled={busy || recording || completing}

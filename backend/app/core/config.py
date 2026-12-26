@@ -37,7 +37,10 @@ def _parse_cors_origins() -> list[str]:
     raw = os.environ.get("RIPPLE_CORS_ORIGINS", "").strip()
     if not raw:
         return ["http://localhost:5173", "http://127.0.0.1:5173"]
-    return [o.strip() for o in raw.split(",") if o.strip()]
+    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    if "*" in origins:
+        raise ValueError("RIPPLE_CORS_ORIGINS cannot contain '*' when credentials are allowed.")
+    return origins
 
 
 def _parse_database_url() -> str:
@@ -54,9 +57,12 @@ def _parse_database_url() -> str:
 
 def _parse_session_secret() -> str:
     raw = os.environ.get("RIPPLE_SESSION_SECRET", "").strip()
+    is_prod = os.environ.get("RIPPLE_ENV", "development").strip().lower() == "production"
     if raw:
+        if is_prod and len(raw) < 32:
+            raise ValueError("RIPPLE_SESSION_SECRET must be at least 32 characters in production.")
         return raw
-    if os.environ.get("RIPPLE_ENV", "development").strip().lower() == "production":
+    if is_prod:
         raise ValueError("RIPPLE_SESSION_SECRET must be set in production.")
     return secrets.token_urlsafe(32)
 
@@ -125,25 +131,6 @@ class Settings:
 
     def sarvam_mode(self) -> str:
         if not self.sarvam_api_key:
-            return "degraded_manual"
-        if time.monotonic() < self._quota_broken_until:
-            return "degraded_manual"
-        return "live"
-
-    def voice_agent_mode(self) -> str:
-        if not (
-            self.sarvam_samvaad_api_key
-            and self.sarvam_org_id
-            and self.sarvam_workspace_id
-            and self.sarvam_voice_agent_id
-        ):
-            return "fallback_inapp"
-        if time.monotonic() < self._quota_broken_until:
-            return "fallback_inapp"
-        return "live"
-
-    def managed_agent_mode(self) -> str:
-        if not (self.sarvam_api_key and self.sarvam_managed_agent_id):
             return "degraded_manual"
         if time.monotonic() < self._quota_broken_until:
             return "degraded_manual"

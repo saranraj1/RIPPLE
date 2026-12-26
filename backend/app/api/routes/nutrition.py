@@ -25,6 +25,7 @@ router = APIRouter()
 
 @router.get("/foods/search")
 def foods_search(
+    request: Request,
     q: str = Query(default="", max_length=120),
     limit: int = Query(default=12, ge=1, le=50),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
@@ -32,6 +33,7 @@ def foods_search(
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    _check_rate_limit("foods_search", _client_ip(request), max_requests=60, window_seconds=60.0)
     total = int(db.scalar(select(func.count(Food.id))) or 0)
     items = search_foods(db, q, limit=limit)
     uid: str | None = None
@@ -41,7 +43,9 @@ def foods_search(
         if uid is None:
             raise HTTPException(status_code=401, detail="Invalid session token.")
     elif not settings.is_production:
-        uid = (x_user_id or DEMO_USER_ID).strip()
+        requested = (x_user_id or DEMO_USER_ID).strip()
+        if requested == DEMO_USER_ID:
+            uid = DEMO_USER_ID
     if uid:
         overrides = _user_price_override_map(db, uid)
         if overrides:
@@ -156,13 +160,11 @@ def copy_previous_day_meals(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Duplicate real logged meals from the most recent prior day (< today) within 7 days."""
-    from datetime import date
-
     from app.context.events import to_local_date
 
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
-    today_iso = _utc_today_iso()
-    today_date = date.fromisoformat(today_iso)
+    today_date = to_local_date(datetime.now(timezone.utc))
+    today_iso = today_date.isoformat()
     valid_food_ids = {f.id: f for f in db.scalars(select(Food)).all()}
 
     events = db.scalars(

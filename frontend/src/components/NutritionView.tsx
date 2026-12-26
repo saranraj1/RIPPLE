@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Bone, Calendar, Check, ChevronDown, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
   copyPreviousMeals,
@@ -90,6 +90,15 @@ export const NutritionView: React.FC<Props> = ({
 }) => {
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const loadIdRef = useRef(0);
+  const activityReqIdRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [docBusy, setDocBusy] = useState(false);
   const [docNote, setDocNote] = useState<string | null>(null);
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
@@ -108,27 +117,28 @@ export const NutritionView: React.FC<Props> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async (activityOverride?: string) => {
     const loadId = ++loadIdRef.current;
+    const act = activityOverride ?? activity;
     try {
       setError(null);
       const [d, a, g, e] = await Promise.all([
         fetchNutritionDay(),
         fetchNutritionAssessment(7),
         fetchGapRescue().catch(() => null),
-        fetchEnergyMetrics(activity).catch(() => null),
+        fetchEnergyMetrics(act).catch(() => null),
       ]);
-      if (loadId !== loadIdRef.current) return;
+      if (loadId !== loadIdRef.current || !mountedRef.current) return;
       setDay(d);
       setAssess(a);
       setGapRescue(g);
       setEnergy(e);
     } catch (e) {
-      if (loadId === loadIdRef.current) {
+      if (loadId === loadIdRef.current && mountedRef.current) {
         setError(e instanceof Error ? e.message : "Failed to load nutrition data.");
       }
     }
-  };
+  }, [activity]);
 
   useEffect(() => {
     let cancelled = false;
@@ -141,7 +151,7 @@ export const NutritionView: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [refreshToken]);
+  }, [refreshToken, load]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -297,19 +307,29 @@ export const NutritionView: React.FC<Props> = ({
         busy={busy}
         onActivityChange={(nextAct) => {
           setActivity(nextAct);
-          fetchEnergyMetrics(nextAct).then(setEnergy).catch(() => {});
+          const reqId = ++activityReqIdRef.current;
+          fetchEnergyMetrics(nextAct)
+            .then((res) => {
+              if (mountedRef.current && reqId === activityReqIdRef.current) {
+                setEnergy(res);
+              }
+            })
+            .catch(() => {});
         }}
         onSaveMetrics={async (payload) => {
           setBusy(true);
           setError(null);
           try {
-            await updateBodyMetrics(payload);
-            const refreshed = await fetchEnergyMetrics(activity);
-            setEnergy(refreshed);
+            const updated = await updateBodyMetrics(payload);
+            if (mountedRef.current) {
+              setEnergy(updated);
+            }
           } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not save body metrics.");
+            if (mountedRef.current) {
+              setError(err instanceof Error ? err.message : "Could not save body metrics.");
+            }
           } finally {
-            setBusy(false);
+            if (mountedRef.current) setBusy(false);
           }
         }}
       />
@@ -483,6 +503,7 @@ export const NutritionView: React.FC<Props> = ({
                 setDocNote("Scanning menu or label…");
                 try {
                   const res = await parseDocumentMenu(file, preferredLanguage);
+                  if (!mountedRef.current) return;
                   if (res.status === "pending" && res.proposal) {
                     setDocNote(null);
                     onDocumentParsed?.(res);
@@ -500,13 +521,14 @@ export const NutritionView: React.FC<Props> = ({
                     );
                   }
                 } catch (err) {
+                  if (!mountedRef.current) return;
                   setDocNote(
                     err instanceof Error
                       ? err.message
                       : "Could not parse document. Try a clear printed menu or PDF."
                   );
                 } finally {
-                  setDocBusy(false);
+                  if (mountedRef.current) setDocBusy(false);
                 }
               }}
             />

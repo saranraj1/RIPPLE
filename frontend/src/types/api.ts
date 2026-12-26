@@ -63,7 +63,7 @@ export interface OnboardingProposal {
   weight_kg: number | null;
   goal: "muscle_gain" | "fat_loss" | "general_fitness" | null;
   experience_level: "beginner" | "intermediate" | null;
-  diet_type: "veg" | "vegan" | "eggetarian" | "non_veg" | null;
+  diet_type: "veg" | "vegetarian" | "vegan" | "eggetarian" | "non_veg" | null;
   allergens: string[];
   dinner_budget_inr: number | null;
   gym_ok: boolean | null;

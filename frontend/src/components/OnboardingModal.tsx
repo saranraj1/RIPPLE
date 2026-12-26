@@ -58,7 +58,7 @@ export const OnboardingModal: React.FC<Props> = ({
   const [preferredLanguage, setPreferredLanguage] = useState("ta-IN");
   const [goal, setGoal] = useState<"muscle_gain" | "fat_loss" | "general_fitness">("muscle_gain");
   const [experienceLevel, setExperienceLevel] = useState<"beginner" | "intermediate">("beginner");
-  const [dietType, setDietType] = useState<"veg" | "vegan" | "eggetarian" | "non_veg">("eggetarian");
+  const [dietType, setDietType] = useState<"vegetarian" | "vegan" | "eggetarian" | "non_veg">("eggetarian");
   const [allergens, setAllergens] = useState<string[]>([]);
   const [dinnerBudget, setDinnerBudget] = useState<string>("90");
   const [timeMin, setTimeMin] = useState<string>("40");
@@ -69,10 +69,33 @@ export const OnboardingModal: React.FC<Props> = ({
   const startingRef = useRef(false);
   const mountedRef = useRef(true);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const stopDictation = () => {
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      recorderRef.current.onstop = null;
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    recorderRef.current = null;
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setDictating(false);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      stopDictation();
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && onCloseRef.current) {
         onCloseRef.current();
@@ -86,18 +109,7 @@ export const OnboardingModal: React.FC<Props> = ({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (recorderRef.current && recorderRef.current.state !== "inactive") {
-        recorderRef.current.onstop = null;
-        try {
-          recorderRef.current.stop();
-        } catch {
-          // ignore
-        }
-      }
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+      stopDictation();
     };
   }, []);
 
@@ -189,7 +201,9 @@ export const OnboardingModal: React.FC<Props> = ({
       if (p.preferred_language) setPreferredLanguage(p.preferred_language);
       if (p.goal) setGoal(p.goal);
       if (p.experience_level) setExperienceLevel(p.experience_level);
-      if (p.diet_type) setDietType(p.diet_type);
+      if (p.diet_type) {
+        setDietType(p.diet_type === "veg" ? "vegetarian" : p.diet_type);
+      }
       if (p.allergens?.length) setAllergens(p.allergens);
       if (p.dinner_budget_inr != null) setDinnerBudget(String(Math.round(p.dinner_budget_inr)));
       if (p.time_min != null) setTimeMin(String(p.time_min));
@@ -383,8 +397,9 @@ export const OnboardingModal: React.FC<Props> = ({
         {step === "step1" && (
           <div className="space-y-5">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-champagne">Your Name</label>
+              <label htmlFor="onboarding-name" className="mb-1.5 block text-xs font-medium text-champagne">Your Name</label>
               <input
+                id="onboarding-name"
                 type="text"
                 autoFocus
                 value={label}
@@ -395,7 +410,7 @@ export const OnboardingModal: React.FC<Props> = ({
             </div>
 
             <div>
-              <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-champagne">
+              <label htmlFor="onboarding-language" className="mb-2 flex items-center gap-1.5 text-xs font-medium text-champagne">
                 <Globe2 className="h-3.5 w-3.5 text-ember" />
                 Voice &amp; Explanation Language
               </label>
@@ -421,6 +436,7 @@ export const OnboardingModal: React.FC<Props> = ({
                 })}
               </div>
               <select
+                id="onboarding-language"
                 value={preferredLanguage}
                 onChange={(e) => setPreferredLanguage(e.target.value)}
                 aria-label="All supported languages"
@@ -534,7 +550,7 @@ export const OnboardingModal: React.FC<Props> = ({
                 aria-label="Diet type"
                 className="min-h-[40px] rounded-xl border border-hairline bg-surface-inner px-3 text-xs text-ink"
               >
-                <option value="veg">Vegetarian</option>
+                <option value="vegetarian">Vegetarian</option>
                 <option value="vegan">Vegan</option>
                 <option value="eggetarian">Eggetarian</option>
                 <option value="non_veg">Non-Veg</option>
@@ -707,8 +723,9 @@ export const OnboardingModal: React.FC<Props> = ({
         {step === "login" && (
           <form onSubmit={handleLogin} className="space-y-3.5">
             <div>
-              <label className="mb-1 block text-xs text-ink-muted">Username or Email</label>
+              <label htmlFor="onboarding-login-username" className="mb-1 block text-xs text-ink-muted">Username or Email</label>
               <input
+                id="onboarding-login-username"
                 type="text"
                 required
                 minLength={3}
@@ -719,8 +736,9 @@ export const OnboardingModal: React.FC<Props> = ({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-ink-muted">Passcode</label>
+              <label htmlFor="onboarding-login-password" className="mb-1 block text-xs text-ink-muted">Passcode</label>
               <input
+                id="onboarding-login-password"
                 type="password"
                 required
                 minLength={4}

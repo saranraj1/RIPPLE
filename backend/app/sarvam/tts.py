@@ -21,6 +21,7 @@ from app.db.seed import utc_now_iso
 from app.planner.templates import tts_text_normalizer
 from app.sarvam.client import (
     SarvamAuthError,
+    SarvamRateLimitError,
     SarvamRequestError,
     SarvamUnavailableError,
     sarvam_request,
@@ -28,8 +29,11 @@ from app.sarvam.client import (
 
 MAX_TTS_CACHE_ROWS = 500
 MAX_CLONE_TEXT_CHARS = 1000
+MAX_TTS_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB decoded cap
+ALLOWED_TTS_MODELS = frozenset({"bulbul:v3"})
 ALLOWED_TTS_SPEAKERS = frozenset({"ratan", "ishita"})
 _BCP47_RE = re.compile(r"^[a-z]{2,3}-[A-Z]{2}$")
+_VOICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 logger = logging.getLogger(__name__)
 
 
@@ -71,12 +75,13 @@ def _is_valid_wav(audio_bytes: bytes) -> bool:
 def _store_tts_cache(db: Session, cache_key: str, audio_bytes: bytes, codec: str) -> str | None:
     """Persist TTS audio to SQLite cache; return existing base64 on unique-key race."""
     try:
-        db.add(TTSCache(cache_key=cache_key, audio_bytes=audio_bytes, codec=codec, created_at=utc_now_iso()))
+        with db.begin_nested():
+            db.add(TTSCache(cache_key=cache_key, audio_bytes=audio_bytes, codec=codec, created_at=utc_now_iso()))
+            db.flush()
         db.commit()
         _prune_tts_cache(db)
         return None
     except IntegrityError:
-        db.rollback()
         existing = db.get(TTSCache, cache_key)
         if existing is not None:
             return base64.b64encode(existing.audio_bytes).decode("ascii")
@@ -103,10 +108,15 @@ async def _extract_and_validate_wav(resp: httpx.Response, *, source_label: str) 
     if not isinstance(raw_audio, str) or not raw_audio.strip():
         raise SarvamUnavailableError(f"Sarvam {source_label} returned empty audio content.")
     audio_b64 = raw_audio.strip()
+    max_b64_len = (MAX_TTS_AUDIO_BYTES * 4 // 3) + 4
+    if len(audio_b64) > max_b64_len:
+        raise SarvamUnavailableError(f"Sarvam {source_label} returned audio exceeding size limit.")
     try:
         audio_bytes = base64.b64decode(audio_b64, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise SarvamUnavailableError(f"Sarvam {source_label} returned invalid base64 audio.") from exc
+    if len(audio_bytes) > MAX_TTS_AUDIO_BYTES:
+        raise SarvamUnavailableError(f"Sarvam {source_label} returned audio exceeding size limit.")
     if not _is_valid_wav(audio_bytes):
         raise SarvamUnavailableError(f"Sarvam {source_label} returned corrupted or non-WAV audio.")
     return audio_b64, audio_bytes
@@ -135,6 +145,10 @@ async def synthesize_speech_cached(
     if len(normalized) > 2500:
         raise ValueError("TTS text exceeds 2,500 character limit.")
 
+    clean_model = str(model or "").strip()
+    if clean_model not in ALLOWED_TTS_MODELS:
+        raise SarvamRequestError(f"Unsupported TTS model ({clean_model}).")
+
     clean_speaker = str(speaker or "").strip().lower()
     if clean_speaker not in ALLOWED_TTS_SPEAKERS:
         raise SarvamRequestError(f"Unsupported TTS speaker ({clean_speaker}).")
@@ -151,6 +165,9 @@ async def synthesize_speech_cached(
 
     t0 = time.perf_counter()
     active_voice_id = (settings.sarvam_cloned_voice_id if voice_id is None else voice_id).strip()
+    if active_voice_id and not _VOICE_ID_RE.match(active_voice_id):
+        logger.warning("Ignoring invalid cloned voice_id format; using bulbul:v3.")
+        active_voice_id = ""
     if active_voice_id and len(normalized) <= MAX_CLONE_TEXT_CHARS:
         clone_key = make_tts_cache_key(
             normalized,
@@ -201,12 +218,14 @@ async def synthesize_speech_cached(
                 "normalized_text": normalized,
                 "voice_source": "cloned",
             }
-        except (SarvamRequestError, SarvamUnavailableError, SarvamAuthError) as exc:
+        except SarvamAuthError:
+            raise
+        except (SarvamRequestError, SarvamUnavailableError, SarvamRateLimitError) as exc:
             logger.warning("Cloned voice synthesis failed (%s); falling back to bulbul:v3.", type(exc).__name__)
 
     cache_key = make_tts_cache_key(
         normalized,
-        model=model,
+        model=clean_model,
         speaker=clean_speaker,
         language_code=clean_lang,
         pace=clean_pace,
@@ -226,7 +245,7 @@ async def synthesize_speech_cached(
     payload = {
         "text": normalized,
         "language_code": clean_lang,
-        "model": model,
+        "model": clean_model,
         "speaker": clean_speaker,
         "pace": clean_pace,
         "output_audio_codec": codec,

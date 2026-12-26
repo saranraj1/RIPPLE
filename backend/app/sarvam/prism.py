@@ -10,21 +10,6 @@ import httpx
 from app.core.config import settings
 from app.sarvam.client import SarvamUnavailableError, sarvam_request
 
-PAIN_KEYWORDS = (
-    "pain",
-    "hurt",
-    "hurts",
-    "ache",
-    "injury",
-    "sharp",
-    "pinch",
-    "swollen",
-    "strain",
-    "tear",
-    "vali",
-    "வலி",
-    "दर्द",
-)
 _ASCII_PAIN_RE = re.compile(
     r"\b(?:pain|hurt|hurts|ache|injury|sharp|pinch|swollen|strain|tear|vali)\b"
 )
@@ -62,9 +47,14 @@ async def triage_input_with_prism(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
     """Run structured safety & routing triage via Sarvam Prism (POST /v2/systemone)."""
-    cleaned = (user_text or "").strip()[:1500]
+    raw_text = (user_text or "").strip()
+    cleaned = raw_text[:1500]
     if not cleaned:
         return deterministic_triage_fallback("")
+    full_tail_pain = (
+        len(raw_text) > 1500
+        and deterministic_triage_fallback(raw_text[1400:])["pain_risk"]
+    )
 
     payload = {
         "model": "sarvam-prism",
@@ -109,37 +99,73 @@ async def triage_input_with_prism(
         raise SarvamUnavailableError("Sarvam Prism returned unexpected payload.")
 
     answers = data.get("answers") or data.get("decisions") or data.get("questions") or data
-    if not isinstance(answers, dict):
-        return deterministic_triage_fallback(cleaned)
+    if not isinstance(answers, dict) or "pain_risk" not in answers:
+        return deterministic_triage_fallback(raw_text)
 
     # Parse real Sarvam Prism (/v2/systemone) response schema:
     # - noul:   {"type": "noul",   "noul": 0.0..1.0}
     # - choice: {"type": "choice", "choice": "<label>", "confidence": 0.0..1.0}
     # - score:  {"type": "score",  "score": float, "legend": {"0": "...", ...}}
-    pain_entry = answers.get("pain_risk")
+    pain_entry = answers["pain_risk"]
     if isinstance(pain_entry, dict) and "noul" in pain_entry:
+        raw_noul = pain_entry["noul"]
+        if isinstance(raw_noul, bool):
+            return deterministic_triage_fallback(raw_text)
         try:
-            parsed_prob = float(pain_entry["noul"])
+            parsed_prob = float(raw_noul)
             if not math.isfinite(parsed_prob):
                 raise ValueError("non-finite noul")
             pain_prob = max(0.0, min(1.0, parsed_prob))
             pain_bool = pain_prob >= 0.5
         except (TypeError, ValueError):
-            return deterministic_triage_fallback(cleaned)
+            return deterministic_triage_fallback(raw_text)
     elif isinstance(pain_entry, dict):
-        raw_p = pain_entry.get("value", pain_entry.get("answer", False))
-        pain_bool = bool(raw_p) if isinstance(raw_p, bool) else str(raw_p).lower() in {"yes", "true", "1"}
+        if "value" in pain_entry:
+            raw_p = pain_entry["value"]
+        elif "answer" in pain_entry:
+            raw_p = pain_entry["answer"]
+        else:
+            return deterministic_triage_fallback(raw_text)
+        if isinstance(raw_p, bool):
+            pain_bool = raw_p
+        elif isinstance(raw_p, (int, float)):
+            if not math.isfinite(raw_p):
+                return deterministic_triage_fallback(raw_text)
+            pain_bool = raw_p > 0.5
+        elif isinstance(raw_p, str):
+            norm_p = raw_p.strip().lower()
+            if norm_p in {"yes", "true", "1"}:
+                pain_bool = True
+            elif norm_p in {"no", "false", "0"}:
+                pain_bool = False
+            else:
+                return deterministic_triage_fallback(raw_text)
+        else:
+            return deterministic_triage_fallback(raw_text)
+        pain_prob = 1.0 if pain_bool else 0.0
+    elif isinstance(pain_entry, bool):
+        pain_bool = pain_entry
+        pain_prob = 1.0 if pain_bool else 0.0
+    elif isinstance(pain_entry, (int, float)):
+        if not math.isfinite(pain_entry):
+            return deterministic_triage_fallback(raw_text)
+        pain_bool = pain_entry > 0.5
+        pain_prob = 1.0 if pain_bool else 0.0
+    elif isinstance(pain_entry, str):
+        norm_p = pain_entry.strip().lower()
+        if norm_p in {"yes", "true", "1"}:
+            pain_bool = True
+        elif norm_p in {"no", "false", "0"}:
+            pain_bool = False
+        else:
+            return deterministic_triage_fallback(raw_text)
         pain_prob = 1.0 if pain_bool else 0.0
     else:
-        if isinstance(pain_entry, bool):
-            pain_bool = pain_entry
-        elif isinstance(pain_entry, (int, float)):
-            pain_bool = math.isfinite(pain_entry) and pain_entry > 0.5
-        elif isinstance(pain_entry, str):
-            pain_bool = pain_entry.strip().lower() in {"yes", "true", "1"}
-        else:
-            pain_bool = False
-        pain_prob = 1.0 if pain_bool else 0.0
+        return deterministic_triage_fallback(raw_text)
+
+    if full_tail_pain and not pain_bool:
+        pain_bool = True
+        pain_prob = 1.0
 
     domain_entry = answers.get("intent_domain")
     if isinstance(domain_entry, dict):
@@ -155,13 +181,16 @@ async def triage_input_with_prism(
     urgency_entry = answers.get("urgency")
     urgency_score: float | None = None
     if isinstance(urgency_entry, dict) and "score" in urgency_entry:
+        raw_score = urgency_entry["score"]
+        if isinstance(raw_score, bool):
+            return deterministic_triage_fallback(raw_text)
         try:
-            parsed_score = float(urgency_entry["score"])
+            parsed_score = float(raw_score)
             if not math.isfinite(parsed_score):
                 raise ValueError("non-finite score")
-            urgency_score = round(parsed_score, 2)
+            urgency_score = round(max(0.0, min(4.0, parsed_score)), 2)
         except (TypeError, ValueError):
-            return deterministic_triage_fallback(cleaned)
+            return deterministic_triage_fallback(raw_text)
         legend = urgency_entry.get("legend") if isinstance(urgency_entry.get("legend"), dict) else {}
         bucket = str(max(0, min(4, int(round(urgency_score)))))
         urgency_val = str(legend.get(bucket, bucket)).lower()

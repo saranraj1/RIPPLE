@@ -182,6 +182,7 @@ def login_user(
 ) -> dict[str, Any]:
     _check_rate_limit("auth_login", _client_ip(request), max_requests=15, window_seconds=60.0)
     uname = body.username.strip().lower()
+    _check_rate_limit("auth_login_user", uname, max_requests=10, window_seconds=60.0)
     user = db.scalar(select(User).where(User.username == uname))
     if user is None:
         _verify_password(body.password, _DUMMY_SCRYPT_HASH)
@@ -196,7 +197,13 @@ def login_user(
 
 @router.post("/auth/logout")
 def logout_user(response: Response) -> dict[str, bool]:
-    response.delete_cookie(key=SESSION_COOKIE_NAME)
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+    )
     return {"logged_out": True}
 
 
@@ -249,6 +256,7 @@ def get_profile(
     events = list_user_events(db, user.id)
     return {
         "user_id": user.id,
+        "username": user.username,
         "label": user.label,
         "is_synthetic": user.is_synthetic,
         "consent_sarvam_at": profile.consent_sarvam_at,
@@ -256,6 +264,7 @@ def get_profile(
         "diet_type": profile.diet_type,
         "allergens": json.loads(profile.allergens_json or "[]"),
         "experience_level": profile.experience_level,
+        "preferred_language": normalize_language_code(profile.preferred_language),
         "snapshot_hash": snapshot.snapshot_hash,
         "snapshot": snapshot.model_dump(),
         "events": events,
@@ -289,7 +298,13 @@ def delete_me(
         raise HTTPException(status_code=403, detail="The shared demo account cannot be deleted in production.")
     db.delete(user)
     db.commit()
-    response.delete_cookie(key=SESSION_COOKIE_NAME)
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=settings.is_production,
+    )
     return {"deleted": True, "user_id": user.id}
 
 

@@ -9,7 +9,7 @@ import secrets
 import threading
 import time
 import uuid
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -82,7 +82,13 @@ class SimulateRequest(BaseModel):
     budget_inr: float | None = Field(default=None, ge=20, le=500)
     gym_ok: bool | None = None
     sleep_hours: float | None = Field(default=None, ge=0.0, le=16.0)
-    diet_type: Literal["vegan", "vegetarian", "eggetarian", "non_veg"] | None = None
+    diet_type: Literal["veg", "vegan", "vegetarian", "eggetarian", "non_veg"] | None = None
+
+    @model_validator(mode="after")
+    def _normalize_diet_type(self) -> SimulateRequest:
+        if self.diet_type == "veg":
+            self.diet_type = "vegetarian"
+        return self
 
 
 class MemoryClearRequest(BaseModel):
@@ -106,11 +112,13 @@ class BodyMetricsUpdateRequest(BaseModel):
 
 SESSION_COOKIE_NAME = "ripple_session"
 _RATE_LIMIT_LOCK = threading.Lock()
-_RATE_LIMIT_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_RATE_LIMIT_BUCKETS: OrderedDict[str, deque[float]] = OrderedDict()
 _RATE_LIMIT_WINDOWS: dict[str, float] = {}
 _RATE_LIMIT_LAST_PRUNE = 0.0
 _RATE_LIMIT_PRUNE_INTERVAL = 60.0
 _RATE_LIMIT_PRUNE_THRESHOLD = 1024
+_RATE_LIMIT_MAX_KEYS = 4096
+_SCRYPT_SEMAPHORE = threading.Semaphore(4)
 _DUMMY_SCRYPT_HASH = f"scrypt${'0' * 32}${'0' * 64}"
 
 
@@ -136,7 +144,15 @@ def _check_rate_limit(bucket: str, key: str, max_requests: int, window_seconds: 
                 _RATE_LIMIT_WINDOWS.pop(k, None)
             _RATE_LIMIT_LAST_PRUNE = now
 
-        dq = _RATE_LIMIT_BUCKETS[full_key]
+        dq = _RATE_LIMIT_BUCKETS.get(full_key)
+        if dq is None:
+            while len(_RATE_LIMIT_BUCKETS) >= _RATE_LIMIT_MAX_KEYS:
+                oldest_key, _ = _RATE_LIMIT_BUCKETS.popitem(last=False)
+                _RATE_LIMIT_WINDOWS.pop(oldest_key, None)
+            dq = deque()
+            _RATE_LIMIT_BUCKETS[full_key] = dq
+        else:
+            _RATE_LIMIT_BUCKETS.move_to_end(full_key)
         _RATE_LIMIT_WINDOWS[full_key] = window_seconds
         while dq and dq[0] < cutoff:
             dq.popleft()
@@ -325,7 +341,7 @@ class AuthLoginRequest(BaseModel):
 class AuthRegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9_.@-]+$")
-    password: str = Field(min_length=4, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     label: str = Field(default="", max_length=80)
     preferred_language: str = Field(default="ta-IN", max_length=16)
     goal: str = Field(default="muscle_gain", pattern="^(muscle_gain|fat_loss|general_fitness)$")
@@ -333,7 +349,7 @@ class AuthRegisterRequest(BaseModel):
     age: int | None = Field(default=None, ge=13, le=100)
     height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
     weight_kg: float | None = Field(default=None, ge=25.0, le=300.0)
-    diet_type: str = Field(default="eggetarian", pattern="^(veg|vegan|eggetarian|non_veg)$")
+    diet_type: str = Field(default="eggetarian", pattern="^(veg|vegan|vegetarian|eggetarian|non_veg)$")
     allergens: list[str] = Field(default_factory=list, max_length=10)
     dinner_budget_inr: float = Field(default=120.0, ge=20.0, le=5000.0)
     gym_ok: bool = True
@@ -341,6 +357,12 @@ class AuthRegisterRequest(BaseModel):
     time_min: int = Field(default=45, ge=10, le=180)
     pain_regions: list[str] = Field(default_factory=list, max_length=8)
     consent_sarvam: bool = False
+
+    @model_validator(mode="after")
+    def _normalize_diet_type(self) -> AuthRegisterRequest:
+        if self.diet_type == "veg":
+            self.diet_type = "vegetarian"
+        return self
 
 
 class OnboardingParseRequest(BaseModel):
@@ -361,9 +383,10 @@ class SafetyClearRequest(BaseModel):
 
 def _hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
-    derived = hashlib.scrypt(
-        password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32
-    ).hex()
+    with _SCRYPT_SEMAPHORE:
+        derived = hashlib.scrypt(
+            password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32
+        ).hex()
     return f"scrypt${salt}${derived}"
 
 
@@ -374,9 +397,13 @@ def _verify_password(password: str, stored_hash: str | None) -> bool:
     if len(parts) != 3:
         return False
     _, salt, expected_hex = parts
-    derived = hashlib.scrypt(
-        password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32
-    ).hex()
+    try:
+        with _SCRYPT_SEMAPHORE:
+            derived = hashlib.scrypt(
+                password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32
+            ).hex()
+    except ValueError:
+        return False
     return hmac.compare_digest(derived, expected_hex)
 
 
@@ -440,7 +467,7 @@ def _verify_session_token(token: str) -> str | None:
     if len(parts) != 3:
         return None
     user_id, exp_str, supplied_sig = parts
-    if not user_id or not exp_str.isdigit() or not supplied_sig:
+    if not user_id or not (exp_str.isascii() and exp_str.isdigit()) or not supplied_sig:
         return None
     if int(exp_str) < int(time.time()):
         return None
@@ -547,7 +574,13 @@ def _require_user(
     elif settings.is_production:
         raise HTTPException(status_code=401, detail="Authentication required.")
     else:
-        uid = (user_id or DEMO_USER_ID).strip()
+        requested = (user_id or DEMO_USER_ID).strip()
+        if requested != DEMO_USER_ID:
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication required for non-demo accounts.",
+            )
+        uid = DEMO_USER_ID
 
     user = db.get(User, uid)
     profile = db.get(Profile, uid)

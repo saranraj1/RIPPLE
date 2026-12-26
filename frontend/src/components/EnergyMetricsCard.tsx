@@ -109,8 +109,9 @@ export const EnergyMetricsCard: React.FC<Props> = ({
       {editing && (
         <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 rounded-md bg-surface-inner p-3.5 sm:grid-cols-5">
           <div>
-            <label className="mb-1 block text-[11px] text-ink-muted">Age</label>
+            <label htmlFor="energy-age" className="mb-1 block text-[11px] text-ink-muted">Age</label>
             <input
+              id="energy-age"
               type="number"
               value={age}
               onChange={(e) => setAge(e.target.value)}
@@ -118,8 +119,9 @@ export const EnergyMetricsCard: React.FC<Props> = ({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] text-ink-muted">Height (cm)</label>
+            <label htmlFor="energy-height" className="mb-1 block text-[11px] text-ink-muted">Height (cm)</label>
             <input
+              id="energy-height"
               type="number"
               step="0.5"
               value={heightCm}
@@ -128,8 +130,9 @@ export const EnergyMetricsCard: React.FC<Props> = ({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] text-ink-muted">Weight (kg)</label>
+            <label htmlFor="energy-weight" className="mb-1 block text-[11px] text-ink-muted">Weight (kg)</label>
             <input
+              id="energy-weight"
               type="number"
               step="0.5"
               value={weightKg}
@@ -138,8 +141,9 @@ export const EnergyMetricsCard: React.FC<Props> = ({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] text-ink-muted">Goal</label>
+            <label htmlFor="energy-goal" className="mb-1 block text-[11px] text-ink-muted">Goal</label>
             <select
+              id="energy-goal"
               value={goal}
               onChange={(e) => setGoal(e.target.value as "fat_loss" | "maintenance" | "muscle_gain")}
               className="h-9 w-full rounded-md bg-canvas px-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-ember"

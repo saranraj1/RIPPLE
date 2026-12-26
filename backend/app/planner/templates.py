@@ -56,8 +56,12 @@ def build_tamil_summary(
         budget = dinner.get("budget_inr")
         b_txt = f"₹{round(float(budget))}" if budget is not None else "இந்த budget"
         parts.append(f"{b_txt}-க்குள்ள dinner match ஆகல; budget கொஞ்சம் adjust பண்ணலாம்.")
-    elif d_from is not None and d_to is not None and round(float(d_from)) != round(float(d_to)):
-        parts.append(f"Dinner {round(float(d_to))} rupees-க்குள்ள மாத்திருக்கோம்.")
+    elif (d_from is not None and d_to is not None and round(float(d_from)) != round(float(d_to))) or diff.get("dinner_changed"):
+        item_txt = f" ({', '.join(dinner_names)})" if dinner_names else ""
+        if d_to is not None:
+            parts.append(f"Dinner {round(float(d_to))} rupees-க்குள்ள மாத்திருக்கோம்{item_txt}.")
+        else:
+            parts.append(f"Dinner மாத்திருக்கோம்{item_txt}.")
     elif d_to is not None:
         item_txt = f" ({', '.join(dinner_names)})" if dinner_names else ""
         parts.append(f"Dinner {round(float(d_to))} rupees{item_txt}.")

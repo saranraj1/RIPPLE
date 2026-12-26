@@ -91,6 +91,7 @@ def detect_standing_promotions(db: Session, user_id: str) -> list[dict[str, Any]
             and not isinstance(val, bool)
             and isinstance(val, (int, float))
             and math.isfinite(val)
+            and float(val).is_integer()
             and int(val) > 0
         ):
             normalized_val = int(val)

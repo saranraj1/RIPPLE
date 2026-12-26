@@ -3,9 +3,11 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import math
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -36,18 +38,21 @@ def _parse_timestamp_epoch(raw_ts: str) -> float | None:
     cleaned = raw_ts.strip()
     if not cleaned:
         return None
+    ts_epoch: float | None = None
     try:
-        return float(cleaned)
+        ts_epoch = float(cleaned)
     except ValueError:
-        pass
-    try:
-        iso = cleaned.replace("Z", "+00:00")
-        dt = datetime.fromisoformat(iso)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.timestamp()
-    except ValueError:
+        try:
+            iso = cleaned.replace("Z", "+00:00")
+            dt = datetime.fromisoformat(iso)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ts_epoch = dt.timestamp()
+        except ValueError:
+            return None
+    if not math.isfinite(ts_epoch):
         return None
+    return ts_epoch
 
 
 def verify_webhook_signature(
@@ -87,6 +92,25 @@ def verify_webhook_signature(
     return hmac.compare_digest(expected.lower(), sig.lower())
 
 
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        parsed = float(value)
+        return parsed if math.isfinite(parsed) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def sanitize_interaction(item: dict[str, Any]) -> dict[str, Any]:
     """Strip PII fields (user_contact, user_identifier, hashes) from Samvaad analytics rows."""
     raw_vars = item.get("agent_variables") if isinstance(item.get("agent_variables"), dict) else {}
@@ -97,11 +121,11 @@ def sanitize_interaction(item: dict[str, Any]) -> dict[str, Any]:
     }
     return {
         "interaction_id": str(item.get("interaction_id") or ""),
-        "duration_in_seconds": float(item.get("duration_in_seconds") or 0.0),
+        "duration_in_seconds": _safe_float(item.get("duration_in_seconds"), 0.0),
         "start_datetime": item.get("start_datetime"),
         "end_datetime": item.get("end_datetime"),
         "language_name": item.get("language_name") or "English",
-        "num_messages": int(item.get("num_messages") or 0),
+        "num_messages": _safe_int(item.get("num_messages"), 0),
         "channel_type": item.get("channel_type"),
         "channel_direction": item.get("channel_direction"),
         "ended_by": item.get("ended_by"),
@@ -172,10 +196,13 @@ async def list_recent_interactions(limit: int = 5, days: int = 30) -> list[dict[
     bounded_limit = max(1, min(limit, 10))
     end = datetime.now(timezone.utc)
     start = end - timedelta(days=max(1, min(days, 90)))
+    org_id = quote(settings.sarvam_org_id, safe="")
+    workspace_id = quote(settings.sarvam_workspace_id, safe="")
+    agent_id = quote(settings.sarvam_voice_agent_id, safe="")
     url = (
         f"{settings.sarvam_apps_base_url.rstrip('/')}/analytics/v1/"
-        f"{settings.sarvam_org_id}/{settings.sarvam_workspace_id}/"
-        f"{settings.sarvam_voice_agent_id}/interactions"
+        f"{org_id}/{workspace_id}/"
+        f"{agent_id}/interactions"
     )
     params = {
         "start_datetime": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -206,8 +233,13 @@ async def list_recent_interactions(limit: int = 5, days: int = 30) -> list[dict[
     if resp.status_code >= 400:
         raise SarvamUnavailableError(f"Samvaad analytics returned HTTP {resp.status_code}.")
 
-    data = resp.json()
-    items = data.get("items") if isinstance(data, dict) else []
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise SarvamUnavailableError("Samvaad analytics returned invalid JSON.") from exc
+    if not isinstance(data, dict):
+        raise SarvamUnavailableError("Samvaad analytics returned unexpected payload.")
+    items = data.get("items")
     if not isinstance(items, list):
         return []
     return [sanitize_interaction(item) for item in items if isinstance(item, dict)]

@@ -201,6 +201,7 @@ def plan_day(
         allergens=snapshot.allergens,
         priority_nutrients=priority_nutrients,
         meal_slot="dinner",
+        user_id=snapshot.user_id,
     )
     meals = suggest_day_meals(
         db,
@@ -209,6 +210,7 @@ def plan_day(
         allergens=snapshot.allergens,
         priority_nutrients=priority_nutrients,
         dinner_plan=dinner,
+        user_id=snapshot.user_id,
     )
     if dinner.get("budget_shortfall"):
         trace.add(

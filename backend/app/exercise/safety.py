@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from app.db.models import Exercise
@@ -41,7 +42,7 @@ def active_risk_exclusions(pain_items: list[dict[str, Any]]) -> tuple[set[str], 
             continue
         regions.append(region)
         for key, tags in PAIN_TO_RISK_TAGS.items():
-            if key in region:
+            if re.search(rf"\b{re.escape(key)}\b", region):
                 excluded_tags |= tags
     return excluded_tags, regions
 
@@ -52,7 +53,7 @@ def unmapped_pain_regions(pain_items: list[dict[str, Any]]) -> list[str]:
         region = str(item.get("region") or "").lower().strip()
         if not region:
             continue
-        if not any(key in region for key in PAIN_TO_RISK_TAGS):
+        if not any(re.search(rf"\b{re.escape(key)}\b", region) for key in PAIN_TO_RISK_TAGS):
             unmapped.append(region)
     return unmapped
 

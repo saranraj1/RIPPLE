@@ -65,6 +65,8 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
         streamRef.current = null;
       }
       if (audioRef.current) {
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
         audioRef.current.pause();
         audioRef.current = null;
       }
@@ -90,9 +92,28 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
             translate: preferredLanguage !== "en-IN",
           });
           if (!mountedRef.current || reqId !== reqIdRef.current) return;
-          if (audioRef.current) audioRef.current.pause();
+          if (audioRef.current) {
+            audioRef.current.onended = null;
+            audioRef.current.onerror = null;
+            audioRef.current.pause();
+            audioRef.current = null;
+          }
           const audio = new Audio(`data:audio/${tts.codec || "wav"};base64,${tts.audio_base64}`);
           audioRef.current = audio;
+          audio.onended = () => {
+            if (audioRef.current === audio) {
+              audio.onended = null;
+              audio.onerror = null;
+              audioRef.current = null;
+            }
+          };
+          audio.onerror = () => {
+            if (audioRef.current === audio) {
+              audio.onended = null;
+              audio.onerror = null;
+              audioRef.current = null;
+            }
+          };
           await audio.play();
         } catch {
           // non-blocking audio playback
@@ -212,6 +233,7 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <input
           type="text"
+          aria-label="Workout check-in note"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder='e.g. "Set 2 done, right shoulder feels tight"'

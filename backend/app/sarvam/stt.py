@@ -87,7 +87,10 @@ async def transcribe_audio(
     clean_mime = (content_type or "audio/webm").split(";", 1)[0].strip().lower() or "audio/webm"
     if clean_mime not in ALLOWED_AUDIO_MIME_TYPES:
         raise SarvamRequestError(f"Unsupported audio type ({clean_mime}).")
-    clean_name = re.sub(r"[/\\:\x00-\x1f]+", "_", (filename or "recording.webm")).strip() or "recording.webm"
+    clean_name = (
+        re.sub(r'["\r\n/\\:\x00-\x1f]+', "_", (filename or "recording.webm")).strip()[:80]
+        or "recording.webm"
+    )
 
     multipart_fields: list[tuple[str, Any]] = [
         ("model", (None, "saaras:v4")),
@@ -115,15 +118,25 @@ async def transcribe_audio(
         raise SarvamUnavailableError("Sarvam STT returned an invalid JSON payload.") from exc
 
     transcript = str(body.get("transcript", "") or "").strip()
-    lang_prob = body.get("language_probability")
+    raw_lang_prob = body.get("language_probability")
+    lang_prob: float | None = None
+    low_confidence = False
+    if raw_lang_prob is not None:
+        if isinstance(raw_lang_prob, bool):
+            low_confidence = True
+        else:
+            try:
+                parsed_prob = float(raw_lang_prob)
+                if not math.isfinite(parsed_prob) or parsed_prob < MIN_LANGUAGE_PROBABILITY:
+                    low_confidence = True
+                else:
+                    lang_prob = parsed_prob
+            except (TypeError, ValueError):
+                low_confidence = True
 
     if (
         not transcript
-        or (
-            isinstance(lang_prob, (int, float))
-            and not isinstance(lang_prob, bool)
-            and (not math.isfinite(lang_prob) or lang_prob < MIN_LANGUAGE_PROBABILITY)
-        )
+        or low_confidence
         or _looks_like_hallucination_loop(transcript)
     ):
         raise SarvamRequestError(

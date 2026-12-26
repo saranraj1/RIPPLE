@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { simulatePlan } from "../services/api";
 import type { PlanData, SimulateResponse } from "../types/api";
@@ -17,9 +17,12 @@ const DIETS = [
   { value: "non_veg", label: "Non-veg" },
 ] as const;
 
+type DietOption = "vegan" | "vegetarian" | "eggetarian" | "non_veg";
+
 export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onApply, onClose }) => {
-  const inferredInitialDiet = (() => {
-    const firstPreserved = (currentPlan.preserved?.[0] || "").toLowerCase().replace("-", "_");
+  const inferredInitialDiet: DietOption = (() => {
+    const raw = (currentPlan.preserved?.[0] || "").toLowerCase().replace("-", "_");
+    const firstPreserved = raw === "veg" ? "vegetarian" : raw;
     if (firstPreserved === "vegan" || firstPreserved === "vegetarian" || firstPreserved === "eggetarian" || firstPreserved === "non_veg") {
       return firstPreserved;
     }
@@ -36,15 +39,23 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const currentPlanRef = useRef(currentPlan);
+  const inferredDietRef = useRef(inferredInitialDiet);
+  useEffect(() => {
+    currentPlanRef.current = currentPlan;
+    inferredDietRef.current = inferredInitialDiet;
+  }, [currentPlan, inferredInitialDiet]);
+
   useEffect(() => {
     if (!open) return;
-    setTimeMin(currentPlan.constraints.time_min);
-    setBudgetInr(Math.round(currentPlan.constraints.budget_inr));
-    setGymOk(currentPlan.constraints.gym_ok);
+    const plan = currentPlanRef.current;
+    setTimeMin(plan.constraints.time_min);
+    setBudgetInr(Math.round(plan.constraints.budget_inr));
+    setGymOk(plan.constraints.gym_ok);
     setSleepHours(null);
-    setDietType(inferredInitialDiet);
+    setDietType(inferredDietRef.current);
     setError(null);
-  }, [open, currentPlan, inferredInitialDiet]);
+  }, [open, currentPlan.snapshot_hash]);
 
   useEffect(() => {
     if (!open) return;
@@ -146,6 +157,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
               </div>
               <input
                 type="range"
+                aria-label="Workout time in minutes"
                 min={15}
                 max={90}
                 step={5}
@@ -167,6 +179,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
               </div>
               <input
                 type="range"
+                aria-label="Dinner budget in rupees"
                 min={40}
                 max={150}
                 step={10}
@@ -184,12 +197,24 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
             <div>
               <div className="mb-3 flex items-baseline justify-between">
                 <span className="text-xs font-medium text-ink-muted">Sleep duration (preview)</span>
-                <span className="text-sm font-bold text-ink tabular-nums">
-                  {sleepHours !== null ? `${sleepHours.toFixed(1)} h` : "Unchanged"}
-                </span>
+                <div className="flex items-center gap-2">
+                  {sleepHours !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setSleepHours(null)}
+                      className="rounded px-1.5 py-0.5 text-[10px] font-medium text-ember hover:bg-ember/10"
+                    >
+                      Reset
+                    </button>
+                  )}
+                  <span className="text-sm font-bold text-ink tabular-nums">
+                    {sleepHours !== null ? `${sleepHours.toFixed(1)} h` : "Unchanged"}
+                  </span>
+                </div>
               </div>
               <input
                 type="range"
+                aria-label="Sleep duration preview in hours"
                 min={3.5}
                 max={9.0}
                 step={0.5}

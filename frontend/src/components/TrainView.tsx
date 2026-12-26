@@ -115,12 +115,24 @@ export const TrainView: React.FC<Props> = ({
       return;
     }
     if (catalog.length > 0 || catalogFetchAttemptedRef.current) return;
+    let cancelled = false;
     catalogFetchAttemptedRef.current = true;
     setLoadingCatalog(true);
     fetchExercises()
-      .then((res) => setCatalog(res.items))
-      .catch((e) => onNotifyRef.current(e instanceof Error ? e.message : "Could not load exercise library."))
-      .finally(() => setLoadingCatalog(false));
+      .then((res) => {
+        if (!cancelled) setCatalog(res.items);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          onNotifyRef.current(e instanceof Error ? e.message : "Could not load exercise library.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCatalog(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [pickerOpen, catalog.length]);
 
   useEffect(() => {

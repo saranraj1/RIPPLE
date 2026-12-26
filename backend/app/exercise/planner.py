@@ -90,11 +90,11 @@ def build_workout_session(
     safe_pool = [ex for ex in all_ex if is_exercise_safe(ex, excluded_tags)]
     excluded_by_pain = [ex.name for ex in all_ex if not is_exercise_safe(ex, excluded_tags)]
 
-    # Light recovery session on RED readiness (NEVER fall through to compound workout)
-    if readiness_level == "red":
+    # Light recovery session on RED readiness or unmapped pain region (NEVER fall through to compound workout)
+    if readiness_level == "red" or unmapped_regions:
         mob = next((e for e in safe_pool if e.id == "mobility_flow"), None)
         pref_active_red = len({p for p in (preferred_exercises or set()) if p}) > 0
-        removed_red = [e.name for e in all_ex if e.is_compound][:2]
+        removed_red = [e.name for e in all_ex if e.is_compound and _equipment_ok(e, gym_ok, user_eq)][:2]
         if mob is not None:
             est = max(5.0, min(float(max(available_time_min, 0)), 15.0)) if available_time_min > 0 else 15.0
             items_red = [
@@ -148,6 +148,8 @@ def build_workout_session(
     # Deprioritize recently trained muscles (e.g. "நேத்து chest workout") without hard-blocking if nothing else fits
     rec_muscles = {m.lower() for m in (recent_muscles or set())}
     deprioritized = sore_regions | rec_muscles
+    if "legs" in deprioritized:
+        deprioritized |= {"quads", "hamstrings", "glutes", "calves"}
     pref_set = {p for p in (preferred_exercises or set()) if p}
     pref_active = len(pref_set) > 0
 

@@ -108,8 +108,14 @@ def update_preferred_exercises(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, profile = _require_user(db, x_user_id, authorization, ripple_session)
-    valid_ids = set(db.scalars(select(Exercise.id)).all())
-    cleaned = sorted({eid.strip() for eid in body.preferred_exercises if eid.strip() in valid_ids})
+    requested_ids = {eid.strip() for eid in body.preferred_exercises if eid.strip()}
+    if requested_ids:
+        valid_ids = set(
+            db.scalars(select(Exercise.id).where(Exercise.id.in_(requested_ids))).all()
+        )
+    else:
+        valid_ids = set()
+    cleaned = sorted(requested_ids & valid_ids)
     standing = json.loads(profile.standing_constraints_json or "{}")
     standing["preferred_exercises"] = cleaned
     profile.standing_constraints_json = json.dumps(standing)

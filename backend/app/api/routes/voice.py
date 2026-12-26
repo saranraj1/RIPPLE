@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import logging
+
 from app.api.routes.common import *  # noqa: F401,F403
+
+logger = logging.getLogger(__name__)
 from app.sarvam.voice_agent import (
     extract_transcript_from_webhook,
     get_voice_agent_status,
@@ -49,18 +53,7 @@ async def voice_transcribe(
             detail=f"Unsupported audio MIME type: {content_type}",
         )
     filename = _sanitize_upload_filename(file.filename)
-
-    chunks: list[bytes] = []
-    total_bytes = 0
-    while True:
-        chunk = await file.read(AUDIO_READ_CHUNK_BYTES)
-        if not chunk:
-            break
-        total_bytes += len(chunk)
-        if total_bytes > settings.max_audio_bytes:
-            raise HTTPException(status_code=413, detail="Audio file exceeds upload size limit.")
-        chunks.append(chunk)
-    audio_bytes = b"".join(chunks)
+    audio_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Audio file is empty.")
 
@@ -72,13 +65,16 @@ async def voice_transcribe(
             language_code=language_code,
         )
     except SarvamQuotaError as exc:
-        raise HTTPException(status_code=402, detail=str(exc)) from exc
+        logger.warning("voice_transcribe upstream error: %s", type(exc).__name__)
+        raise HTTPException(status_code=402, detail="Speech transcription quota exhausted.") from exc
     except SarvamAuthError as exc:
         raise HTTPException(status_code=503, detail="Sarvam AI authentication is misconfigured.") from exc
     except SarvamRequestError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        logger.warning("voice_transcribe upstream error: %s", type(exc).__name__)
+        raise HTTPException(status_code=400, detail="Invalid speech transcription request.") from exc
     except (SarvamRateLimitError, SarvamUnavailableError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.warning("voice_transcribe upstream error: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Speech transcription is temporarily unavailable.") from exc
 
 
 @router.post("/interpret")
@@ -101,9 +97,10 @@ async def interpret_text(
     try:
         result = await extract_proposal(text)
     except SarvamQuotaError as exc:
+        logger.warning("interpret_text upstream error: %s", type(exc).__name__)
         raise HTTPException(
             status_code=402,
-            detail={"message": str(exc), "fallback": "manual"},
+            detail={"message": "Sarvam AI quota exhausted.", "fallback": "manual"},
         ) from exc
     except SarvamAuthError as exc:
         raise HTTPException(
@@ -111,9 +108,10 @@ async def interpret_text(
             detail={"message": "Sarvam AI authentication is misconfigured.", "fallback": "manual"},
         ) from exc
     except (SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError) as exc:
+        logger.warning("interpret_text upstream error: %s", type(exc).__name__)
         raise HTTPException(
             status_code=503,
-            detail={"message": str(exc), "fallback": "manual"},
+            detail={"message": "Interpretation service is temporarily unavailable.", "fallback": "manual"},
         ) from exc
 
     interp_id = f"int_{uuid.uuid4().hex[:16]}"
@@ -204,7 +202,8 @@ def confirm_interpretation(
         raise HTTPException(status_code=409, detail=f"Interpretation cannot be confirmed in status '{interp.status}'.")
 
     interp = db.get(Interpretation, interpretation_id, populate_existing=True)
-    assert interp is not None
+    if interp is None:
+        raise HTTPException(status_code=404, detail="Interpretation not found.")
 
     p = body.edited_proposal
     created_ids: list[str] = []
@@ -390,12 +389,12 @@ async def voice_dictate(
     user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
     _check_rate_limit("voice_dictate", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     _require_consent(profile)
-    audio_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
-    if not audio_bytes:
-        raise HTTPException(status_code=400, detail="Empty audio upload.")
     raw_mime = (file.content_type or "audio/webm").split(";", 1)[0].strip().lower()
     if raw_mime not in ALLOWED_AUDIO_MIME_TYPES:
         raise HTTPException(status_code=415, detail=f"Unsupported audio type: {raw_mime}")
+    audio_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
     safe_name = _sanitize_upload_filename(file.filename)
     try:
         return await dictate_audio(
@@ -408,9 +407,17 @@ async def voice_dictate(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SarvamQuotaError as exc:
-        raise HTTPException(status_code=402, detail={"message": str(exc), "fallback": "manual"}) from exc
+        logger.warning("voice_dictate upstream error: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=402,
+            detail={"message": "Dictation quota exhausted.", "fallback": "manual"},
+        ) from exc
     except (SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError, RuntimeError) as exc:
-        raise HTTPException(status_code=503, detail={"message": str(exc), "fallback": "manual"}) from exc
+        logger.warning("voice_dictate upstream error: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Dictation service is temporarily unavailable.", "fallback": "manual"},
+        ) from exc
 
 
 @router.post("/triage/prism")
@@ -446,15 +453,15 @@ async def parse_document(
     user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
     _check_rate_limit("document_parse", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     _require_consent(profile)
-    doc_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
-    if not doc_bytes:
-        raise HTTPException(status_code=400, detail="Uploaded document is empty.")
     raw_mime = (file.content_type or "application/octet-stream").split(";", 1)[0].strip().lower()
     if raw_mime not in ALLOWED_DOC_MIME_TYPES:
         raise HTTPException(
             status_code=415,
             detail=f"Unsupported document type ({raw_mime}). Upload PDF, PNG, JPG, or WEBP.",
         )
+    doc_bytes = await _read_upload_bounded(file, settings.max_audio_bytes)
+    if not doc_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded document is empty.")
     safe_name = _sanitize_upload_filename(file.filename)
     try:
         doc_res = await parse_document_with_sarvam(
@@ -466,9 +473,17 @@ async def parse_document(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SarvamQuotaError as exc:
-        raise HTTPException(status_code=402, detail={"message": str(exc), "fallback": "manual"}) from exc
+        logger.warning("parse_document upstream error: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=402,
+            detail={"message": "Document parsing quota exhausted.", "fallback": "manual"},
+        ) from exc
     except (SarvamError, RuntimeError) as exc:
-        raise HTTPException(status_code=503, detail={"message": str(exc), "fallback": "manual"}) from exc
+        logger.warning("parse_document upstream error: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Document parsing service is temporarily unavailable.", "fallback": "manual"},
+        ) from exc
 
     extracted_text = doc_res["text"][:2000]
     try:
@@ -665,7 +680,7 @@ def checkin_agent_status(
 
 @router.get("/checkin/agent/interactions")
 async def checkin_agent_interactions(
-    limit: int = 5,
+    limit: int = Query(default=5, ge=1, le=50),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
@@ -678,11 +693,13 @@ async def checkin_agent_interactions(
     try:
         items = await list_recent_interactions(limit=limit)
     except SarvamQuotaError as exc:
-        raise HTTPException(status_code=402, detail=str(exc)) from exc
+        logger.warning("checkin_agent_interactions upstream error: %s", type(exc).__name__)
+        raise HTTPException(status_code=402, detail="Voice agent quota exhausted.") from exc
     except SarvamAuthError as exc:
         raise HTTPException(status_code=503, detail="Samvaad authentication is misconfigured.") from exc
     except (SarvamRateLimitError, SarvamUnavailableError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.warning("checkin_agent_interactions upstream error: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Voice agent service is temporarily unavailable.") from exc
     return {"mode": "live", "items": items}
 
 
@@ -700,6 +717,7 @@ async def checkin_agent_webhook(
     - NEVER mutates Event or Plan directly. Only stages a pending Interpretation for ConfirmCard
       if a valid user_id is explicitly present and Sarvam extraction succeeds.
     """
+    _check_rate_limit("checkin_webhook", _client_ip(request), max_requests=60, window_seconds=60.0)
     if not settings.sarvam_webhook_secret:
         raise HTTPException(status_code=503, detail="Webhook signing secret is not configured.")
 
@@ -753,7 +771,8 @@ async def checkin_agent_webhook(
     interp_id = f"int_{uuid.uuid4().hex[:16]}"
     try:
         result = await extract_proposal(summary_text)
-    except Exception:
+    except Exception as exc:
+        logger.warning("checkin_agent_webhook extract_proposal failed: %s", type(exc).__name__)
         result = {"ok": False, "proposal": None, "latency_ms": 0}
 
     if result.get("ok") and result.get("proposal") is not None:

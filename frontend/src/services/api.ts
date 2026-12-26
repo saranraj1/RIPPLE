@@ -57,8 +57,27 @@ function authHeaders(extra?: Record<string, string>): Record<string, string> {
   return headers;
 }
 
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(cb: UnauthorizedHandler | null): void {
+  unauthorizedHandler = cb;
+}
+
+function isAuthEndpointUrl(url: string): boolean {
+  if (!url) return false;
+  return (
+    url.includes("/api/auth/") ||
+    url.includes("/api/session/me") ||
+    url.includes("/api/session/demo")
+  );
+}
+
 async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
+    if (res.status === 401 && unauthorizedHandler && !isAuthEndpointUrl(res.url)) {
+      unauthorizedHandler();
+    }
     let msg = `Request failed (${res.status})`;
     try {
       const data = await res.json();
@@ -132,7 +151,7 @@ export async function registerAccount(payload: {
   age?: number | null;
   height_cm?: number | null;
   weight_kg?: number | null;
-  diet_type: "veg" | "vegan" | "eggetarian" | "non_veg";
+  diet_type: "veg" | "vegetarian" | "vegan" | "eggetarian" | "non_veg";
   allergens: string[];
   dinner_budget_inr: number;
   gym_ok: boolean;
@@ -163,7 +182,7 @@ export async function loginAccount(username: string, password: string): Promise<
 }
 
 export async function logoutAccount(): Promise<void> {
-  await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+  await fetch("/api/auth/logout", { method: "POST", headers: authHeaders() }).catch(() => undefined);
   clearAuthSession();
 }
 
@@ -364,6 +383,18 @@ export async function logMealApi(
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ slot, items: [{ food_id: foodId, qty }] }),
+  });
+  return handleJson(res);
+}
+
+export async function logMealsBatch(
+  slot: string,
+  items: { food_id: string; qty: number }[]
+): Promise<{ event_id: string; nutrition_day: NutritionDayResponse }> {
+  const res = await fetch("/api/meals", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ slot, items }),
   });
   return handleJson(res);
 }

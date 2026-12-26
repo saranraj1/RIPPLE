@@ -104,7 +104,8 @@ async def extract_proposal(
     for attempt in range(2):  # Initial + max 1 repair retry
         res = await chat_json(messages, max_tokens=1024, transport=transport)
         total_latency_ms += float(res["latency_ms"])
-        proposal, err = _parse_and_validate(res["content"])
+        content = str(res.get("content") or "")
+        proposal, err = _parse_and_validate(content)
         if proposal is not None:
             return {
                 "ok": True,
@@ -114,7 +115,7 @@ async def extract_proposal(
             }
         last_error = err or "Unknown extraction error"
         if attempt == 0:
-            messages.append({"role": "assistant", "content": res["content"][:1000]})
+            messages.append({"role": "assistant", "content": content[:1000]})
             messages.append(
                 {
                     "role": "user",

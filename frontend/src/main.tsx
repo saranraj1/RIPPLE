@@ -24,14 +24,14 @@ class AppErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#070E0B] p-6 text-center text-[#F3EBDC]">
-          <div className="max-w-md rounded-2xl border border-white/10 bg-[#0D1612] p-6 shadow-xl">
+        <div className="flex min-h-screen items-center justify-center bg-[#0c0c0b] p-6 text-center text-[#faf7f2]">
+          <div className="max-w-md rounded-2xl border border-white/10 bg-[#161614] p-6 shadow-xl">
             <h1 className="font-display text-2xl italic">Something went wrong</h1>
             <p className="mt-2 text-xs text-white/65">{this.state.message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-4 rounded-xl bg-amber-500/90 px-4 py-2 text-xs font-semibold text-[#070E0B] hover:bg-amber-400"
+              className="mt-4 rounded-xl bg-amber-500/90 px-4 py-2 text-xs font-semibold text-[#0c0c0b] hover:bg-amber-400"
             >
               Reload RIPPLE
             </button>

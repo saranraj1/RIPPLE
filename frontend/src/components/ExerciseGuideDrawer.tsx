@@ -60,13 +60,26 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsReqIdRef = useRef(0);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+  };
 
   useEffect(() => {
     if (!exercise) return;
     setFrame(0);
     setAutoPlay(true);
     setViewMode(hasExerciseHero(exercise.id) ? "hero" : "photo");
+    setTtsBusy(false);
     setTtsError(null);
     closeBtnRef.current?.focus();
 
@@ -77,10 +90,8 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       ttsReqIdRef.current += 1;
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
+      setTtsBusy(false);
+      stopAudio();
     };
   }, [exercise]);
 
@@ -116,11 +127,23 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
         translate: preferredLanguage !== "en-IN",
       });
       if (reqId !== ttsReqIdRef.current) return;
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
+      stopAudio();
       const audio = new Audio(`data:audio/${res.codec || "wav"};base64,${res.audio_base64}`);
       audioRef.current = audio;
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          audio.onended = null;
+          audio.onerror = null;
+          audioRef.current = null;
+        }
+      };
+      audio.onerror = () => {
+        if (audioRef.current === audio) {
+          audio.onended = null;
+          audio.onerror = null;
+          audioRef.current = null;
+        }
+      };
       await audio.play();
       if (reqId !== ttsReqIdRef.current) return;
       onNotify?.(

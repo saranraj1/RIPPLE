@@ -19,6 +19,8 @@ services:
           property: connectionString
       - key: SARVAM_API_KEY
         sync: false
+      - key: SARVAM_CLONED_VOICE_ID
+        sync: false
       - key: SARVAM_SAMVAAD_API_KEY
         sync: false
       - key: SARVAM_ORG_ID

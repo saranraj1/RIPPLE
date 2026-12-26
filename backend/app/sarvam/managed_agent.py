@@ -17,6 +17,10 @@ from app.sarvam.client import (
 )
 
 logger = logging.getLogger(__name__)
+MAX_SSE_RESPONSE_BYTES = 512 * 1024
+MAX_CONTEXT_SUMMARY_CHARS = 2000
+MAX_REPLY_CHARS = 4000
+MANAGED_AGENT_TIMEOUT_S = 30.0
 
 
 def _managed_headers() -> dict[str, str]:
@@ -91,7 +95,8 @@ async def ask_managed_agent(
     if not cleaned_q:
         raise ValueError("Question cannot be empty.")
 
-    prompt = f"{context_summary.strip()}\n\nQuestion: {cleaned_q}" if context_summary else cleaned_q
+    cleaned_ctx = (context_summary or "").strip()[:MAX_CONTEXT_SUMMARY_CHARS]
+    prompt = f"{cleaned_ctx}\n\nQuestion: {cleaned_q}" if cleaned_ctx else cleaned_q
     base = settings.sarvam_managed_agents_base_url.rstrip("/")
     agent_id = settings.sarvam_managed_agent_id
     t0 = time.monotonic()
@@ -101,14 +106,19 @@ async def ask_managed_agent(
         conv_body["end_user_id"] = end_user_id[:128]
 
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
+        async with httpx.AsyncClient(timeout=MANAGED_AGENT_TIMEOUT_S) as client:
             r_conv = await client.post(
                 f"{base}/v1/conversations",
                 headers=_managed_headers(),
                 json=conv_body,
             )
             _raise_for_status(r_conv, "conversation_create")
-            conv_data = r_conv.json()
+            try:
+                conv_data = r_conv.json()
+            except ValueError as exc:
+                raise SarvamUnavailableError("Managed Agent returned invalid JSON on conversation create.") from exc
+            if not isinstance(conv_data, dict):
+                raise SarvamUnavailableError("Managed Agent returned unexpected conversation payload.")
             conv_id = str(conv_data.get("id") or "")
             if not conv_id:
                 raise SarvamUnavailableError("Managed Agent did not return a conversation ID.")
@@ -121,13 +131,24 @@ async def ask_managed_agent(
                     "parts": [{"type": "text", "text": prompt}],
                 },
             }
-            r_resp = await client.post(
+            buf = bytearray()
+            async with client.stream(
+                "POST",
                 f"{base}/v1/responses",
                 headers=_managed_headers(),
                 json=msg_payload,
-            )
-            _raise_for_status(r_resp, "response_stream")
-            reply = parse_sse_text_deltas(r_resp.text)
+            ) as r_resp:
+                _raise_for_status(r_resp, "response_stream")
+                async for chunk in r_resp.aiter_bytes():
+                    remaining = MAX_SSE_RESPONSE_BYTES - len(buf)
+                    if remaining <= 0:
+                        logger.warning("Managed Agent SSE stream exceeded %d bytes; truncating.", MAX_SSE_RESPONSE_BYTES)
+                        break
+                    buf.extend(chunk[:remaining])
+                    if len(buf) >= MAX_SSE_RESPONSE_BYTES:
+                        logger.warning("Managed Agent SSE stream hit %d byte cap; truncating.", MAX_SSE_RESPONSE_BYTES)
+                        break
+            reply = parse_sse_text_deltas(buf.decode("utf-8", errors="replace"))[:MAX_REPLY_CHARS]
     except httpx.HTTPError as exc:
         logger.warning("Managed Agent HTTP error: %s", type(exc).__name__)
         raise SarvamUnavailableError("Sarvam Managed Agent is temporarily unreachable.") from exc

@@ -9,7 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.context.events import to_local_date
-from app.db.models import DayStatus, Event, Food, FoodNutrient
+from app.db.models import DayStatus, Event, Food, FoodNutrient, UserFoodPriceOverride
+
+
+def user_price_map(db: Session, user_id: str) -> dict[str, float]:
+    rows = db.scalars(
+        select(UserFoodPriceOverride).where(UserFoodPriceOverride.user_id == user_id)
+    ).all()
+    return {r.food_id: float(r.approx_price_inr) for r in rows}
 
 ASSESSABLE_NUTRIENTS: dict[str, tuple[str, str]] = {
     "protein_g": ("Protein", "g"),
@@ -57,6 +64,7 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
             day_items.append(item)
 
     foods = {f.id: f for f in db.scalars(select(Food)).all()}
+    price_overrides = user_price_map(db, user_id)
     nutrients_by_food: dict[str, dict[str, float | None]] = {}
     for row in db.scalars(select(FoodNutrient)).all():
         nutrients_by_food.setdefault(row.food_id, {})[row.nutrient_code] = row.per_100g
@@ -80,7 +88,8 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
         grams = qty * float(food.grams_per_unit)
         resolved_grams.append((food.id, grams))
         total_mass_g += grams
-        approx_cost_inr += qty * float(food.approx_price_inr)
+        unit_price = price_overrides.get(food.id, float(food.approx_price_inr))
+        approx_cost_inr += qty * unit_price
 
     nutrients_out: dict[str, dict[str, Any]] = {}
     for code, (label, unit) in ASSESSABLE_NUTRIENTS.items():
@@ -88,7 +97,7 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
         lower_bound = 0.0
         for fid, grams in resolved_grams:
             val_per_100g = nutrients_by_food.get(fid, {}).get(code)
-            if val_per_100g is not None:
+            if val_per_100g is not None and math.isfinite(float(val_per_100g)):
                 known_mass_g += grams
                 lower_bound += (grams / 100.0) * float(val_per_100g)
         coverage_pct = round((known_mass_g / total_mass_g) * 100.0, 1) if total_mass_g > 0 else 0.0

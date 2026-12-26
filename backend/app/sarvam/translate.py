@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections import OrderedDict
 
 import httpx
@@ -8,6 +9,7 @@ from app.core.config import settings
 from app.core.languages import normalize_language_code
 from app.sarvam.client import SarvamError, sarvam_request
 
+logger = logging.getLogger(__name__)
 TRANSLATE_CACHE_MAX = 512
 _TRANSLATE_CACHE: OrderedDict[tuple[str, str, str], str] = OrderedDict()
 
@@ -62,5 +64,6 @@ async def translate_text(
         while len(_TRANSLATE_CACHE) > TRANSLATE_CACHE_MAX:
             _TRANSLATE_CACHE.popitem(last=False)
         return translated, True
-    except (SarvamError, ValueError, TypeError, AttributeError):
+    except (SarvamError, ValueError, TypeError, AttributeError) as exc:
+        logger.warning("translate failed (%s); using fallback.", type(exc).__name__)
         return cleaned, False

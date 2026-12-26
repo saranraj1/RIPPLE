@@ -86,7 +86,7 @@ export const MuscleMap: React.FC<Props> = ({
       role: compact ? undefined : "button",
       tabIndex: compact ? undefined : 0,
       "aria-label": `${MUSCLE_LABEL[muscleKey] ?? muscleKey}: ${STATE_LABEL[info.state]}`,
-      className: compact ? "transition-colors duration-200" : "cursor-pointer transition-opacity duration-150 hover:opacity-85 focus:outline-none",
+      className: compact ? "transition-colors duration-200" : "cursor-pointer transition-opacity duration-150 hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400",
       onClick: compact ? undefined : () => setSelected((cur) => (cur === muscleKey ? null : muscleKey)),
       onKeyDown: compact
         ? undefined

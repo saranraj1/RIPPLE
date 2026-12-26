@@ -50,11 +50,12 @@ import {
   fetchMuscleState,
   fetchPlanToday,
   interpretText,
-  logMealApi,
+  logMealsBatch,
   logoutAccount,
   replanToday,
   respondConstraintPromotion,
   revokeConsent,
+  setUnauthorizedHandler,
   startDemoSession,
   synthesizeTts,
   updatePreferredLanguage,
@@ -196,17 +197,25 @@ export default function App() {
       if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
     };
   }, []);
-  const [sessionState, setSessionState] = useState<"loading" | "ready" | "error">("loading");
+  const [sessionState, setSessionState] = useState<"loading" | "ready" | "error" | "unauthenticated">("loading");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsReqIdRef = useRef(0);
+  const sessionReqIdRef = useRef(0);
   const languagesRef = useRef<LanguageOption[]>(languages);
-  languagesRef.current = languages;
   const preferredLanguageRef = useRef(preferredLanguage);
-  preferredLanguageRef.current = preferredLanguage;
+
+  useEffect(() => {
+    languagesRef.current = languages;
+  }, [languages]);
+
+  useEffect(() => {
+    preferredLanguageRef.current = preferredLanguage;
+  }, [preferredLanguage]);
 
   const activeLangMeta = languages.find((l) => l.code === preferredLanguage) || languages[0];
 
   const applySessionData = useCallback(async (s: DemoSessionResponse, langList?: LanguageOption[]) => {
+    const reqId = ++sessionReqIdRef.current;
     setUserLabel(s.label);
     setConsentAt(s.profile.consent_sarvam_at);
     setSnapshotHash(s.snapshot_hash);
@@ -221,10 +230,13 @@ export default function App() {
     if (s.plan_bundle) {
       setPlanBundle(s.plan_bundle);
       fetchConstraintPromotions()
-        .then((pr) => setPromotions(pr.items))
+        .then((pr) => {
+          if (reqId === sessionReqIdRef.current) setPromotions(pr.items);
+        })
         .catch(() => {});
     } else {
       const [pb, pr] = await Promise.all([fetchPlanToday(), fetchConstraintPromotions()]);
+      if (reqId !== sessionReqIdRef.current) return;
       setPlanBundle(pb);
       setPromotions(pr.items);
     }
@@ -283,6 +295,8 @@ export default function App() {
     return () => {
       ttsReqIdRef.current += 1;
       if (audioRef.current) {
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
         audioRef.current.pause();
         audioRef.current = null;
       }
@@ -302,7 +316,15 @@ export default function App() {
   useEffect(() => {
     setSwaps({});
     if (!planBundle) return;
-    fetchMuscleState().then(setMuscleState).catch(() => {});
+    let cancelled = false;
+    fetchMuscleState()
+      .then((ms) => {
+        if (!cancelled) setMuscleState(ms);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [planBundle?.plan_id]);
 
   // Close inline time/budget popovers on Escape
@@ -482,14 +504,52 @@ export default function App() {
     setStatusMsg("Switched to Live Demo (Arun).");
   };
 
+  const clearUserState = useCallback(() => {
+    sessionReqIdRef.current += 1;
+    ttsReqIdRef.current += 1;
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setTtsBusy(false);
+    setTtsPlaying(false);
+    setUserLabel(null);
+    setEvents([]);
+    setPlanBundle(null);
+    setConsentAt(null);
+    setPending(null);
+    setPromotions([]);
+    setPreferredExercises([]);
+    setLoggedSlots({});
+    setMuscleState(null);
+    setSnapshotHash("");
+    setTranscript("");
+    setSessionState("unauthenticated");
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      clearUserState();
+      setOnboardingOpen(true);
+      setErrorMsg("Your session expired. Please sign in again.");
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [clearUserState]);
+
   const handleSwitchAccount = async () => {
     await logoutAccount();
+    clearUserState();
     setOnboardingOpen(true);
   };
 
   const stopTts = () => {
     ++ttsReqIdRef.current;
     if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
       audioRef.current = null;
@@ -532,16 +592,24 @@ export default function App() {
         return `Listen · ${native}`;
       };
       audio.onended = () => {
+        if (audioRef.current === audio) {
+          audio.onended = null;
+          audio.onerror = null;
+          audioRef.current = null;
+        }
         if (reqId !== ttsReqIdRef.current) return;
-        audioRef.current = null;
         setTtsBusy(false);
         setTtsPlaying(false);
         const idleLabel = getIdleLabel();
         setTtsLabel(res.cached ? `${idleLabel} (cached)` : idleLabel);
       };
       audio.onerror = () => {
+        if (audioRef.current === audio) {
+          audio.onended = null;
+          audio.onerror = null;
+          audioRef.current = null;
+        }
         if (reqId !== ttsReqIdRef.current) return;
-        audioRef.current = null;
         setTtsBusy(false);
         setTtsPlaying(false);
         setTtsLabel(getIdleLabel());
@@ -640,6 +708,7 @@ export default function App() {
                 <button
                   key={key}
                   type="button"
+                  aria-current={active ? "page" : undefined}
                   onClick={() => selectTab(key)}
                   className={`flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
                     active
@@ -767,7 +836,11 @@ export default function App() {
               </div>
             )}
             {errorMsg && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs font-medium text-danger">
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs font-medium text-danger"
+              >
                 <span>{errorMsg}</span>
                 {sessionState === "error" && (
                   <button
@@ -1477,9 +1550,13 @@ export default function App() {
                                 setLoggingSlot(true);
                                 setErrorMsg(null);
                                 try {
-                                  for (const item of activeMeal.items) {
-                                    await logMealApi(item.food_id, item.qty || 1, mealTab);
-                                  }
+                                  await logMealsBatch(
+                                    mealTab,
+                                    activeMeal.items.map((item) => ({
+                                      food_id: item.food_id,
+                                      qty: item.qty || 1,
+                                    }))
+                                  );
                                   setLoggedSlots((prev) => ({ ...prev, [mealTab]: true }));
                                   setNutritionRefresh((n) => n + 1);
                                   setStatusMsg(`Logged ${slotLabel} (${activeMeal.items.length} items) to Nutrition.`);

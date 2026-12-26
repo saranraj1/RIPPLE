@@ -136,9 +136,16 @@ async def sarvam_request(
                     files=files,
                     timeout=timeout,
                 )
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                last_exc = exc
+                logger.warning("Sarvam connect error on %s %s (attempt %d): %s", method, url, attempt + 1, type(exc).__name__)
+                if attempt == 0:
+                    await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
+                    continue
+                raise SarvamUnavailableError("Sarvam network error. Please try again.") from exc
             except (httpx.ReadTimeout, httpx.WriteTimeout) as exc:
                 last_exc = exc
-                logger.warning("Sarvam timeout on %s %s (attempt %d)", method, url, attempt + 1)
+                logger.warning("Sarvam timeout on %s %s (attempt %d): %s", method, url, attempt + 1, type(exc).__name__)
                 # Avoid blind retries on Read/WriteTimeout for non-idempotent POSTs (risk duplicate billing)
                 if attempt == 0 and is_idempotent:
                     await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
@@ -146,8 +153,8 @@ async def sarvam_request(
                 raise SarvamUnavailableError("Sarvam request timed out.") from exc
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
                 last_exc = exc
-                logger.warning("Sarvam network/timeout error on %s %s: %s", method, url, exc)
-                if attempt == 0:
+                logger.warning("Sarvam network/timeout error on %s %s (attempt %d): %s", method, url, attempt + 1, type(exc).__name__)
+                if attempt == 0 and is_idempotent:
                     await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
                     continue
                 raise SarvamUnavailableError("Sarvam network error. Please try again.") from exc
@@ -163,13 +170,16 @@ async def sarvam_request(
                 settings.trip_quota_breaker()
                 raise SarvamQuotaError("Sarvam credits exhausted (HTTP 402). Switched to manual mode.")
 
-            if resp.status_code in (429, 502, 503):
+            if resp.status_code == 429:
                 if attempt == 0:
-                    delay = _parse_retry_after(resp) if resp.status_code == 429 else (1.0 + random.uniform(0.0, 0.5))
-                    await asyncio.sleep(delay)
+                    await asyncio.sleep(_parse_retry_after(resp))
                     continue
-                if resp.status_code == 429:
-                    raise SarvamRateLimitError("Sarvam rate limit exceeded (HTTP 429).")
+                raise SarvamRateLimitError("Sarvam rate limit exceeded (HTTP 429).")
+
+            if resp.status_code in (502, 503):
+                if attempt == 0 and is_idempotent:
+                    await asyncio.sleep(1.0 + random.uniform(0.0, 0.5))
+                    continue
                 raise SarvamUnavailableError(f"Sarvam upstream error (HTTP {resp.status_code}).")
 
             if resp.status_code in (400, 413, 422):
@@ -185,7 +195,7 @@ async def sarvam_request(
             logger.error("Unexpected Sarvam status HTTP %d on %s %s", resp.status_code, method, url)
             raise SarvamUnavailableError(f"Unexpected Sarvam status (HTTP {resp.status_code}).")
 
-        logger.error("Sarvam request exhausted retries: %s", last_exc)
+        logger.error("Sarvam request exhausted retries: %s", type(last_exc).__name__ if last_exc else "unknown")
         raise SarvamUnavailableError("Sarvam request failed. Please try again.")
 
     if transport is not None:

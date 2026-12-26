@@ -9,7 +9,8 @@ from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.context.events import append_event
+from app.context.events import append_event, to_local_date
+from app.core.config import settings
 from app.db.models import (
     DayStatus,
     Event,
@@ -172,7 +173,7 @@ def seed_synthetic_arun_history(db: Session, user_id: str = DEMO_USER_ID) -> Non
     if existing_ds > 0:
         return
 
-    today = datetime.now(timezone.utc).date()
+    today = to_local_date(datetime.now(timezone.utc))
     for offset, is_complete, meals in _SYNTHETIC_DAYS:
         d = today - timedelta(days=offset)
         d_str = d.isoformat()
@@ -246,6 +247,8 @@ def ensure_demo_user(db: Session, *, with_history: bool = False) -> tuple[User, 
 
 
 def reset_demo_history(db: Session) -> None:
+    if settings.is_production:
+        raise RuntimeError("reset_demo_history cannot be run in production.")
     db.execute(delete(RecommendationFeedback).where(RecommendationFeedback.user_id == DEMO_USER_ID))
     db.execute(delete(Plan).where(Plan.user_id == DEMO_USER_ID))
     db.execute(delete(Interpretation).where(Interpretation.user_id == DEMO_USER_ID))

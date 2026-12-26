@@ -94,7 +94,7 @@ def _parse_finite_float(val: Any) -> float | None:
 
 def _parse_positive_int(val: Any) -> int | None:
     f = _parse_finite_float(val)
-    if f is None or int(f) <= 0:
+    if f is None or not f.is_integer() or int(f) <= 0:
         return None
     return int(f)
 
@@ -122,16 +122,19 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
     if profile is None:
         raise ValueError(f"Profile not found for user_id={user_id}")
 
-    standing = json.loads(profile.standing_constraints_json or "{}")
+    standing_raw = json.loads(profile.standing_constraints_json or "{}")
+    standing = standing_raw if isinstance(standing_raw, dict) else {}
     standing_time = _parse_positive_int(standing.get("time_min"))
     standing_budget = _parse_nonneg_float(standing.get("dinner_budget_inr"))
     standing_gym_ok = standing.get("gym_ok") if isinstance(standing.get("gym_ok"), bool) else None
+    raw_eq = standing.get("equipment")
     constraints = EffectiveConstraints(
         time_min=standing_time if standing_time is not None else DEFAULT_TIME_MIN,
         budget_inr=standing_budget if standing_budget is not None else DEFAULT_DINNER_BUDGET_INR,
         gym_ok=standing_gym_ok if standing_gym_ok is not None else DEFAULT_GYM_OK,
-        equipment=list(standing.get("equipment", DEFAULT_EQUIPMENT)),
+        equipment=list(raw_eq) if isinstance(raw_eq, list) else list(DEFAULT_EQUIPMENT),
     )
+    equipment_priority = SCOPE_PRIORITY["standing"] if isinstance(raw_eq, list) else SCOPE_PRIORITY["default"]
     provenance: dict[str, str] = {
         "time_min": "default",
         "budget_inr": "default",
@@ -166,11 +169,12 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
     events = db.scalars(
         select(Event)
         .where(Event.user_id == user_id)
-        .order_by(Event.occurred_at.asc(), Event.created_at.asc())
+        .order_by(Event.occurred_at.asc(), Event.created_at.asc(), Event.id.asc())
     ).all()
 
     for ev in events:
-        payload = json.loads(ev.payload_json)
+        payload_raw = json.loads(ev.payload_json or "{}")
+        payload = payload_raw if isinstance(payload_raw, dict) else {}
         if ev.event_type == "constraint_set":
             ctype = payload.get("type")
             val = payload.get("value")
@@ -194,9 +198,12 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
                 scoped_values["gym_ok"][scope] = (val, ev.provenance)
             elif ctype == "equipment" and isinstance(val, str) and val.strip():
                 eq_val = val.strip()
+                scope_prio = SCOPE_PRIORITY[scope]
                 if eq_val not in constraints.equipment:
                     constraints.equipment.append(eq_val)
-                provenance["equipment"] = ev.provenance
+                if scope_prio >= equipment_priority:
+                    equipment_priority = scope_prio
+                    provenance["equipment"] = ev.provenance
         elif ev.event_type == "workout_logged":
             muscle = payload.get("muscle")
             if (
@@ -269,20 +276,24 @@ def build_snapshot(db: Session, user_id: str) -> ContextSnapshot:
             setattr(constraints, ctype, win_val)
             provenance[ctype] = f"{win_prov}:{winner_scope}"
 
+    raw_allergens = json.loads(profile.allergens_json or "[]")
+    allergens_list = raw_allergens if isinstance(raw_allergens, list) else []
+    raw_pref = standing.get("preferred_exercises")
+    pref_list = raw_pref if isinstance(raw_pref, list) else []
     base_dict: dict[str, Any] = {
         "as_of": datetime.now(timezone.utc).isoformat(),
         "rules_version": "1.0.0",
         "user_id": user_id,
         "goal": profile.goal,
         "diet_type": profile.diet_type,
-        "allergens": sorted({str(x) for x in json.loads(profile.allergens_json or "[]") if str(x).strip()}),
+        "allergens": sorted({str(x) for x in allergens_list if str(x).strip()}),
         "experience_level": profile.experience_level,
         "constraints": constraints.model_dump(),
         "readiness": readiness.model_dump(),
         "event_count": len(events),
         "recent_muscles": sorted(set(recent_muscles)),
         "preferred_exercises": sorted(
-            {str(x) for x in standing.get("preferred_exercises", []) if isinstance(x, str) and x.strip()}
+            {str(x) for x in pref_list if isinstance(x, str) and x.strip()}
         ),
         "provenance": provenance,
         "snapshot_hash": "",

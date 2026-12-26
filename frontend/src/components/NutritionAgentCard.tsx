@@ -74,6 +74,7 @@ export const NutritionAgentCard: React.FC = () => {
       >
         <input
           type="text"
+          aria-label="Ask nutrition and safety agent"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           disabled={busy}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import time
 from typing import Any
@@ -9,7 +10,12 @@ import httpx
 from app.core.config import settings
 from app.sarvam.client import SarvamError, SarvamUnavailableError, sarvam_request
 
-DEFAULT_TOKEN_FACTORY_MODEL = os.getenv("RIPPLE_TOKEN_FACTORY_MODEL", "glm5.3-flash")
+logger = logging.getLogger(__name__)
+DEFAULT_TOKEN_FACTORY_MODEL = str(
+    getattr(settings, "token_factory_model", None)
+    or os.getenv("RIPPLE_TOKEN_FACTORY_MODEL", "glm5.3-flash")
+).strip() or "glm5.3-flash"
+ALLOWED_TOKEN_FACTORY_MODELS = frozenset({DEFAULT_TOKEN_FACTORY_MODEL, "glm5.3-flash"})
 
 
 def _safe_int(value: Any, default: int = 0) -> int:
@@ -42,6 +48,8 @@ async def generate_weekly_recap(
 ) -> dict[str, Any]:
     """Generate a concise weekly recap via Sarvam Token Factory open-weight models (/v2/chat/completions)."""
     chosen_model = (model or DEFAULT_TOKEN_FACTORY_MODEL).strip()
+    if chosen_model not in ALLOWED_TOKEN_FACTORY_MODELS:
+        chosen_model = DEFAULT_TOKEN_FACTORY_MODEL
     baseline = deterministic_weekly_recap(stats)
     food_days = _safe_int(stats.get("complete_food_days"), 0)
     window_days = _safe_int(stats.get("window_days"), 7)
@@ -105,7 +113,8 @@ async def generate_weekly_recap(
             "source": "token_factory",
             "latency_ms": latency_ms,
         }
-    except (SarvamError, SarvamUnavailableError, ValueError, TypeError, AttributeError):
+    except (SarvamError, SarvamUnavailableError, ValueError, TypeError, AttributeError) as exc:
+        logger.warning("token_factory failed (%s); using fallback.", type(exc).__name__)
         return {
             "recap": baseline,
             "model": chosen_model,

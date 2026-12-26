@@ -43,8 +43,19 @@ export const ProgressView: React.FC<Props> = ({
   const [ttsBusy, setTtsBusy] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsReqIdRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+  };
 
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
     fetchProgressWeek()
       .then((res) => {
@@ -60,11 +71,9 @@ export const ProgressView: React.FC<Props> = ({
       .catch(() => {});
     return () => {
       cancelled = true;
+      mountedRef.current = false;
       ttsReqIdRef.current += 1;
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
+      stopAudio();
     };
   }, []);
 
@@ -73,11 +82,15 @@ export const ProgressView: React.FC<Props> = ({
     setActionError(null);
     try {
       const res = await generateWeeklyRecap(preferredLanguage);
-      setRecap({ text: res.recap, source: res.source, model: res.model });
+      if (mountedRef.current) {
+        setRecap({ text: res.recap, source: res.source, model: res.model });
+      }
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Could not generate weekly recap.");
+      if (mountedRef.current) {
+        setActionError(e instanceof Error ? e.message : "Could not generate weekly recap.");
+      }
     } finally {
-      setRecapBusy(false);
+      if (mountedRef.current) setRecapBusy(false);
     }
   };
 
@@ -95,17 +108,31 @@ export const ProgressView: React.FC<Props> = ({
         languageCode: preferredLanguage,
         translate: false,
       });
-      if (reqId !== ttsReqIdRef.current) return;
-      if (audioRef.current) audioRef.current.pause();
+      if (!mountedRef.current || reqId !== ttsReqIdRef.current) return;
+      stopAudio();
       const audio = new Audio(`data:audio/${res.codec || "wav"};base64,${res.audio_base64}`);
       audioRef.current = audio;
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          audio.onended = null;
+          audio.onerror = null;
+          audioRef.current = null;
+        }
+      };
+      audio.onerror = () => {
+        if (audioRef.current === audio) {
+          audio.onended = null;
+          audio.onerror = null;
+          audioRef.current = null;
+        }
+      };
       await audio.play();
     } catch (e) {
-      if (reqId === ttsReqIdRef.current) {
+      if (mountedRef.current && reqId === ttsReqIdRef.current) {
         setActionError(e instanceof Error ? e.message : "Could not play recap audio.");
       }
     } finally {
-      if (reqId === ttsReqIdRef.current) {
+      if (mountedRef.current && reqId === ttsReqIdRef.current) {
         setTtsBusy(false);
       }
     }

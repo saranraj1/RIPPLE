@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Food, FoodNutrient
 from app.nutrition.assessment import PROTOTYPE_REFERENCE_VALUES
+from app.nutrition.calculator import user_price_map
 
 BREAKFAST_ONLY_FOR_DINNER = {
     "oats_porridge",
@@ -21,15 +22,24 @@ BREAKFAST_ONLY_FOR_DINNER = {
     "chutney_tomato",
 }
 KNOWN_DIET_TYPES = {"vegan", "vegetarian", "eggetarian", "non_veg", "omnivore"}
+
+
+def normalize_diet_type(diet: str | None) -> str:
+    d = (diet or "").strip().lower()
+    if d == "veg":
+        return "vegetarian"
+    return d
+
+
 DEFAULT_DAILY_BUDGET_INR = 180.0
 DEFAULT_BREAKFAST_BUDGET_INR = 45.0
 DEFAULT_LUNCH_BUDGET_INR = 65.0
 DEFAULT_DINNER_SLOT_BUDGET_INR = 70.0
 
 SLOT_CATEGORIES: dict[str, set[str]] = {
-    "breakfast": {"tiffin", "dairy", "egg", "fruit"},
-    "lunch": {"hostel_meal", "rice_cereal", "legume", "meat_fish", "egg", "tiffin"},
-    "dinner": {"tiffin", "rice_cereal", "legume", "dairy", "egg", "hostel_meal", "meat_fish"},
+    "breakfast": {"tiffin", "dairy", "egg", "fruit", "nuts_seeds"},
+    "lunch": {"hostel_meal", "rice_cereal", "legume", "meat_fish", "egg", "tiffin", "vegetable"},
+    "dinner": {"tiffin", "rice_cereal", "legume", "dairy", "egg", "hostel_meal", "meat_fish", "vegetable"},
 }
 
 
@@ -42,12 +52,17 @@ def suggest_budget_meals(
     priority_nutrients: list[str] | None = None,
     meal_slot: str = "dinner",
     exclude_ids: set[str] | None = None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Deterministic budget- and diet-filtered meal combination ranker."""
-    diet = (diet_type or "").lower().strip()
+    diet = normalize_diet_type(diet_type)
     allergen_set = {a.lower().strip() for a in (allergens or []) if a}
     priorities = priority_nutrients or ["protein_g"]
     excluded = exclude_ids or set()
+    price_overrides = user_price_map(db, user_id) if user_id else {}
+
+    def _price(food: Food) -> float:
+        return price_overrides.get(food.id, float(food.approx_price_inr))
 
     if not math.isfinite(budget_inr) or budget_inr <= 0:
         return {
@@ -73,7 +88,8 @@ def suggest_budget_meals(
         for f in foods:
             if f.id in excluded:
                 continue
-            if f.approx_price_inr is None or not math.isfinite(f.approx_price_inr) or f.approx_price_inr < 0:
+            p_val = _price(f) if f.approx_price_inr is not None or f.id in price_overrides else None
+            if p_val is None or not math.isfinite(p_val) or p_val < 0:
                 continue
             if meal_slot == "dinner" and f.id in BREAKFAST_ONLY_FOR_DINNER:
                 continue
@@ -98,7 +114,7 @@ def suggest_budget_meals(
                 serving_val = (food.grams_per_unit / 100.0) * val
                 ref = PROTOTYPE_REFERENCE_VALUES.get(code, 1.0)
                 normalized_pct = serving_val / max(ref, 1e-6)
-                score += normalized_pct / max(food.approx_price_inr, 1.0)
+                score += normalized_pct / max(_price(food), 1.0)
         return score
 
     ranked = sorted(eligible, key=lambda f: (-_score_food(f), f.id))
@@ -150,17 +166,18 @@ def suggest_budget_meals(
             total_fat += fat
             fat_known = True
         kcal = (p or 0.0) * 4 + (c or 0.0) * 4 + (fat or 0.0) * 9
+        price = _price(f)
         chosen.append(
             {
                 "food_id": f.id,
                 "name": f.name,
                 "qty": 1,
                 "unit": f.serving_unit,
-                "approx_price_inr": round(f.approx_price_inr, 1),
+                "approx_price_inr": round(price, 1),
                 "protein_g": round(p, 1) if p is not None else None,
             }
         )
-        total_cost += f.approx_price_inr
+        total_cost += price
         total_kcal += kcal
         if f.category == "dairy":
             dairy_count += 1
@@ -187,7 +204,7 @@ def suggest_budget_meals(
             f
             for f in ranked
             if anchor_tag in _food_tags(f)
-            and f.approx_price_inr <= budget_inr
+            and _price(f) <= budget_inr
             and not (anchor_tag == "dairy" and f.id in {"tea_milk", "buttermilk"})
         ]
         if anchor_candidates:
@@ -199,7 +216,7 @@ def suggest_budget_meals(
                         / max(PROTOTYPE_REFERENCE_VALUES.get(c, 1.0), 1e-6)
                         for c in priorities
                     ),
-                    f.approx_price_inr,
+                    _price(f),
                     f.id,
                 )
             )
@@ -213,7 +230,7 @@ def suggest_budget_meals(
             continue
         if f.category == "dairy":
             continue
-        if total_cost + f.approx_price_inr > budget_inr:
+        if total_cost + _price(f) > budget_inr:
             continue
         _add_food(f)
 
@@ -225,7 +242,7 @@ def suggest_budget_meals(
             continue
         if f.category == "dairy" and dairy_count >= 1:
             continue
-        if total_cost + f.approx_price_inr > budget_inr:
+        if total_cost + _price(f) > budget_inr:
             continue
         _add_food(f)
 
@@ -263,6 +280,7 @@ def suggest_day_meals(
     allergens: list[str] | None = None,
     priority_nutrients: list[str] | None = None,
     dinner_plan: dict[str, Any] | None = None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Build a full-day (breakfast/lunch/dinner) meal plan with ₹180 default (45/65/70).
 
@@ -281,6 +299,7 @@ def suggest_day_meals(
         allergens=allergens,
         priority_nutrients=priority_nutrients,
         meal_slot="dinner",
+        user_id=user_id,
     )
     used_ids = {i["food_id"] for i in (dinner.get("items") or []) if isinstance(i, dict) and i.get("food_id")}
 
@@ -292,6 +311,7 @@ def suggest_day_meals(
         priority_nutrients=priority_nutrients,
         meal_slot="lunch",
         exclude_ids=used_ids,
+        user_id=user_id,
     )
     if not lunch.get("items"):
         # Fallback without exclusion only if strict variety exhausted catalog
@@ -302,6 +322,7 @@ def suggest_day_meals(
             allergens=allergens,
             priority_nutrients=priority_nutrients,
             meal_slot="lunch",
+            user_id=user_id,
         )
     used_ids |= {i["food_id"] for i in (lunch.get("items") or []) if isinstance(i, dict) and i.get("food_id")}
 
@@ -313,6 +334,7 @@ def suggest_day_meals(
         priority_nutrients=priority_nutrients,
         meal_slot="breakfast",
         exclude_ids=used_ids,
+        user_id=user_id,
     )
     if not breakfast.get("items"):
         breakfast = suggest_budget_meals(
@@ -322,6 +344,7 @@ def suggest_day_meals(
             allergens=allergens,
             priority_nutrients=priority_nutrients,
             meal_slot="breakfast",
+            user_id=user_id,
         )
 
     slots = {"breakfast": breakfast, "lunch": lunch, "dinner": dinner}

@@ -24,12 +24,14 @@ router = APIRouter()
 
 @router.get("/progress/week")
 def get_progress_week(
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("progress_week", f"{user.id}:{_client_ip(request)}", max_requests=60, window_seconds=60.0)
     nutr = assess_nutrition_window(db, user.id, days=7)
     sets_logged = int(
         db.scalar(
@@ -280,6 +282,7 @@ def clear_memory_preference(
 
 @router.post("/demo/seed-5d")
 def seed_five_day_sample_log(
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
@@ -291,13 +294,18 @@ def seed_five_day_sample_log(
     to demonstrate Nutrient Gap Rescue honestly), 3 repeated '₹60 dinner' constraints
     (to trigger Adaptive Memory promotion), and sample workout sets.
     """
+    if not settings.enable_demo:
+        raise HTTPException(
+            status_code=403,
+            detail="Demo seeding is disabled in this environment.",
+        )
     from datetime import timedelta
 
-    from app.context.events import to_local_date
+    from app.context.events import IST, to_local_date
 
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
-    now_utc = datetime.now(timezone.utc)
-    today = to_local_date(now_utc)
+    _check_rate_limit("demo_seed_5d", f"{user.id}:{_client_ip(request)}", max_requests=10, window_seconds=60.0)
+    today = to_local_date(datetime.now(IST))
 
     sample_meals = [
         {"food_id": "idli", "qty": 3, "unit": "piece", "slot": "breakfast"},
@@ -317,7 +325,7 @@ def seed_five_day_sample_log(
     for offset in range(1, 6):
         d = today - timedelta(days=offset)
         d_str = d.isoformat()
-        ev_time = datetime(d.year, d.month, d.day, 13, 0, tzinfo=timezone.utc).isoformat()
+        ev_time = datetime(d.year, d.month, d.day, 13, 0, tzinfo=IST).astimezone(timezone.utc).isoformat()
 
         # Idempotent guard: skip if synthetic seed already logged for this day
         existing_day_ev = db.scalars(
@@ -348,7 +356,7 @@ def seed_five_day_sample_log(
 
         # Seed 3 repeated temporary ₹60 dinner constraints across distinct days (triggers Adaptive Memory!)
         if offset <= 3:
-            c_time = datetime(d.year, d.month, d.day, 17, 30, tzinfo=timezone.utc).isoformat()
+            c_time = datetime(d.year, d.month, d.day, 17, 30, tzinfo=IST).astimezone(timezone.utc).isoformat()
             existing_c = db.scalars(
                 select(Event).where(
                     Event.user_id == user.id,

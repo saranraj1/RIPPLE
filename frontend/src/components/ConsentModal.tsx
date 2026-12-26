@@ -90,7 +90,7 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
           <a
             href="https://www.sarvam.ai/privacy-policy"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="text-ember underline"
           >
             Sarvam AI Privacy Policy

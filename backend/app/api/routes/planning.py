@@ -53,12 +53,14 @@ def get_plan_today(
 @router.post("/plan/replan")
 def replan_today(
     body: ReplanRequest,
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("plan_replan", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
     if body.gym_ok is not None:
         append_event(
             db,
@@ -90,6 +92,7 @@ def replan_today(
 @router.post("/plan/simulate")
 def simulate_plan(
     body: SimulateRequest,
+    request: Request,
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
@@ -100,6 +103,7 @@ def simulate_plan(
     Never writes Event rows or persists Plan rows.
     """
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("plan_simulate", f"{user.id}:{_client_ip(request)}", max_requests=60, window_seconds=60.0)
     base_snapshot = build_snapshot(db, user.id)
     latest = db.scalars(
         select(Plan).where(Plan.user_id == user.id).order_by(Plan.created_at.desc()).limit(1)

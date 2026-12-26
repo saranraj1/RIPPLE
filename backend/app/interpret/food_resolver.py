@@ -53,7 +53,7 @@ def normalize_food_text(text: str) -> str:
 
 
 def _load_alias_index(db: Session) -> tuple[dict[str, Food], dict[str, list[Food]], list[str]]:
-    foods = {f.id: f for f in db.scalars(select(Food)).all()}
+    foods = {f.id: f for f in db.scalars(select(Food).order_by(Food.id.asc())).all()}
     exact_map: dict[str, list[Food]] = {}
 
     def _add(norm_key: str, food: Food) -> None:
@@ -65,7 +65,7 @@ def _load_alias_index(db: Session) -> tuple[dict[str, Food], dict[str, list[Food
 
     for f in foods.values():
         _add(normalize_food_text(f.name), f)
-    for a in db.scalars(select(FoodAlias)).all():
+    for a in db.scalars(select(FoodAlias).order_by(FoodAlias.id.asc())).all():
         f = foods.get(a.food_id)
         if f is not None:
             _add(normalize_food_text(a.alias_normalized), f)
@@ -93,7 +93,7 @@ def _match_single(
         return "unresolved", None, 0.0, []
 
     if norm in exact_map:
-        matches = exact_map[norm]
+        matches = sorted(exact_map[norm], key=lambda f: f.id)
         if len(matches) == 1:
             f = matches[0]
             return "resolved", f, 100.0, [_candidate_dict(f, 100.0)]
@@ -116,7 +116,7 @@ def _match_single(
             if prev is None or score > prev[1]:
                 by_food[f.id] = (f, float(score))
 
-    ranked = sorted(by_food.values(), key=lambda x: x[1], reverse=True)[:3]
+    ranked = sorted(by_food.values(), key=lambda x: (-x[1], x[0].id))[:3]
     if not ranked:
         return "unresolved", None, 0.0, []
 

@@ -9,21 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.context.events import to_local_date
-from app.db.models import Food, FoodNutrient, Profile, UserFoodPriceOverride
+from app.db.models import Food, FoodNutrient, Profile
 from app.nutrition.assessment import (
     MIN_COMPLETE_DAYS_7D,
     PROTOTYPE_REFERENCE_VALUES,
     assess_nutrition_window,
 )
-from app.nutrition.calculator import ASSESSABLE_NUTRIENTS, NON_ASSESSABLE_NUTRIENTS
-from app.nutrition.recommendations import KNOWN_DIET_TYPES
-
-
-def _user_price_map(db: Session, user_id: str) -> dict[str, float]:
-    rows = db.scalars(
-        select(UserFoodPriceOverride).where(UserFoodPriceOverride.user_id == user_id)
-    ).all()
-    return {r.food_id: float(r.approx_price_inr) for r in rows}
+from app.nutrition.calculator import ASSESSABLE_NUTRIENTS, NON_ASSESSABLE_NUTRIENTS, user_price_map
+from app.nutrition.recommendations import KNOWN_DIET_TYPES, normalize_diet_type
 
 
 def _eligible_foods(
@@ -31,13 +24,14 @@ def _eligible_foods(
     diet_type: str,
     allergens: list[str],
 ) -> list[Food]:
-    diet = (diet_type or "").lower().strip()
+    diet = normalize_diet_type(diet_type)
     if diet not in KNOWN_DIET_TYPES:
         return []
     allergen_set = {a.lower().strip() for a in allergens if a}
     eligible: list[Food] = []
     for f in foods:
-        tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
+        raw_tags = json.loads(f.diet_tags_json or "[]")
+        tags = {str(t).lower() for t in raw_tags} if isinstance(raw_tags, list) else set()
         if diet == "vegan" and ({"egg", "meat", "dairy"} & tags):
             continue
         if diet == "vegetarian" and ({"egg", "meat"} & tags):
@@ -105,8 +99,9 @@ def build_gap_rescue(
     Never treats NULL nutrient values as zero and never emits clinical diagnosis language.
     """
     profile = db.get(Profile, user_id)
-    diet_type = profile.diet_type if profile else "eggetarian"
-    allergens = json.loads(profile.allergens_json or "[]") if profile else []
+    diet_type = normalize_diet_type(profile.diet_type if profile else "eggetarian")
+    raw_allergens = json.loads(profile.allergens_json or "[]") if profile else []
+    allergens = raw_allergens if isinstance(raw_allergens, list) else []
 
     today = to_local_date(datetime.now(timezone.utc))
     assess = assess_nutrition_window(db, user_id, end_date=today, days=7)
@@ -116,7 +111,7 @@ def build_gap_rescue(
     foods = db.scalars(select(Food)).all()
     total_foods = len(foods)
     eligible = _eligible_foods(foods, diet_type, allergens)
-    price_overrides = _user_price_map(db, user_id)
+    price_overrides = user_price_map(db, user_id)
 
     nutrients_by_food: dict[str, dict[str, float | None]] = {}
     data_counts: dict[str, int] = {k: 0 for k in ASSESSABLE_NUTRIENTS}

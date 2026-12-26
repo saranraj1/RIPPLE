@@ -74,7 +74,7 @@ def list_user_events(db: Session, user_id: str, limit: int = 50) -> list[dict[st
     rows = db.scalars(
         select(Event)
         .where(Event.user_id == user_id)
-        .order_by(Event.occurred_at.desc(), Event.created_at.desc())
+        .order_by(Event.occurred_at.desc(), Event.created_at.desc(), Event.id.desc())
         .limit(limit)
     ).all()
     return [

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import re
 import time
 from pathlib import Path
@@ -30,8 +31,10 @@ DOC_POLL_DEADLINE_S = 45.0
 _JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
-def _extract_markdown_text(payload: Any) -> str:
+def _extract_markdown_text(payload: Any, *, depth: int = 0) -> str:
     """Safely pull parsed markdown/text from Sarvam Document AI results payload."""
+    if depth > 8:
+        return ""
     if isinstance(payload, str):
         return payload.strip()
     if not isinstance(payload, dict):
@@ -52,9 +55,9 @@ def _extract_markdown_text(payload: Any) -> str:
             return "\n\n".join(parts)
     results = payload.get("results")
     if isinstance(results, dict):
-        return _extract_markdown_text(results)
+        return _extract_markdown_text(results, depth=depth + 1)
     if isinstance(results, list):
-        parts = [_extract_markdown_text(item) for item in results]
+        parts = [_extract_markdown_text(item, depth=depth + 1) for item in results]
         return "\n\n".join(p for p in parts if p)
     return ""
 
@@ -120,13 +123,14 @@ async def parse_document_with_sarvam(
     last_status = "pending"
     invalid_json_count = 0
     deadline = time.monotonic() + DOC_POLL_DEADLINE_S
-    for _ in range(MAX_DOC_POLL_ATTEMPTS):
-        if time.monotonic() >= deadline:
+    for attempt in range(MAX_DOC_POLL_ATTEMPTS):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
             raise SarvamUnavailableError("Document AI job timed out. Please paste the text manually.")
         status_resp = await sarvam_request(
             "GET",
             f"{settings.sarvam_base_url}/doc-ai/v1/job/{safe_job_id}/status",
-            timeout_s=10.0,
+            timeout_s=min(10.0, remaining),
             transport=transport,
         )
         try:
@@ -143,7 +147,11 @@ async def parse_document_with_sarvam(
             break
         if last_status in {"failed", "error", "cancelled"}:
             raise SarvamError(f"Document AI job failed (status: {last_status}).")
-        await asyncio.sleep(DOC_POLL_INTERVAL_S)
+        remaining_after = deadline - time.monotonic()
+        if remaining_after <= 0:
+            raise SarvamUnavailableError("Document AI job timed out. Please paste the text manually.")
+        delay = min(DOC_POLL_INTERVAL_S * (1.5 ** attempt) + random.uniform(0.0, 0.3), remaining_after)
+        await asyncio.sleep(delay)
     else:
         raise SarvamUnavailableError("Document AI job timed out. Please paste the text manually.")
 
