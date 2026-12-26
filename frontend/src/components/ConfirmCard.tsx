@@ -124,11 +124,71 @@ export const ConfirmCard: React.FC<Props> = ({
   };
 
   const hasPain = edited.readiness.pain.length > 0;
+  const hasAmbiguousMeal = resolvedState.some(
+    (r) => r.status === "ambiguous" || r.status === "unresolved"
+  );
+  const needsClarify = edited.needs_clarification.length > 0 || hasAmbiguousMeal;
+  const [showDetails, setShowDetails] = useState<boolean>(needsClarify);
+
   const timeConstraint = edited.constraints.find((c) => c.type === "time_min");
   const budgetConstraint = edited.constraints.find((c) => c.type === "budget_inr");
   const otherConstraints = edited.constraints.filter(
     (c) => c.type !== "time_min" && c.type !== "budget_inr"
   );
+
+  const humanSummary = (() => {
+    if (labelState) {
+      const name = labelState.product_name || "a packaged product";
+      const parts: string[] = [];
+      if (labelState.kcal !== null) parts.push(`${Math.round(labelState.kcal)} kcal`);
+      if (labelState.protein_g !== null) parts.push(`${labelState.protein_g}g protein`);
+      const basisLabel =
+        labelState.basis === "per_100g"
+          ? "per 100g"
+          : labelState.basis === "per_serving"
+          ? "per serving"
+          : "";
+      const detail = parts.length > 0 ? ` (${parts.join(", ")}${basisLabel ? ` ${basisLabel}` : ""})` : "";
+      return `I read ${name}${detail}. Log ${labelState.servings_eaten} serving${
+        labelState.servings_eaten === 1 ? "" : "s"
+      }?`;
+    }
+    const parts: string[] = [];
+    if (edited.readiness.sleep_hours !== null) {
+      parts.push(`${edited.readiness.sleep_hours}h sleep`);
+    }
+    if (edited.readiness.soreness.length > 0) {
+      parts.push(`sore ${edited.readiness.soreness.map((s) => s.region).join(", ")}`);
+    }
+    if (edited.readiness.pain.length > 0) {
+      parts.push(`${edited.readiness.pain.map((p) => p.region).join(", ")} pain`);
+    }
+    if (timeConstraint?.value != null) {
+      parts.push(`${String(timeConstraint.value)} min to train`);
+    }
+    if (budgetConstraint?.value != null) {
+      parts.push(`₹${budgetConstraint.value} for dinner`);
+    }
+    const gymC = otherConstraints.find((c) => c.type === "gym_ok");
+    if (gymC?.value === false) {
+      parts.push("home workout only");
+    }
+    if (edited.meal_items.length > 0) {
+      const names = edited.meal_items
+        .map((m) => `${m.qty != null ? `${m.qty} ` : ""}${m.name_as_said}`)
+        .slice(0, 3)
+        .join(", ");
+      parts.push(names + (edited.meal_items.length > 3 ? ` +${edited.meal_items.length - 3} more` : ""));
+    }
+    if (parts.length === 0) {
+      return "I parsed your update. Review and confirm when ready.";
+    }
+    const joined =
+      parts.length === 1
+        ? parts[0]
+        : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+    return `I heard ${joined}. Sound right?`;
+  })();
 
   return (
     <div className="ripple-card-ember rounded-2xl p-5 sm:p-6">
@@ -162,6 +222,41 @@ export const ConfirmCard: React.FC<Props> = ({
         </button>
       </div>
 
+      {/* Calm plain-English 1-sentence summary */}
+      <div className="mb-4 rounded-xl bg-surface-inner px-4 py-3.5 text-sm leading-relaxed text-ink sm:text-base">
+        {humanSummary}
+      </div>
+
+      {/* Always-visible safety warning for macro divergence (>20%) */}
+      {liveMacroCheck?.warning && liveMacroCheck.warning_message && (
+        <div
+          role="alert"
+          className="mb-3 flex items-start gap-2 rounded-xl border border-ember/40 bg-[#1D160B] px-3.5 py-2.5 text-xs font-medium text-champagne"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-ember" />
+          <span>{liveMacroCheck.warning_message}</span>
+        </div>
+      )}
+
+      {/* Always-visible Edit details toggle */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-expanded={showDetails}
+          onClick={() => setShowDetails((v) => !v)}
+          className="text-xs font-medium text-ink-muted underline-offset-2 transition hover:text-ink hover:underline"
+        >
+          {showDetails ? "Hide details" : "Edit details"}
+        </button>
+        {!showDetails && (
+          <span className="truncate text-[11px] text-ink-muted">
+            &ldquo;{rawText.slice(0, 60)}{rawText.length > 60 ? "…" : ""}&rdquo;
+          </span>
+        )}
+      </div>
+
+      {showDetails && (
+      <>
       {/* Quoted Tanglish input box */}
       <div className="mb-4 rounded-xl border border-hairline bg-[#09120E] px-4 py-3.5 text-sm leading-relaxed text-ink sm:text-base">
         <span className="mr-1.5 font-serif text-xl text-ember">&ldquo;</span>
@@ -449,6 +544,9 @@ export const ConfirmCard: React.FC<Props> = ({
         </div>
       )}
 
+      </>
+      )}
+
       {edited.needs_clarification.length > 0 && (
         <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber/35 bg-amber/10 px-3.5 py-2.5 text-xs text-amber">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -460,29 +558,16 @@ export const ConfirmCard: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Pain safety check bar */}
-      <div
-        className={`mb-5 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-          hasPain
-            ? "border-danger/40 bg-danger/10 text-danger"
-            : "border-sage/30 bg-sage-soft text-ink"
-        }`}
-      >
-        {hasPain ? (
-          <>
-            <AlertTriangle className="h-4 w-4 shrink-0 text-danger" />
-            <span>
-              Pain flag detected:{" "}
-              {edited.readiness.pain.map((p) => p.region).join(", ")} (will exclude aggravating exercises).
-            </span>
-          </>
-        ) : (
-          <>
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-sage" />
-            <span>No pain flag detected.</span>
-          </>
-        )}
+      {/* Pain safety check bar (ALWAYS visible when pain flag detected) */}
+      {hasPain && (
+      <div className="mb-5 flex items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
+        <AlertTriangle className="h-4 w-4 shrink-0 text-danger" />
+        <span>
+          Pain flag detected:{" "}
+          {edited.readiness.pain.map((p) => p.region).join(", ")} (will exclude aggravating exercises).
+        </span>
       </div>
+      )}
 
       {formError && (
         <div className="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
@@ -497,7 +582,7 @@ export const ConfirmCard: React.FC<Props> = ({
           disabled={busy}
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-ember px-8 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
         >
-          <span>{busy ? "Saving..." : "Confirm & Replan"}</span>
+          <span>{busy ? "Saving..." : labelState ? "Confirm & Log" : "Confirm & Replan"}</span>
         </button>
         <button
           type="button"

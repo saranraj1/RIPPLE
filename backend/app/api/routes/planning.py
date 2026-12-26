@@ -77,7 +77,28 @@ def replan_today(
             payload={"type": "time_min", "value": body.time_min, "scope": "today", "applies_to": "workout"},
             provenance="user_stated",
         )
-    if body.budget_inr is not None:
+    if body.daily_budget_inr is not None:
+        daily = round(float(body.daily_budget_inr), 1)
+        b_cap = round(daily * (45.0 / 180.0))
+        l_cap = round(daily * (65.0 / 180.0))
+        d_cap = max(10.0, round(daily - b_cap - l_cap, 1))
+        try:
+            standing = json.loads(_profile.standing_constraints_json or "{}")
+            if not isinstance(standing, dict):
+                standing = {}
+        except (TypeError, ValueError):
+            standing = {}
+        standing["breakfast_budget_inr"] = float(b_cap)
+        standing["lunch_budget_inr"] = float(l_cap)
+        _profile.standing_constraints_json = json.dumps(standing)
+        append_event(
+            db,
+            user_id=user.id,
+            event_type="constraint_set",
+            payload={"type": "budget_inr", "value": d_cap, "scope": "today", "applies_to": "dinner"},
+            provenance="user_stated",
+        )
+    elif body.budget_inr is not None:
         append_event(
             db,
             user_id=user.id,

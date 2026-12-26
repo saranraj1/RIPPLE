@@ -92,6 +92,7 @@ export const NutritionView: React.FC<Props> = ({
 }) => {
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const loadIdRef = useRef(0);
   const activityReqIdRef = useRef(0);
   const mountedRef = useRef(true);
@@ -106,6 +107,7 @@ export const NutritionView: React.FC<Props> = ({
   const [docNote, setDocNote] = useState<string | null>(null);
   const [docLabel, setDocLabel] = useState<NutritionLabelParsed | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [showAllDetails, setShowAllDetails] = useState(false);
 
   const handleDocumentFile = useCallback(
     async (file: File) => {
@@ -351,180 +353,70 @@ export const NutritionView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Daily Energy, BMI & Goal Calorie Targets */}
-      <EnergyMetricsCard
-        data={energy}
-        busy={busy}
-        onActivityChange={(nextAct) => {
-          setActivity(nextAct);
-          const reqId = ++activityReqIdRef.current;
-          fetchEnergyMetrics(nextAct)
-            .then((res) => {
-              if (mountedRef.current && reqId === activityReqIdRef.current) {
-                setEnergy(res);
-              }
-            })
-            .catch(() => {});
-        }}
-        onSaveMetrics={async (payload) => {
-          setBusy(true);
-          setError(null);
-          try {
-            const updated = await updateBodyMetrics(payload);
-            if (mountedRef.current) {
-              setEnergy(updated);
-            }
-          } catch (err) {
-            if (mountedRef.current) {
-              setError(err instanceof Error ? err.message : "Could not save body metrics.");
-            }
-          } finally {
-            if (mountedRef.current) setBusy(false);
-          }
-        }}
-      />
-
-      {/* 5-column nutrient honesty grid (live data!) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {featured.map(({ code, icon: Icon }) => {
-          const entry = day?.nutrients[code];
-          const pat = assess?.patterns[code];
-          const cov = entry?.coverage_pct ?? 0;
-          const isWarn = cov < 80 || pat?.status === "insufficient_data" || pat?.status === "insufficient_logging";
-          const displayVal =
-            entry?.lower_bound !== null && entry?.lower_bound !== undefined
-              ? `≥ ${entry.lower_bound} ${entry.unit}`
-              : "Unknown";
-          return (
-            <div
-              key={code}
-              className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-4 ${
-                isWarn ? "ripple-card-amber" : "ripple-card-volt"
-              }`}
-            >
-              <div>
-                <Icon className={`mb-2 h-5 w-5 ${isWarn ? "text-ember" : "text-sage"}`} />
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-ink">
-                      {entry?.label || NUTRIENT_LABELS[code] || code}
-                    </p>
-                    <p className="mt-0.5 truncate text-lg font-bold text-ink tabular-nums">{displayVal}</p>
-                    <p className="mt-0.5 text-[10px] text-ink-muted tabular-nums">
-                      Data coverage: {Math.round(cov)}%
-                    </p>
-                  </div>
-                  <RadialRing pct={cov} color={isWarn ? "#E89A3C" : "#6E736D"} />
-                </div>
-              </div>
-              <div
-                className={`mt-4 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
-                  isWarn
-                    ? "border-ember/35 bg-[#1E170C] text-ember"
-                    : "border-sage/30 bg-sage-soft text-sage"
-                }`}
-              >
-                <Info className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {pat?.status === "insufficient_data"
-                    ? "7d: Insufficient data"
-                    : pat?.status === "insufficient_logging"
-                    ? "7d: Insufficient logging"
-                    : `7d: ${pat?.status ? pat.status.replace("_", " ") : "tracking"}`}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-
-        <div className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
-          <div>
-            <span className="mb-2 inline-flex h-6 items-center rounded border border-white/25 px-1.5 text-[10px] font-bold text-ink">
-              B12
-            </span>
-            <p className="text-sm font-semibold text-ink">Vitamin B12</p>
-          </div>
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-[#0D1314] p-2.5 text-xs leading-snug text-ink-muted">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>Not assessable from food logs</span>
-          </div>
+      {/* Block 1: Calm Today Summary Strip */}
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="ripple-card min-w-0 rounded-xl p-3.5 sm:p-4">
+          <p className="truncate text-[11px] font-medium text-ink-muted">Protein today</p>
+          <p className="mt-1 truncate text-lg font-bold text-ink tabular-nums sm:text-xl">
+            {day?.nutrients.protein_g?.lower_bound !== null &&
+            day?.nutrients.protein_g?.lower_bound !== undefined
+              ? `≥ ${day.nutrients.protein_g.lower_bound} g`
+              : "Unknown"}
+          </p>
         </div>
-
-        <div className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
-          <div>
-            <Sun className="mb-2 h-5 w-5 text-ink" />
-            <p className="text-sm font-semibold text-ink">Vitamin D</p>
-          </div>
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-[#0D1314] p-2.5 text-xs leading-snug text-ink-muted">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>Not assessable from food logs</span>
-          </div>
+        <div className="ripple-card min-w-0 rounded-xl p-3.5 sm:p-4">
+          <p className="truncate text-[11px] font-medium text-ink-muted">Spent today</p>
+          <p className="mt-1 truncate text-lg font-bold text-ink tabular-nums sm:text-xl">
+            ₹{Math.round(day?.approx_cost_inr ?? 0)}
+          </p>
+        </div>
+        <div className="ripple-card min-w-0 rounded-xl p-3.5 sm:p-4">
+          <p className="truncate text-[11px] font-medium text-ink-muted">Items logged</p>
+          <p className="mt-1 truncate text-lg font-bold text-ink tabular-nums sm:text-xl">
+            {day?.logged_item_count ?? 0}
+          </p>
         </div>
       </div>
 
-      {/* All remaining macros & micronutrients (live from /api/nutrition/day) */}
-      {(() => {
-        const macroCodes = ["carbs_g", "fat_g", "fibre_g"];
-        const microCodes = ["zinc_mg", "magnesium_mg", "potassium_mg", "vit_c_mg", "vit_a_mcg", "folate_mcg"];
-        const renderCompactCard = (code: string) => {
-          const entry = day?.nutrients[code];
-          const pat = assess?.patterns[code];
-          const cov = entry?.coverage_pct ?? 0;
-          const isWarn = cov < 80 || pat?.status === "insufficient_data" || pat?.status === "insufficient_logging";
-          const displayVal =
-            entry?.lower_bound !== null && entry?.lower_bound !== undefined
-              ? `≥ ${entry.lower_bound} ${entry.unit}`
-              : "Unknown";
-          const badgeText =
-            pat?.status === "insufficient_data"
-              ? "Insufficient data"
-              : pat?.status === "insufficient_logging"
-              ? "Insufficient logging"
-              : `${Math.round(cov)}% covered`;
-          return (
-            <div key={code} className="min-w-0 rounded-lg bg-surface-inner p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate whitespace-nowrap text-xs font-medium text-ink-muted">
-                  {entry?.label || NUTRIENT_LABELS[code] || code}
-                </span>
-                <span className="shrink-0 text-[10px] font-medium text-ink-muted tabular-nums">
-                  {Math.round(cov)}% data
-                </span>
-              </div>
-              <p className="mt-1 text-base font-bold text-ink tabular-nums">{displayVal}</p>
-              <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className={`h-full rounded-full ${isWarn ? "bg-ember" : "bg-[#6E736D]"}`}
-                  style={{ width: `${Math.max(0, Math.min(100, cov))}%` }}
-                />
-              </div>
-              <p className="mt-1.5 text-[10px] text-ink-muted">{badgeText}</p>
-            </div>
-          );
-        };
-        return (
-          <div className="ripple-card space-y-4 rounded-2xl p-4 sm:p-5">
-            <div>
-              <h2 className="mb-2.5 text-sm font-semibold text-ink">
-                Macros &amp; Fibre
-              </h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {macroCodes.map(renderCompactCard)}
-              </div>
-            </div>
-            <div>
-              <h2 className="mb-2.5 text-sm font-semibold text-ink">
-                More Micronutrients
-              </h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-                {microCodes.map(renderCompactCard)}
-              </div>
-            </div>
+      {/* Reassuring empty state for fresh day (NULL != 0) */}
+      {day && day.logged_item_count === 0 && (
+        <div className="ripple-card flex flex-col gap-3 rounded-xl px-4 py-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-ink-muted">
+            Nothing logged yet today — your totals stay blank until you add a meal, never guessed as zero.
+          </p>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => searchInputRef.current?.focus()}
+              className="min-h-[34px] rounded-lg bg-surface-inner px-3 font-semibold text-ink hover:bg-canvas"
+            >
+              Search food
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!hasConsent) {
+                  onRequireConsent?.();
+                  return;
+                }
+                const isTouch =
+                  typeof window !== "undefined" &&
+                  (window.matchMedia?.("(pointer: coarse)").matches || "ontouchstart" in window);
+                if (!isTouch && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia)) {
+                  setCameraOpen(true);
+                } else {
+                  cameraInputRef.current?.click();
+                }
+              }}
+              className="min-h-[34px] rounded-lg bg-ember px-3 font-semibold text-[#140E05] hover:bg-ember-hover"
+            >
+              Snap with camera
+            </button>
           </div>
-        );
-      })()}
+        </div>
+      )}
 
-      {/* Quick manual food search & log (uses 80-food DB + Tamil aliases) */}
+      {/* Block 2: Quick manual food search & log (uses 80-food DB + Tamil aliases) */}
       <div className="ripple-card rounded-2xl p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-ink">
@@ -655,6 +547,7 @@ export const NutritionView: React.FC<Props> = ({
           <div className="flex h-[42px] flex-1 items-center gap-2 rounded-md bg-surface-inner px-3">
             <Search className="h-4 w-4 shrink-0 text-ink-muted" />
             <input
+              ref={searchInputRef}
               type="text"
               aria-label="Search foods"
               value={query}
@@ -806,43 +699,233 @@ export const NutritionView: React.FC<Props> = ({
         }}
       />
 
-      {/* Read-only Sarvam Managed Agent Q&A */}
-      <NutritionAgentCard />
+      {/* Collapsible Secondary Data: All Nutrients, B12/Vit D, 7d Completeness, Energy & Agent */}
+      <button
+        type="button"
+        aria-expanded={showAllDetails}
+        onClick={() => setShowAllDetails((v) => !v)}
+        className="flex min-h-[42px] w-full items-center justify-between rounded-xl bg-surface px-4 text-xs font-semibold text-ink transition hover:bg-surface-inner"
+      >
+        <span>{showAllDetails ? "Hide all nutrients, energy & agent" : "View all nutrients, energy & agent"}</span>
+        <ChevronDown
+          className={`h-4 w-4 text-ink-muted transition-transform ${showAllDetails ? "rotate-180" : ""}`}
+        />
+      </button>
 
-      {/* 7-day completeness strip */}
-      <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5">
-        <div className="flex shrink-0 items-center gap-2.5">
-          <Calendar className="h-5 w-5 text-ink" />
-          <h2 className="text-sm font-semibold text-ink">7-Day Completeness</h2>
-        </div>
-        <div className="grid flex-1 grid-cols-4 gap-2.5 sm:grid-cols-7">
-          {(assess?.day_completeness || []).map((d) => (
-            <div
-              key={d.date}
-              className={`flex flex-col items-center gap-2 rounded-xl border py-3 ${
-                d.is_complete ? "border-sage/40 bg-sage-soft" : "border-hairline bg-surface-inner"
-              }`}
-            >
-              <span className="text-xs font-medium text-ink">{d.label}</span>
-              {d.is_complete ? (
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[#09120D]">
-                  <Check className="h-3.5 w-3.5 stroke-[3]" />
+      {showAllDetails && (
+        <div className="space-y-5">
+          {/* Daily Energy, BMI & Goal Calorie Targets */}
+          <EnergyMetricsCard
+            data={energy}
+            busy={busy}
+            onActivityChange={(nextAct) => {
+              setActivity(nextAct);
+              const reqId = ++activityReqIdRef.current;
+              fetchEnergyMetrics(nextAct)
+                .then((res) => {
+                  if (mountedRef.current && reqId === activityReqIdRef.current) {
+                    setEnergy(res);
+                  }
+                })
+                .catch(() => {});
+            }}
+            onSaveMetrics={async (payload) => {
+              setBusy(true);
+              setError(null);
+              try {
+                const updated = await updateBodyMetrics(payload);
+                if (mountedRef.current) {
+                  setEnergy(updated);
+                }
+              } catch (err) {
+                if (mountedRef.current) {
+                  setError(err instanceof Error ? err.message : "Could not save body metrics.");
+                }
+              } finally {
+                if (mountedRef.current) setBusy(false);
+              }
+            }}
+          />
+
+          {/* 5-column nutrient honesty grid (live data!) */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {featured.map(({ code, icon: Icon }) => {
+              const entry = day?.nutrients[code];
+              const pat = assess?.patterns[code];
+              const cov = entry?.coverage_pct ?? 0;
+              const isWarn = cov < 80 || pat?.status === "insufficient_data" || pat?.status === "insufficient_logging";
+              const displayVal =
+                entry?.lower_bound !== null && entry?.lower_bound !== undefined
+                  ? `≥ ${entry.lower_bound} ${entry.unit}`
+                  : "Unknown";
+              return (
+                <div
+                  key={code}
+                  className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-4 ${
+                    isWarn ? "ripple-card-amber" : "ripple-card-volt"
+                  }`}
+                >
+                  <div>
+                    <Icon className={`mb-2 h-5 w-5 ${isWarn ? "text-ember" : "text-sage"}`} />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-ink">
+                          {entry?.label || NUTRIENT_LABELS[code] || code}
+                        </p>
+                        <p className="mt-0.5 truncate text-lg font-bold text-ink tabular-nums">{displayVal}</p>
+                        <p className="mt-0.5 text-[10px] text-ink-muted tabular-nums">
+                          Data coverage: {Math.round(cov)}%
+                        </p>
+                      </div>
+                      <RadialRing pct={cov} color={isWarn ? "#E89A3C" : "#6E736D"} />
+                    </div>
+                  </div>
+                  <div
+                    className={`mt-4 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+                      isWarn
+                        ? "border-ember/35 bg-[#1E170C] text-ember"
+                        : "border-sage/30 bg-sage-soft text-sage"
+                    }`}
+                  >
+                    <Info className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {pat?.status === "insufficient_data"
+                        ? "7d: Insufficient data"
+                        : pat?.status === "insufficient_logging"
+                        ? "7d: Insufficient logging"
+                        : `7d: ${pat?.status ? pat.status.replace("_", " ") : "tracking"}`}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
+              <div>
+                <span className="mb-2 inline-flex h-6 items-center rounded border border-white/25 px-1.5 text-[10px] font-bold text-ink">
+                  B12
                 </span>
-              ) : (
-                <span className="h-6 w-6 rounded-full border-2 border-white/25" />
-              )}
+                <p className="text-sm font-semibold text-ink">Vitamin B12</p>
+              </div>
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-[#0D1314] p-2.5 text-xs leading-snug text-ink-muted">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>Not assessable from food logs</span>
+              </div>
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* Bottom disclaimer */}
-      <div className="ripple-card flex items-center gap-3 rounded-2xl px-4 py-3 text-xs text-ink-muted">
-        <Info className="h-4 w-4 shrink-0 text-ink-muted" />
-        <span>
-          {assess?.disclaimer || "Describes recorded food logs, not blood levels or a medical diagnosis."} Prices are approximate and user-editable.
-        </span>
-      </div>
+            <div className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
+              <div>
+                <Sun className="mb-2 h-5 w-5 text-ink" />
+                <p className="text-sm font-semibold text-ink">Vitamin D</p>
+              </div>
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-[#0D1314] p-2.5 text-xs leading-snug text-ink-muted">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>Not assessable from food logs</span>
+              </div>
+            </div>
+          </div>
+
+          {/* All remaining macros & micronutrients (live from /api/nutrition/day) */}
+          {(() => {
+            const macroCodes = ["carbs_g", "fat_g", "fibre_g"];
+            const microCodes = ["zinc_mg", "magnesium_mg", "potassium_mg", "vit_c_mg", "vit_a_mcg", "folate_mcg"];
+            const renderCompactCard = (code: string) => {
+              const entry = day?.nutrients[code];
+              const pat = assess?.patterns[code];
+              const cov = entry?.coverage_pct ?? 0;
+              const isWarn = cov < 80 || pat?.status === "insufficient_data" || pat?.status === "insufficient_logging";
+              const displayVal =
+                entry?.lower_bound !== null && entry?.lower_bound !== undefined
+                  ? `≥ ${entry.lower_bound} ${entry.unit}`
+                  : "Unknown";
+              const badgeText =
+                pat?.status === "insufficient_data"
+                  ? "Insufficient data"
+                  : pat?.status === "insufficient_logging"
+                  ? "Insufficient logging"
+                  : `${Math.round(cov)}% covered`;
+              return (
+                <div key={code} className="min-w-0 rounded-lg bg-surface-inner p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate whitespace-nowrap text-xs font-medium text-ink-muted">
+                      {entry?.label || NUTRIENT_LABELS[code] || code}
+                    </span>
+                    <span className="shrink-0 text-[10px] font-medium text-ink-muted tabular-nums">
+                      {Math.round(cov)}% data
+                    </span>
+                  </div>
+                  <p className="mt-1 text-base font-bold text-ink tabular-nums">{displayVal}</p>
+                  <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full ${isWarn ? "bg-ember" : "bg-[#6E736D]"}`}
+                      style={{ width: `${Math.max(0, Math.min(100, cov))}%` }}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[10px] text-ink-muted">{badgeText}</p>
+                </div>
+              );
+            };
+            return (
+              <div className="ripple-card space-y-4 rounded-2xl p-4 sm:p-5">
+                <div>
+                  <h2 className="mb-2.5 text-sm font-semibold text-ink">
+                    Macros &amp; Fibre
+                  </h2>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {macroCodes.map(renderCompactCard)}
+                  </div>
+                </div>
+                <div>
+                  <h2 className="mb-2.5 text-sm font-semibold text-ink">
+                    More Micronutrients
+                  </h2>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                    {microCodes.map(renderCompactCard)}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Read-only Sarvam Managed Agent Q&A */}
+          <NutritionAgentCard />
+
+          {/* 7-day completeness strip */}
+          <div className="ripple-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5">
+            <div className="flex shrink-0 items-center gap-2.5">
+              <Calendar className="h-5 w-5 text-ink" />
+              <h2 className="text-sm font-semibold text-ink">7-Day Completeness</h2>
+            </div>
+            <div className="grid flex-1 grid-cols-4 gap-2.5 sm:grid-cols-7">
+              {(assess?.day_completeness || []).map((d) => (
+                <div
+                  key={d.date}
+                  className={`flex flex-col items-center gap-2 rounded-xl border py-3 ${
+                    d.is_complete ? "border-sage/40 bg-sage-soft" : "border-hairline bg-surface-inner"
+                  }`}
+                >
+                  <span className="text-xs font-medium text-ink">{d.label}</span>
+                  {d.is_complete ? (
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[#09120D]">
+                      <Check className="h-3.5 w-3.5 stroke-[3]" />
+                    </span>
+                  ) : (
+                    <span className="h-6 w-6 rounded-full border-2 border-white/25" />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Bottom disclaimer */}
+          <div className="ripple-card flex items-center gap-3 rounded-2xl px-4 py-3 text-xs text-ink-muted">
+            <Info className="h-4 w-4 shrink-0 text-ink-muted" />
+            <span>
+              {assess?.disclaimer || "Describes recorded food logs, not blood levels or a medical diagnosis."} Prices are approximate and user-editable.
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

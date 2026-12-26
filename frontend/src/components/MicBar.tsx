@@ -1,17 +1,28 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUp, MessageSquare, Mic, Moon, Square, UserRound } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUp,
+  Clock,
+  Home,
+  Keyboard,
+  Mic,
+  Moon,
+  PhoneCall,
+  Square,
+  Wallet,
+} from "lucide-react";
 import { transcribeAudioBlob } from "../services/api";
-
-const SAMPLE_CHIPS = [
-  { icon: MessageSquare, text: "நேத்து chest, 30 min, ₹70 dinner" },
-  { icon: Moon, text: "5h sleep, legs sore" },
-  { icon: UserRound, text: "Right shoulder hurts" },
-];
 
 interface Props {
   transcript: string;
   onTranscriptChange: (value: string) => void;
   onParse: () => void;
+  onQuickRipple?: (
+    body: { gym_ok?: boolean; time_min?: number; budget_inr?: number },
+    labelText: string
+  ) => void;
+  onOpenCheckInCall?: () => void;
+  expandTextSignal?: number;
   parsing: boolean;
   disabled?: boolean;
   showChips?: boolean;
@@ -22,6 +33,9 @@ export const MicBar: React.FC<Props> = ({
   transcript,
   onTranscriptChange,
   onParse,
+  onQuickRipple,
+  onOpenCheckInCall,
+  expandTextSignal = 0,
   parsing,
   disabled,
   showChips = true,
@@ -32,6 +46,8 @@ export const MicBar: React.FC<Props> = ({
   const [seconds, setSeconds] = useState(0);
   const [micLevel, setMicLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [textOpen, setTextOpen] = useState(false);
+  const textInputRef = useRef<HTMLTextAreaElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const mountedRef = useRef(true);
@@ -42,6 +58,17 @@ export const MicBar: React.FC<Props> = ({
   const meterTimerRef = useRef<number | null>(null);
   const peakLevelRef = useRef<number>(0);
   const sampledRef = useRef<boolean>(false);
+
+  const showTextArea = textOpen || Boolean(transcript.trim()) || Boolean(error);
+
+  useEffect(() => {
+    if (expandTextSignal > 0) {
+      setTextOpen(true);
+      window.setTimeout(() => {
+        textInputRef.current?.focus();
+      }, 30);
+    }
+  }, [expandTextSignal]);
 
   const stopStream = () => {
     if (streamRef.current) {
@@ -108,7 +135,8 @@ export const MicBar: React.FC<Props> = ({
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia) {
       startingRef.current = false;
-      setError("Microphone API unavailable in this browser. Type or tap a sample chip.");
+      setError("Microphone API unavailable in this browser. Type your update below.");
+      setTextOpen(true);
       return;
     }
 
@@ -124,7 +152,8 @@ export const MicBar: React.FC<Props> = ({
     } catch {
       startingRef.current = false;
       if (mountedRef.current) {
-        setError("Microphone permission denied. Type your update or tap a sample chip.");
+        setError("Microphone permission denied. Type your update or tap a quick button.");
+        setTextOpen(true);
       }
       return;
     }
@@ -172,7 +201,6 @@ export const MicBar: React.FC<Props> = ({
           }
         }, 100);
       } catch {
-        // Fallback if Web Audio API is unavailable
         peakLevelRef.current = 1;
       }
 
@@ -191,9 +219,8 @@ export const MicBar: React.FC<Props> = ({
         stopStream();
         if (!mountedRef.current) return;
         if (sampledRef.current && peakLevelRef.current < 0.015) {
-          setError(
-            "No voice detected from your microphone (muted or wrong input device). Check mic settings and try again, or type below."
-          );
+          setError("No voice detected from your microphone. Check mic settings or type below.");
+          setTextOpen(true);
           setSeconds(0);
           return;
         }
@@ -201,7 +228,8 @@ export const MicBar: React.FC<Props> = ({
         const ext = type.includes("mp4") ? "mp4" : "webm";
         const blob = new Blob(chunksRef.current, { type });
         if (blob.size < 200) {
-          setError("Recording was too short. Please try again or type.");
+          setError("Recording was too short. Please try again or type below.");
+          setTextOpen(true);
           setSeconds(0);
           return;
         }
@@ -210,10 +238,12 @@ export const MicBar: React.FC<Props> = ({
           const res = await transcribeAudioBlob(blob, `ripple.${ext}`);
           if (mountedRef.current) {
             onTranscriptChange(res.transcript);
+            setTextOpen(true);
           }
         } catch (e) {
           if (mountedRef.current) {
             setError(e instanceof Error ? e.message : "Transcription failed. You can type instead.");
+            setTextOpen(true);
           }
         } finally {
           if (mountedRef.current) {
@@ -223,7 +253,6 @@ export const MicBar: React.FC<Props> = ({
         }
       };
 
-      // 250ms timeslice flushes Opus frames reliably across Chromium / embedded browsers
       recorder.start(250);
       startingRef.current = false;
       setRecording(true);
@@ -243,61 +272,163 @@ export const MicBar: React.FC<Props> = ({
       cleanupMeter();
       stopStream();
       if (mountedRef.current) {
-        setError("Could not start audio recorder in this browser. Please type your update or tap a sample chip.");
+        setError("Could not start audio recorder in this browser. Type your update below.");
+        setTextOpen(true);
         setRecording(false);
       }
     }
   };
 
+  const openTextWithSeed = (seed: string) => {
+    onTranscriptChange(seed);
+    setTextOpen(true);
+    window.setTimeout(() => {
+      textInputRef.current?.focus();
+    }, 30);
+  };
+
   return (
     <div className="space-y-2.5">
+      {/* 1. Primary 1-Tap Quick Check-In Chips (horizontal scroll on mobile, zero overflow) */}
       {showChips && (
         <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
-          {SAMPLE_CHIPS.map(({ icon: Icon, text }) => (
-            <button
-              key={text}
-              type="button"
-              disabled={disabled}
-              onClick={() => onTranscriptChange(text)}
-              className="inline-flex min-h-[34px] shrink-0 flex-nowrap items-center gap-2 rounded-md bg-surface-inner px-3 py-1.5 text-xs leading-normal text-ink transition hover:bg-surface disabled:opacity-40"
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-              <span className="whitespace-nowrap">{text}</span>
-            </button>
-          ))}
+          <button
+            type="button"
+            disabled={disabled || parsing}
+            onClick={() => onQuickRipple?.({ time_min: 30 }, "30 min workout")}
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
+          >
+            <Clock className="h-3.5 w-3.5 shrink-0 text-ember" />
+            <span className="whitespace-nowrap">30 min only</span>
+          </button>
+          <button
+            type="button"
+            disabled={disabled || parsing}
+            onClick={() => onQuickRipple?.({ budget_inr: 70 }, "₹70 dinner budget")}
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
+          >
+            <Wallet className="h-3.5 w-3.5 shrink-0 text-ember" />
+            <span className="whitespace-nowrap">₹70 dinner</span>
+          </button>
+          <button
+            type="button"
+            disabled={disabled || parsing}
+            onClick={() => onQuickRipple?.({ gym_ok: false }, "Home workout today")}
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
+          >
+            <Home className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+            <span className="whitespace-nowrap">No gym today</span>
+          </button>
+          <button
+            type="button"
+            disabled={disabled || parsing}
+            onClick={() => openTextWithSeed("5h sleep, legs sore")}
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
+          >
+            <Moon className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+            <span className="whitespace-nowrap">5h sleep, sore legs</span>
+          </button>
+          <button
+            type="button"
+            disabled={disabled || parsing}
+            onClick={() => openTextWithSeed("My shoulder hurts today")}
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" />
+            <span className="whitespace-nowrap">Something hurts</span>
+          </button>
         </div>
       )}
 
-      <div className="flex items-center gap-2">
+      {/* 2. Compact Primary Voice Action Bar */}
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={recording ? stopRecording : startRecording}
           disabled={disabled || transcribing || parsing}
-          aria-label={recording ? "Stop recording" : "Start push-to-talk recording"}
+          aria-label={recording ? "Stop recording" : "Speak daily update"}
           aria-pressed={recording}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-semibold transition ${
+          className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold transition sm:flex-initial sm:px-5 sm:text-sm ${
             recording
               ? "bg-danger text-[#140A09]"
-              : "bg-surface-inner text-ember hover:bg-ember hover:text-[#140E05] disabled:opacity-40"
+              : "bg-ember text-[#140E05] hover:bg-ember-hover disabled:opacity-40"
           }`}
         >
-          {recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
+          {recording ? (
+            <>
+              <Square className="h-3.5 w-3.5 fill-current" />
+              <span className="tabular-nums">
+                Stop · {seconds}s / 29s
+              </span>
+              <span
+                className="ml-1 inline-block h-1.5 w-10 overflow-hidden rounded-full bg-black/25"
+                aria-hidden="true"
+              >
+                <span
+                  className="block h-full rounded-full bg-[#140A09] transition-all duration-100"
+                  style={{ width: `${Math.max(8, Math.round(micLevel * 100))}%` }}
+                />
+              </span>
+            </>
+          ) : (
+            <>
+              <Mic className="h-4 w-4 shrink-0" />
+              <span>{transcribing ? "Transcribing…" : "Speak update"}</span>
+            </>
+          )}
         </button>
 
-        <div className="flex min-h-[46px] flex-1 items-center gap-2 rounded-full bg-surface-inner pl-4 pr-1.5 focus-within:ring-1 focus-within:ring-ember">
-          <input
-            type="text"
+        {onOpenCheckInCall && (
+          <button
+            type="button"
+            disabled={disabled || recording || transcribing}
+            onClick={() => {
+              if (!ensureConsent()) return;
+              onOpenCheckInCall();
+            }}
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
+          >
+            <PhoneCall className="h-3.5 w-3.5 text-ink-muted" />
+            <span>Check-in call</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          aria-expanded={showTextArea}
+          onClick={() => {
+            const next = !textOpen;
+            setTextOpen(next);
+            if (next) {
+              window.setTimeout(() => textInputRef.current?.focus(), 30);
+            }
+          }}
+          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-ink-muted transition hover:bg-surface-inner hover:text-ink"
+        >
+          <Keyboard className="h-3.5 w-3.5" />
+          <span>{showTextArea ? "Hide text" : "Type instead"}</span>
+        </button>
+      </div>
+
+      {/* 3. Quiet Collapsed Text Fallback (auto-expands on transcript, error, or Type instead) */}
+      {showTextArea && (
+        <div className="flex items-end gap-2 rounded-xl bg-surface-inner px-3 py-2 focus-within:ring-1 focus-within:ring-ember">
+          <textarea
+            ref={textInputRef}
+            rows={1}
             value={transcript}
             onChange={(e) => onTranscriptChange(e.target.value)}
             onKeyDown={(e) => {
               if (
                 e.key === "Enter" &&
+                !e.shiftKey &&
                 !disabled &&
                 transcript.trim() &&
                 !parsing &&
                 !recording &&
                 !transcribing
               ) {
+                e.preventDefault();
                 if (!ensureConsent()) return;
                 onParse();
               }
@@ -306,18 +437,12 @@ export const MicBar: React.FC<Props> = ({
             placeholder={
               disabled
                 ? "Manual mode active"
-                : recording
-                ? micLevel > 0.08
-                  ? `Listening… ${seconds}s / 29s`
-                  : `Recording (${seconds}s) — speak closer`
-                : transcribing
-                ? "Transcribing…"
-                : "Sleep, pain, time, or budget…"
+                : "Sleep, pain, time, budget — or 'Switch to Hindi'…"
             }
+            aria-label="Type your daily update"
             aria-live="polite"
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+            className="max-h-24 min-h-[30px] min-w-0 flex-1 resize-none bg-transparent py-1 text-sm text-ink placeholder:text-ink-muted focus:outline-none"
           />
-
           <button
             type="button"
             onClick={() => {
@@ -325,15 +450,19 @@ export const MicBar: React.FC<Props> = ({
               onParse();
             }}
             disabled={disabled || !transcript.trim() || parsing || recording || transcribing}
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full bg-ember px-4 py-1.5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40 sm:px-5 sm:text-sm"
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg bg-ember px-3.5 py-1 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
           >
-            <span>{parsing ? "Updating…" : "Update"}</span>
+            <span>{parsing ? "Checking…" : "Update"}</span>
             {!parsing && <ArrowUp className="h-3.5 w-3.5" />}
           </button>
         </div>
-      </div>
+      )}
 
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 };

@@ -244,6 +244,42 @@ def clear_safety_flag(
     return _persist_new_plan(db, user.id)
 
 
+def _serialize_profile(db: Session, user: User, profile: Profile) -> dict[str, Any]:
+    snapshot = build_snapshot(db, user.id)
+    events = list_user_events(db, user.id)
+    try:
+        allergens = json.loads(profile.allergens_json or "[]")
+        if not isinstance(allergens, list):
+            allergens = []
+    except (TypeError, ValueError):
+        allergens = []
+    try:
+        standing = json.loads(profile.standing_constraints_json or "{}")
+        if not isinstance(standing, dict):
+            standing = {}
+    except (TypeError, ValueError):
+        standing = {}
+    return {
+        "user_id": user.id,
+        "username": user.username,
+        "label": user.label,
+        "is_synthetic": user.is_synthetic,
+        "consent_sarvam_at": profile.consent_sarvam_at,
+        "age": profile.age,
+        "height_cm": profile.height_cm,
+        "weight_kg": profile.weight_kg,
+        "goal": profile.goal,
+        "diet_type": profile.diet_type,
+        "allergens": allergens,
+        "experience_level": profile.experience_level,
+        "preferred_language": normalize_language_code(profile.preferred_language),
+        "standing_constraints": standing,
+        "snapshot_hash": snapshot.snapshot_hash,
+        "snapshot": snapshot.model_dump(),
+        "events": events,
+    }
+
+
 @router.get("/me/profile")
 def get_profile(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
@@ -252,22 +288,64 @@ def get_profile(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, profile = _require_user(db, x_user_id, authorization, ripple_session)
-    snapshot = build_snapshot(db, user.id)
-    events = list_user_events(db, user.id)
+    return _serialize_profile(db, user, profile)
+
+
+@router.patch("/me/profile")
+def update_profile(
+    body: ProfileUpdateRequest,
+    request: Request,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Update editable user profile fields and recalculate today's plan immediately."""
+    user, profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("profile_update", f"{user.id}:{_client_ip(request)}", max_requests=30, window_seconds=60.0)
+
+    fields_set = body.model_fields_set
+    if "label" in fields_set and body.label is not None:
+        user.label = body.label
+    if "age" in fields_set:
+        profile.age = body.age
+    if "height_cm" in fields_set:
+        profile.height_cm = body.height_cm
+    if "weight_kg" in fields_set:
+        profile.weight_kg = body.weight_kg
+    if "goal" in fields_set and body.goal is not None:
+        profile.goal = body.goal
+    if "experience_level" in fields_set and body.experience_level is not None:
+        profile.experience_level = body.experience_level
+    if "diet_type" in fields_set and body.diet_type is not None:
+        profile.diet_type = body.diet_type
+    if "allergens" in fields_set and body.allergens is not None:
+        profile.allergens_json = json.dumps(body.allergens)
+    if "preferred_language" in fields_set and body.preferred_language is not None:
+        profile.preferred_language = normalize_language_code(body.preferred_language)
+
+    try:
+        standing = json.loads(profile.standing_constraints_json or "{}")
+        if not isinstance(standing, dict):
+            standing = {}
+    except (TypeError, ValueError):
+        standing = {}
+
+    if "time_min" in fields_set and body.time_min is not None:
+        standing["time_min"] = int(body.time_min)
+    if "dinner_budget_inr" in fields_set and body.dinner_budget_inr is not None:
+        standing["dinner_budget_inr"] = float(body.dinner_budget_inr)
+    if "gym_ok" in fields_set and body.gym_ok is not None:
+        standing["gym_ok"] = bool(body.gym_ok)
+    if "equipment" in fields_set and body.equipment is not None:
+        standing["equipment"] = list(body.equipment)
+
+    profile.standing_constraints_json = json.dumps(standing)
+    db.flush()
+    plan_bundle = _persist_new_plan(db, user.id)
     return {
-        "user_id": user.id,
-        "username": user.username,
-        "label": user.label,
-        "is_synthetic": user.is_synthetic,
-        "consent_sarvam_at": profile.consent_sarvam_at,
-        "goal": profile.goal,
-        "diet_type": profile.diet_type,
-        "allergens": json.loads(profile.allergens_json or "[]"),
-        "experience_level": profile.experience_level,
-        "preferred_language": normalize_language_code(profile.preferred_language),
-        "snapshot_hash": snapshot.snapshot_hash,
-        "snapshot": snapshot.model_dump(),
-        "events": events,
+        "profile": _serialize_profile(db, user, profile),
+        "plan_bundle": plan_bundle,
     }
 
 

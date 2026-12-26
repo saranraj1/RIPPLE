@@ -263,6 +263,7 @@ class ReplanRequest(BaseModel):
     gym_ok: bool | None = None
     time_min: int | None = Field(default=None, ge=10, le=180)
     budget_inr: float | None = Field(default=None, ge=10, le=5000)
+    daily_budget_inr: float | None = Field(default=None, ge=60, le=5000)
     missed_workout: bool = False
 
 
@@ -378,6 +379,58 @@ class OnboardingParseRequest(BaseModel):
 class LanguageUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     preferred_language: str = Field(min_length=2, max_length=16)
+
+
+class ProfileUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    label: str | None = Field(default=None, min_length=1, max_length=80)
+    age: int | None = Field(default=None, ge=14, le=100)
+    height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
+    weight_kg: float | None = Field(default=None, ge=30.0, le=250.0)
+    goal: Literal["muscle_gain", "fat_loss", "general_fitness"] | None = None
+    experience_level: Literal["beginner", "intermediate"] | None = None
+    diet_type: Literal["veg", "vegetarian", "vegan", "eggetarian", "non_veg"] | None = None
+    allergens: list[str] | None = Field(default=None, max_length=15)
+    preferred_language: str | None = Field(default=None, min_length=2, max_length=16)
+    time_min: int | None = Field(default=None, ge=10, le=120)
+    dinner_budget_inr: float | None = Field(default=None, ge=0.0, le=5000.0)
+    gym_ok: bool | None = None
+    equipment: list[Literal["bodyweight", "dumbbells", "gym_full"]] | None = Field(
+        default=None, max_length=6
+    )
+
+    @model_validator(mode="after")
+    def _normalize_fields(self) -> "ProfileUpdateRequest":
+        if self.diet_type == "veg":
+            self.diet_type = "vegetarian"
+        if self.label is not None:
+            stripped = self.label.strip()
+            if not stripped:
+                raise ValueError("label cannot be blank.")
+            self.label = stripped
+        if self.allergens is not None:
+            cleaned: list[str] = []
+            seen: set[str] = set()
+            for raw in self.allergens:
+                val = str(raw).strip().lower()
+                if not val:
+                    continue
+                if len(val) > 32:
+                    raise ValueError("Each allergen must be at most 32 characters.")
+                if val not in seen:
+                    seen.add(val)
+                    cleaned.append(val)
+            self.allergens = cleaned
+        if self.preferred_language is not None:
+            self.preferred_language = normalize_language_code(self.preferred_language)
+        if self.equipment is not None:
+            deduped: list[Literal["bodyweight", "dumbbells", "gym_full"]] = []
+            for eq in self.equipment:
+                if eq not in deduped:
+                    deduped.append(eq)
+            self.equipment = deduped
+        return self
 
 
 class SafetyClearRequest(BaseModel):

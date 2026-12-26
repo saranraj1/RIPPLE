@@ -203,8 +203,32 @@ def plan_day(
         meal_slot="dinner",
         user_id=snapshot.user_id,
     )
+    import json
+    import math
+
+    from app.db.models import Profile
+    from app.nutrition.recommendations import DEFAULT_BREAKFAST_BUDGET_INR, DEFAULT_LUNCH_BUDGET_INR
+
+    b_budget = DEFAULT_BREAKFAST_BUDGET_INR
+    l_budget = DEFAULT_LUNCH_BUDGET_INR
+    prof = db.get(Profile, snapshot.user_id)
+    if prof is not None:
+        try:
+            standing = json.loads(prof.standing_constraints_json or "{}")
+            if isinstance(standing, dict):
+                raw_b = standing.get("breakfast_budget_inr")
+                raw_l = standing.get("lunch_budget_inr")
+                if isinstance(raw_b, (int, float)) and math.isfinite(float(raw_b)) and float(raw_b) >= 0:
+                    b_budget = float(raw_b)
+                if isinstance(raw_l, (int, float)) and math.isfinite(float(raw_l)) and float(raw_l) >= 0:
+                    l_budget = float(raw_l)
+        except (TypeError, ValueError):
+            pass
+
     meals = suggest_day_meals(
         db,
+        breakfast_budget_inr=b_budget,
+        lunch_budget_inr=l_budget,
         dinner_budget_inr=snapshot.constraints.budget_inr,
         diet_type=snapshot.diet_type,
         allergens=snapshot.allergens,

@@ -11,13 +11,17 @@ Your day changes. Your fitness plan adapts.
 
 [Open the live app](https://ripple-hj5b.onrender.com) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Why RIPPLE matters](#why-ripple-matters) · [How Sarvam is used](#how-sarvam-is-used) · [Architecture](#architecture)
 
-RIPPLE is a personal fitness system built for the Sarvam AI Year-End Hackathon (Track 02: Hit the Gym). It connects workout planning, nutrition, and recovery through one shared `ContextSnapshot` and accepts natural Tamil-English (Tanglish) voice and text.
+RIPPLE is a personal fitness system built for the Sarvam AI Year-End Hackathon (Track 02: Hit the Gym). Like a mother who notices you slept poorly, stretches ₹180 into nourishing food, and adjusts today without lecturing you, RIPPLE adapts your workout and meals together whenever real life changes.
 
 ![RIPPLE intro animation](docs/screenshots/ripple-demo.gif)
 
-## Arun's 7:30 PM problem
+## Problem statement
 
-It is 7:30 PM in a Chennai hostel. Arun slept 5 hours, his legs are sore from yesterday, he has 30 minutes before dinner closes, and he has ₹70 left for food.
+You want to meet your nutrient goals and follow a sensible workout routine, while working inside tight money, time, and energy limits. You want maximum nutrition and real progress from the smallest possible budget. Most fitness apps ignore that reality: they give you rigid charts, separate diet from training, and break the moment you sleep badly or run low on cash.
+
+## Meet Arun (our demo persona)
+
+It is 7:30 PM in a Chennai hostel. Arun is 20, lives on ₹180 a day for food, and wants to build strength without calling home for extra money. Tonight he slept 5 hours, his legs are sore from yesterday, he only has 30 minutes before dinner closes, and he has ₹70 left.
 
 He speaks one sentence into RIPPLE: *"Slept only 5 hours, legs romba sore. Today 30 minutes தான் இருக்கு, dinner-க்கு 70 rupees தான்."*
 
@@ -29,7 +33,16 @@ He speaks one sentence into RIPPLE: *"Slept only 5 hours, legs romba sore. Today
 | State safety | Pending proposal only | Updated only after Arun clicks Confirm & Replan (`ConfirmCard`) |
 | Explanation | Text summary | Inspectable diff plus optional cached Tamil audio playback (`Bulbul v3`) |
 
-Both plans read from the same canonical SHA-256 `snapshot_hash`. Nothing in the database changes until the user approves the parsed proposal.
+The same daily care works for young IT professionals juggling late shifts on a PG budget, and for parents planning nourishing home meals for the whole family without wasting money.
+
+## What RIPPLE is, and what it is not
+
+| What RIPPLE is | What RIPPLE is not |
+| :--- | :--- |
+| A living daily planner that adapts your workout and meals together | A static logbook or a rigid chart that breaks after one busy day |
+| Maximum nutrition stretched from your real Indian rupee budget | Expensive imported meal plans built for Western grocery prices |
+| Safety-first planning that protects you when something hurts | A guessing chatbot that pushes risky workouts anyway |
+| Honest "Unknown" whenever food information is missing | A doctor, a diagnosis tool, or a source of fake deficiency claims |
 
 ## Why RIPPLE matters
 

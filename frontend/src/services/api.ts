@@ -187,6 +187,61 @@ export async function logoutAccount(): Promise<void> {
   clearAuthSession();
 }
 
+export interface ProfileDetailsResponse {
+  user_id: string;
+  username?: string | null;
+  label: string;
+  is_synthetic: boolean;
+  consent_sarvam_at: string | null;
+  age: number | null;
+  height_cm: number | null;
+  weight_kg: number | null;
+  goal: "muscle_gain" | "fat_loss" | "general_fitness";
+  diet_type: "vegetarian" | "vegan" | "eggetarian" | "non_veg";
+  allergens: string[];
+  experience_level: "beginner" | "intermediate";
+  preferred_language: string;
+  standing_constraints?: {
+    time_min?: number;
+    dinner_budget_inr?: number;
+    gym_ok?: boolean;
+    equipment?: Array<"bodyweight" | "dumbbells" | "gym_full">;
+    [key: string]: unknown;
+  };
+}
+
+export interface ProfileUpdatePayload {
+  label?: string;
+  age?: number | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  goal?: "muscle_gain" | "fat_loss" | "general_fitness";
+  experience_level?: "beginner" | "intermediate";
+  diet_type?: "veg" | "vegetarian" | "vegan" | "eggetarian" | "non_veg";
+  allergens?: string[];
+  preferred_language?: string;
+  time_min?: number;
+  dinner_budget_inr?: number;
+  gym_ok?: boolean;
+  equipment?: Array<"bodyweight" | "dumbbells" | "gym_full">;
+}
+
+export async function fetchMyProfile(): Promise<ProfileDetailsResponse> {
+  const res = await fetch("/api/me/profile", { headers: authHeaders() });
+  return handleJson(res);
+}
+
+export async function updateProfile(
+  payload: ProfileUpdatePayload
+): Promise<{ profile: ProfileDetailsResponse; plan_bundle: PlanBundle }> {
+  const res = await fetch("/api/me/profile", {
+    method: "PATCH",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
 export async function updatePreferredLanguage(
   preferred_language: string
 ): Promise<{ preferred_language: string }> {
@@ -428,6 +483,7 @@ export async function replanToday(body: {
   gym_ok?: boolean;
   time_min?: number;
   budget_inr?: number;
+  daily_budget_inr?: number;
   missed_workout?: boolean;
 }): Promise<PlanBundle> {
   const res = await fetch("/api/plan/replan", {

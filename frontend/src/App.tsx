@@ -12,6 +12,7 @@ import {
   Info,
   Layers,
   MinusCircle,
+  Pencil,
   PhoneCall,
   Play,
   Settings,
@@ -33,11 +34,13 @@ import { MicBar } from "./components/MicBar";
 import { MuscleMap } from "./components/MuscleMap";
 import { NutritionView } from "./components/NutritionView";
 import { OnboardingModal } from "./components/OnboardingModal";
+import { ProfileView } from "./components/ProfileView";
 import { ProgressView } from "./components/ProgressView";
 import { RippleSimulatorDrawer } from "./components/RippleSimulatorDrawer";
 import { RippleWaves } from "./components/RippleWaves";
 import { TrainView } from "./components/TrainView";
 import { WelcomeScreen } from "./components/WelcomeScreen";
+import { pickClosingLine } from "./utils/tone";
 import {
   acceptConsent,
   clearSafetyFlag,
@@ -79,7 +82,7 @@ const NAV_ITEMS: { key: TabKey; label: string; shortLabel: string; icon: React.C
   { key: "nutrition", label: "Nutrition", shortLabel: "Food", icon: Utensils },
   { key: "train", label: "Train", shortLabel: "Train", icon: Dumbbell },
   { key: "progress", label: "Progress", shortLabel: "Stats", icon: BarChart3 },
-  { key: "settings", label: "Settings", shortLabel: "Settings", icon: Settings },
+  { key: "settings", label: "Profile", shortLabel: "Profile", icon: Settings },
 ];
 
 const WaveLogo: React.FC = () => (
@@ -121,10 +124,13 @@ export default function App() {
   const [promotions, setPromotions] = useState<ConstraintPromotion[]>([]);
   const [replanning, setReplanning] = useState(false);
   const [simulatorOpen, setSimulatorOpen] = useState(false);
-  const [stripEditor, setStripEditor] = useState<"time" | "budget" | null>(null);
+  const [stripEditor, setStripEditor] = useState<"time" | "budget" | "daily_budget" | null>(null);
   const [stripDraft, setStripDraft] = useState("");
   const [showRawEvents, setShowRawEvents] = useState(false);
   const [showAllRules, setShowAllRules] = useState(false);
+  const [showFullDay, setShowFullDay] = useState(false);
+  const [showWhyPlan, setShowWhyPlan] = useState(false);
+  const [expandTextSignal, setExpandTextSignal] = useState(0);
   const [xrayMode, setXrayMode] = useState(false);
   const [ripplePulseKey, setRipplePulseKey] = useState(0);
   const [ttsBusy, setTtsBusy] = useState(false);
@@ -457,7 +463,15 @@ export default function App() {
       setTranscript("");
       setNutritionRefresh((n) => n + 1);
       fetchConstraintPromotions().then((pr) => setPromotions(pr.items)).catch(() => {});
-      setStatusMsg(`Saved ${res.events_created.length} event(s). Plan & diff recalculated.`);
+      setStatusMsg(
+        pickClosingLine({
+          sleepHours: edited.readiness.sleep_hours,
+          readinessLevel: res.plan_bundle?.plan.readiness.level,
+          hasPain: edited.readiness.pain.length > 0,
+          dinnerBudgetInr: res.plan_bundle?.plan.dinner.budget_inr,
+          gymOk: res.plan_bundle?.plan.constraints.gym_ok,
+        })
+      );
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not save confirmation. Please try again.";
       setErrorMsg(msg);
@@ -466,7 +480,7 @@ export default function App() {
   };
 
   const triggerQuickRipple = async (
-    body: { gym_ok?: boolean; time_min?: number; budget_inr?: number },
+    body: { gym_ok?: boolean; time_min?: number; budget_inr?: number; daily_budget_inr?: number },
     labelText: string,
     unchangedText?: string
   ) => {
@@ -1292,9 +1306,190 @@ export default function App() {
                   </div>
                 )}
 
-                {/* 3-Column Bento Grid (2-col on laptop lg to avoid narrow clipping, 3-col on xl) */}
-                {planBundle && (
-                  <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2 xl:grid-cols-3">
+                {/* Calm cold-start card for brand-new real users (zero fake data) */}
+                {events.length === 0 && (
+                  <div className="ripple-card flex flex-col gap-3 rounded-xl px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-ink">Day 1 starts simple</p>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        Tell me how today feels or log your first meal. Nothing is guessed until you share it.
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExpandTextSignal((n) => n + 1)}
+                        className="min-h-[38px] rounded-lg bg-ember px-4 text-xs font-semibold text-[#140E05] hover:bg-ember-hover"
+                      >
+                        Tell me how today feels
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectTab("nutrition")}
+                        className="min-h-[38px] rounded-lg bg-surface-inner px-4 text-xs font-medium text-ink hover:bg-surface"
+                      >
+                        Log your first meal
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Calm Default Summary: 1 warm answer · 1 action · details behind a tap */}
+                {planBundle && (() => {
+                  const p = planBundle.plan;
+                  const wkMin = Math.round(p.workout.estimated_min);
+                  const rLevel = p.readiness.level;
+                  const rLabel =
+                    rLevel === "red"
+                      ? "Protect & recover"
+                      : rLevel === "amber"
+                      ? "Go lighter tonight"
+                      : "Good to train";
+                  const rTone =
+                    rLevel === "red"
+                      ? "text-danger"
+                      : rLevel === "amber"
+                      ? "text-ember"
+                      : "text-sage";
+                  const dinnerItems = p.dinner.items || [];
+                  const dinnerNames =
+                    dinnerItems.length > 0
+                      ? dinnerItems.map((it) => it.name).slice(0, 2).join(" + ") +
+                        (dinnerItems.length > 2 ? ` +${dinnerItems.length - 2}` : "")
+                      : "No combo inside cap";
+                  const dnCost = Math.round(p.dinner.approx_price_inr);
+                  const dnCap = Math.round(p.dinner.budget_inr);
+                  const dayBudget = p.meals ? Math.round(p.meals.daily_budget_inr) : dnCap;
+                  const topEx = p.workout.items[0]?.name || "Recovery flow";
+
+                  return (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        {/* Today's Move */}
+                        <section className="ripple-card flex flex-col justify-between rounded-xl p-5">
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <h2 className="text-xs font-semibold text-ink-muted">Today&apos;s Move</h2>
+                              <span className={`text-xs font-medium ${rTone}`}>{rLabel}</span>
+                            </div>
+                            <div className="mt-2 flex items-baseline gap-2">
+                              <span className="font-display text-5xl font-extrabold leading-none tracking-tight text-ink tabular-nums">
+                                {wkMin}
+                              </span>
+                              <span className="text-sm font-medium text-ink-muted">min</span>
+                            </div>
+                            <p className="mt-2 truncate text-xs text-ink-muted">
+                              Starting with <span className="text-ink">{topEx}</span>
+                              {p.workout.items.length > 1 ? ` · ${p.workout.items.length} moves` : ""}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => selectTab("train")}
+                            className="mt-4 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-surface-inner px-4 text-xs font-semibold text-ink transition hover:bg-ember hover:text-[#140E05]"
+                          >
+                            <Dumbbell className="h-3.5 w-3.5" />
+                            Start workout
+                          </button>
+                        </section>
+
+                        {/* Tonight's Meal */}
+                        <section className="ripple-card flex flex-col justify-between rounded-xl p-5">
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <h2 className="text-xs font-semibold text-ink-muted">Tonight&apos;s Meal</h2>
+                              <span className="text-xs font-medium text-ink-muted tabular-nums">
+                                Cap ₹{dnCap} · Day ₹{dayBudget}
+                              </span>
+                            </div>
+                            <div className="mt-2 flex items-baseline gap-2">
+                              <span className="font-display text-5xl font-extrabold leading-none tracking-tight text-ink tabular-nums">
+                                ₹{dnCost}
+                              </span>
+                              <span className="text-sm font-medium text-ink-muted">approx</span>
+                            </div>
+                            <p className="mt-2 truncate text-xs text-ink-muted">
+                              <span className="text-ink">{dinnerNames}</span>
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={loggingSlot || Boolean(loggedSlots.dinner) || dinnerItems.length === 0}
+                            onClick={async () => {
+                              setLoggingSlot(true);
+                              setErrorMsg(null);
+                              try {
+                                await logMealsBatch(
+                                  "dinner",
+                                  dinnerItems.map((item) => ({
+                                    food_id: item.food_id,
+                                    qty: item.qty || 1,
+                                  }))
+                                );
+                                setLoggedSlots((prev) => ({ ...prev, dinner: true }));
+                                setNutritionRefresh((n) => n + 1);
+                                setStatusMsg(
+                                  pickClosingLine({
+                                    readinessLevel: rLevel,
+                                    dinnerBudgetInr: dnCap,
+                                  })
+                                );
+                              } catch (e) {
+                                setErrorMsg(e instanceof Error ? e.message : "Could not log dinner.");
+                              } finally {
+                                setLoggingSlot(false);
+                              }
+                            }}
+                            className={`mt-4 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg px-4 text-xs font-semibold transition disabled:cursor-default ${
+                              loggedSlots.dinner
+                                ? "bg-sage-soft text-sage"
+                                : "bg-ember text-[#140E05] hover:bg-ember-hover"
+                            }`}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {loggedSlots.dinner
+                              ? "Dinner logged"
+                              : loggingSlot
+                              ? "Logging…"
+                              : "I ate this"}
+                          </button>
+                        </section>
+                      </div>
+
+                      {/* Calm Progressive Disclosure Toggles */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          aria-expanded={showFullDay}
+                          onClick={() => setShowFullDay((v) => !v)}
+                          className={`inline-flex min-h-[38px] items-center rounded-lg px-4 text-xs font-medium transition ${
+                            showFullDay
+                              ? "bg-surface-inner text-ink"
+                              : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
+                          }`}
+                        >
+                          {showFullDay ? "Hide full day" : "Show full day"}
+                        </button>
+                        <button
+                          type="button"
+                          aria-expanded={showWhyPlan}
+                          onClick={() => setShowWhyPlan((v) => !v)}
+                          className={`inline-flex min-h-[38px] items-center rounded-lg px-4 text-xs font-medium transition ${
+                            showWhyPlan
+                              ? "bg-surface-inner text-ink"
+                              : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
+                          }`}
+                        >
+                          {showWhyPlan ? "Hide why" : "Why this plan?"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Expanded Full-Day Breakdown (Breakfast / Lunch / Dinner + full workout list) */}
+                {planBundle && showFullDay && (
+                  <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                     {/* Workout Card */}
                     <section
                       key={`wk-${ripplePulseKey}`}
@@ -1481,14 +1676,87 @@ export default function App() {
                           }`}
                         >
                           <div>
-                            <div className="mb-2.5 flex items-center justify-between gap-2">
+                            <div className="relative mb-2.5 flex items-center justify-between gap-2">
                               <h2 className="text-xs font-semibold text-ink-muted">
                                 Today&apos;s Meals
                               </h2>
                               {dayMeals && (
-                                <span className="rounded bg-surface-inner px-2 py-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
+                                <button
+                                  type="button"
+                                  aria-expanded={stripEditor === "daily_budget"}
+                                  onClick={() => {
+                                    if (stripEditor === "daily_budget") {
+                                      setStripEditor(null);
+                                    } else {
+                                      setStripDraft(String(Math.round(dayMeals.daily_budget_inr)));
+                                      setStripEditor("daily_budget");
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded bg-surface-inner px-2 py-0.5 text-[11px] font-medium text-ink-muted tabular-nums transition hover:bg-surface-elevated hover:text-ink"
+                                  title="Click to edit total daily budget"
+                                >
                                   Day ₹{Math.round(dayMeals.daily_approx_cost_inr)} / ₹{Math.round(dayMeals.daily_budget_inr)}
-                                </span>
+                                  <Pencil className="h-2.5 w-2.5 opacity-70" />
+                                </button>
+                              )}
+                              {stripEditor === "daily_budget" && dayMeals && (
+                                <div className="absolute right-0 top-7 z-30 w-64 rounded-lg border border-hairline bg-surface-elevated p-3 shadow-2xl">
+                                  <p className="mb-2 text-[11px] font-semibold text-ink-muted">
+                                    Daily budget (₹) · auto-splits B/L/D
+                                  </p>
+                                  <div className="mb-2 flex flex-wrap gap-1.5">
+                                    {[120, 150, 180, 240, 300].map((d) => (
+                                      <button
+                                        key={d}
+                                        type="button"
+                                        onClick={() => {
+                                          setStripEditor(null);
+                                          void triggerQuickRipple(
+                                            { daily_budget_inr: d },
+                                            `₹${d}/day budget set (₹${Math.round(d * 45 / 180)} / ₹${Math.round(d * 65 / 180)} / ₹${d - Math.round(d * 45 / 180) - Math.round(d * 65 / 180)})`
+                                          );
+                                        }}
+                                        className={`rounded px-2 py-1 text-[11px] font-semibold tabular-nums transition ${
+                                          Math.round(dayMeals.daily_budget_inr) === d
+                                            ? "bg-ember text-[#140E05]"
+                                            : "bg-surface-inner text-ink hover:bg-canvas"
+                                        }`}
+                                      >
+                                        ₹{d}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <form
+                                    className="flex gap-1.5"
+                                    onSubmit={(e) => {
+                                      e.preventDefault();
+                                      const val = Math.round(Number(stripDraft));
+                                      if (!Number.isFinite(val)) return;
+                                      const clamped = Math.max(60, Math.min(5000, val));
+                                      setStripEditor(null);
+                                      void triggerQuickRipple(
+                                        { daily_budget_inr: clamped },
+                                        `₹${clamped}/day budget set`
+                                      );
+                                    }}
+                                  >
+                                    <input
+                                      type="number"
+                                      min={60}
+                                      max={5000}
+                                      value={stripDraft}
+                                      onChange={(e) => setStripDraft(e.target.value)}
+                                      aria-label="Custom daily budget in rupees"
+                                      className="w-full rounded border border-hairline bg-canvas px-2 py-1 text-xs text-ink tabular-nums"
+                                    />
+                                    <button
+                                      type="submit"
+                                      className="rounded bg-ember px-2.5 py-1 text-xs font-semibold text-[#140E05]"
+                                    >
+                                      Set
+                                    </button>
+                                  </form>
+                                </div>
                               )}
                             </div>
 
@@ -1621,9 +1889,12 @@ export default function App() {
                         </section>
                       );
                     })()}
+                  </div>
+                )}
 
-                    {/* Plan Diff & Why Card */}
-                    <section className="ripple-card flex flex-col justify-between rounded-md p-4">
+                {/* Collapsible "Why this plan?" section (Diff + TTS + 5-step explainer) */}
+                {planBundle && showWhyPlan && (
+                  <section className="ripple-card flex flex-col justify-between rounded-md p-4">
                       <div>
                         <div className="mb-2.5 flex items-center justify-between">
                           <h2 className="text-xs font-semibold text-ink-muted">
@@ -1773,7 +2044,6 @@ export default function App() {
                         </ol>
                       </details>
                     </section>
-                  </div>
                 )}
 
                 {/* Collapsible Event Log — visible in Why / X-Ray Mode */}
@@ -1895,120 +2165,29 @@ export default function App() {
             )}
 
             {tab === "settings" && !pending?.proposal && (
-              <div className="ripple-card mx-auto w-full max-w-3xl space-y-5 rounded-xl p-6 sm:p-8">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
-                      Settings &amp; Privacy
-                    </h1>
-                    <p className="mt-1 text-sm text-ink-muted">
-                      Manage your AI consent, language, active session, and stored account data.
-                    </p>
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium ${
-                      sarvamMode === "live"
-                        ? "border-sage/45 bg-sage-soft text-sage"
-                        : "border-ember/45 bg-[#1D160B] text-ember"
-                    }`}
-                  >
-                    {sarvamMode === "live" ? (
-                      <Wifi className="h-3.5 w-3.5" />
-                    ) : (
-                      <WifiOff className="h-3.5 w-3.5" />
-                    )}
-                    {sarvamMode === "live" ? "Sarvam API: Live" : "Sarvam API: Manual Fallback"}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface-inner px-4 py-3 text-xs">
-                  <div>
-                    <span className="font-medium text-ink">Active Session</span>
-                    <span className="ml-2 text-ink-muted">{userLabel || "Loading…"}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleSwitchAccount}
-                    className="min-h-[34px] rounded-full border border-ember/45 bg-[#1D160B] px-3.5 text-xs font-semibold text-champagne hover:border-ember"
-                  >
-                    Switch / Create Account
-                  </button>
-                </div>
-
-                <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface-inner p-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                  <div className="min-w-0 sm:flex-1">
-                    <p className="text-sm font-semibold text-ink">Preferred Interaction Language</p>
-                    <p className="mt-0.5 leading-relaxed text-ink-muted">
-                      Controls translation and voice cues across your plan and exercise guides (10 Indian languages + English).
-                    </p>
-                  </div>
-                  <select
-                    aria-label="Preferred interaction language"
-                    value={preferredLanguage}
-                    onChange={(e) => handleLanguageChange(e.target.value)}
-                    className="min-h-[40px] w-full shrink-0 rounded-xl border border-hairline bg-canvas px-3 text-xs text-champagne focus:border-ember focus:outline-none sm:w-auto"
-                  >
-                    {languages.map((l) => (
-                      <option key={l.code} value={l.code}>
-                        {l.native} — {l.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface-inner p-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                  <div className="min-w-0 sm:flex-1">
-                    <p className="text-sm font-semibold text-ink">Sarvam AI Consent</p>
-                    <p className="mt-0.5 leading-relaxed text-ink-muted">
-                      {consentAt
-                        ? (() => {
-                            const d = new Date(consentAt);
-                            return Number.isNaN(d.getTime())
-                              ? `Granted at ${consentAt}`
-                              : `Granted on ${d.toLocaleString(undefined, {
-                                  dateStyle: "medium",
-                                  timeStyle: "short",
-                                })}`;
-                          })()
-                        : "Not granted yet (manual mode only)"}
-                    </p>
-                  </div>
-                  {consentAt ? (
-                    <button
-                      type="button"
-                      onClick={handleRevokeConsent}
-                      className="min-h-[40px] w-full shrink-0 rounded-full bg-ember px-5 py-2 text-xs font-semibold text-[#140E05] hover:bg-ember-hover sm:w-auto"
-                    >
-                      Revoke Consent
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConsentOpen(true)}
-                      className="min-h-[40px] w-full shrink-0 rounded-full bg-ember px-5 py-2 text-xs font-semibold text-[#140E05] hover:bg-ember-hover sm:w-auto"
-                    >
-                      Review Consent
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface-inner p-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                  <div className="min-w-0 sm:flex-1">
-                    <p className="text-sm font-semibold text-ink">Data Control</p>
-                    <p className="mt-0.5 leading-relaxed text-ink-muted">
-                      Permanently delete your logged meals, workouts, plans, and stored account data.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleDeleteAll}
-                    className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center gap-2 rounded-full border border-danger/45 bg-danger/10 px-5 py-2 text-xs font-semibold text-danger hover:bg-danger/20 sm:w-auto"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete All My Data
-                  </button>
-                </div>
-              </div>
+              <ProfileView
+                userLabel={userLabel ?? ""}
+                preferredLanguage={preferredLanguage}
+                languages={languages}
+                consentAt={consentAt}
+                sarvamMode={sarvamMode}
+                painRegions={planBundle?.plan.workout.pain_regions ?? []}
+                onProfileSaved={({ label, preferredLanguage: lang, planBundle: nextPlan }) => {
+                  setUserLabel(label);
+                  setPreferredLanguage(lang);
+                  setPlanBundle(nextPlan);
+                  setSnapshotHash(nextPlan.snapshot_hash);
+                }}
+                onPainCleared={(nextPlan) => {
+                  setPlanBundle(nextPlan);
+                  setSnapshotHash(nextPlan.snapshot_hash);
+                }}
+                onLanguageChange={handleLanguageChange}
+                onReviewConsent={() => setConsentOpen(true)}
+                onRevokeConsent={handleRevokeConsent}
+                onSwitchAccount={handleSwitchAccount}
+                onDeleteAll={handleDeleteAll}
+              />
             )}
 
             {/* Persistent Opaque Bottom Voice / Text Input Dock (hidden on Settings) */}
@@ -2018,6 +2197,9 @@ export default function App() {
                   transcript={transcript}
                   onTranscriptChange={setTranscript}
                   onParse={handleParse}
+                  onQuickRipple={(body, label) => void triggerQuickRipple(body, label)}
+                  onOpenCheckInCall={() => setCheckinOpen(true)}
+                  expandTextSignal={expandTextSignal}
                   parsing={parsing}
                   disabled={sessionState !== "ready" || sarvamMode === "degraded_manual"}
                   showChips={tab === "living" && !pending?.proposal}
