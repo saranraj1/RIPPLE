@@ -566,16 +566,24 @@ async def parse_document(
             detail={"message": "Could not extract meal items right now.", "fallback": "manual"},
         ) from exc
     if not ext["ok"] or ext["proposal"] is None:
+        from app.nutrition.recommendations import suggest_mess_addons
+
+        mess_addons = await run_in_threadpool(suggest_mess_addons, db, user.id, set())
         return {
             "status": "parsed_only",
             "document_job_id": doc_res["job_id"],
             "raw_text": extracted_text,
             "nutrition_label": nutrition_label,
+            "mess_addons": mess_addons,
             "error": ext.get("error"),
             "fallback": "manual",
         }
     proposal: RippleExtractionProposal = ext["proposal"]
     resolved = await resolve_meal_items(db, [m.model_dump() for m in proposal.meal_items])
+    existing_ids = {r.get("food_id") for r in resolved if r.get("food_id")}
+    from app.nutrition.recommendations import suggest_mess_addons
+
+    mess_addons = await run_in_threadpool(suggest_mess_addons, db, user.id, existing_ids)
     interp = Interpretation(
         id=f"int_{uuid.uuid4().hex[:16]}",
         user_id=user.id,
@@ -593,9 +601,11 @@ async def parse_document(
     return {
         "interpretation_id": interp.id,
         "status": "pending",
+        "kind": "menu",
         "document_job_id": doc_res["job_id"],
         "raw_text": extracted_text,
         "nutrition_label": nutrition_label,
+        "mess_addons": mess_addons,
         "proposal": proposal.model_dump(),
         "resolved_meals": resolved,
         "needs_clarification": proposal.needs_clarification,

@@ -3,7 +3,9 @@ import {
   Activity,
   BarChart3,
   Calendar,
+  Check,
   CheckCircle2,
+  Copy,
   Database,
   Dumbbell,
   Flame,
@@ -173,6 +175,66 @@ export default function App() {
   });
   const [highlightRippleStrip, setHighlightRippleStrip] = useState(false);
   const highlightTimerRef = useRef<number | null>(null);
+  const [copyPlanState, setCopyPlanState] = useState<"idle" | "copied" | "error">("idle");
+  const copyPlanTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyPlanTimerRef.current) window.clearTimeout(copyPlanTimerRef.current);
+    };
+  }, []);
+
+  const handleCopyPlan = async () => {
+    const p = planBundle?.plan;
+    if (!p) return;
+    const tone =
+      p.readiness.level === "red"
+        ? "Recovery day"
+        : p.readiness.level === "amber"
+        ? "Easy evening"
+        : "Normal day";
+    const lines: string[] = [
+      `RIPPLE Plan — ${tone}`,
+      "",
+      `Workout: ${p.workout.focus} (${Math.round(p.workout.estimated_min)} min)`,
+    ];
+    for (const ex of p.workout.items) {
+      lines.push(`• ${ex.name} — ${ex.sets} × ${ex.reps}`);
+    }
+    if (p.workout.pain_regions && p.workout.pain_regions.length > 0) {
+      lines.push(`Protecting: ${p.workout.pain_regions.join(", ")} — aggravating moves skipped.`);
+    }
+    const mealItems = p.dinner.items ?? [];
+    lines.push("");
+    lines.push(`Tonight's dinner (approx ₹${Math.round(p.dinner.approx_price_inr)}):`);
+    if (mealItems.length > 0) {
+      for (const item of mealItems) {
+        lines.push(`• ${item.name} (approx ₹${Math.round(item.approx_price_inr)})`);
+      }
+    } else {
+      lines.push("• No matching items inside current budget.");
+    }
+    lines.push("");
+    lines.push("Made with RIPPLE");
+
+    const text = lines.join("\n");
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error("Clipboard unavailable");
+      }
+      setCopyPlanState("copied");
+      setStatusMsg("Copied — paste into WhatsApp or Notes.");
+    } catch {
+      setCopyPlanState("error");
+      setStatusMsg("Could not copy automatically — clipboard permission blocked.");
+    }
+    if (copyPlanTimerRef.current) window.clearTimeout(copyPlanTimerRef.current);
+    copyPlanTimerRef.current = window.setTimeout(() => {
+      setCopyPlanState("idle");
+    }, 2500);
+  };
 
   const dismissWelcome = (mode: "demo" | "onboarding") => {
     try {
@@ -912,6 +974,7 @@ export default function App() {
                 }
                 resolvedMeals={pending.resolved_meals}
                 nutritionLabel={pending.nutrition_label}
+                messAddons={pending.mess_addons}
                 rawText={pending.raw_text}
                 latencyMs={pending.latency_ms}
                 onConfirm={handleConfirm}
@@ -955,7 +1018,7 @@ export default function App() {
                       </p>
                     </div>
 
-                    {/* Simulate + Show Reasoning Toggle (Check-In Call lives in the calm bottom dock) */}
+                    {/* Simulate + Copy Plan + Show Reasoning Toggle (Check-In Call lives in the calm bottom dock) */}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -964,6 +1027,30 @@ export default function App() {
                         className="inline-flex min-h-[36px] items-center rounded-md bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-inner disabled:opacity-50"
                       >
                         Simulate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyPlan}
+                        disabled={!planBundle}
+                        aria-label="Copy today's plan as plain text"
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                          copyPlanState === "copied"
+                            ? "bg-sage-soft text-sage"
+                            : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
+                        }`}
+                      >
+                        {copyPlanState === "copied" ? (
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>
+                          {copyPlanState === "copied"
+                            ? "Copied"
+                            : copyPlanState === "error"
+                            ? "Copy blocked"
+                            : "Copy plan"}
+                        </span>
                       </button>
                       <button
                         type="button"

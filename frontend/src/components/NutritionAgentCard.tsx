@@ -92,6 +92,13 @@ export const NutritionAgentCard: React.FC = () => {
         </button>
       </form>
 
+      {busy && (
+        <p className="mt-3 flex items-center gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs text-ink-muted">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-ember" />
+          <span>Thinking… usually takes 4–7 seconds.</span>
+        </p>
+      )}
+
       {error && (
         <p className="mt-3 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>
       )}

@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  MessAddonSuggestion,
   NutritionLabelParsed,
   NutritionLabelProposal,
   ResolvedMealItem,
@@ -19,6 +20,7 @@ interface Props {
   proposal: RippleExtractionProposal;
   resolvedMeals?: ResolvedMealItem[];
   nutritionLabel?: NutritionLabelParsed | null;
+  messAddons?: MessAddonSuggestion[];
   rawText: string;
   latencyMs: number;
   onConfirm: (
@@ -33,6 +35,7 @@ export const ConfirmCard: React.FC<Props> = ({
   proposal,
   resolvedMeals,
   nutritionLabel,
+  messAddons,
   rawText,
   latencyMs,
   onConfirm,
@@ -235,6 +238,32 @@ export const ConfirmCard: React.FC<Props> = ({
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-ember" />
           <span>{liveMacroCheck.warning_message}</span>
+        </div>
+      )}
+
+      {/* Hostel mess cheapest protein add-ons (deterministic, from user local prices) */}
+      {messAddons && messAddons.length > 0 && !labelState && (
+        <div className="mb-3 rounded-xl border border-hairline bg-surface px-3.5 py-3">
+          <p className="text-[11px] font-medium text-ink-muted">
+            Keep your mess meal — cheapest protein add-ons (from your local prices):
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {messAddons.slice(0, 3).map((addon) => (
+              <span
+                key={addon.food_id}
+                className="inline-flex items-center rounded-lg bg-surface-inner px-2.5 py-1 text-xs text-ink tabular-nums"
+                title={addon.note}
+              >
+                <span className="font-medium">{addon.name}</span>
+                <span className="ml-1.5 text-ink-muted">
+                  · ≈₹{Math.round(addon.approx_price_inr)} · ~{addon.protein_g}g protein
+                </span>
+              </span>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[10px] text-ink-muted">
+            Approx local prices — editable anytime in Nutrition.
+          </p>
         </div>
       )}
 

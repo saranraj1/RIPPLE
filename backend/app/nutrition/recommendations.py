@@ -414,3 +414,97 @@ def suggest_day_meals(
             f"₹{safe_lunch:.0f} lunch · ₹{safe_dinner:.0f} dinner (dinner adapts live)."
         ),
     }
+
+
+def suggest_mess_addons(
+    db: Session,
+    user_id: str,
+    existing_food_ids: set[str] | None = None,
+    max_price_inr: float = 30.0,
+    limit: int = 3,
+) -> list[dict[str, Any]]:
+    """Rank lowest-cost protein add-ons to complement a scanned hostel mess menu.
+
+    Strictly honors diet_type (normalizing 'veg' -> 'vegetarian', fail-closed on unknown),
+    allergens, UserFoodPriceOverride, and NULL != 0 (never treats NULL protein_g as 0).
+    """
+    from app.db.models import Profile
+
+    if limit <= 0:
+        return []
+    profile = db.get(Profile, user_id)
+    diet = normalize_diet_type(profile.diet_type if profile else "eggetarian")
+    if diet not in KNOWN_DIET_TYPES:
+        return []
+    allergen_set = {
+        a.lower().strip()
+        for a in json.loads((profile.allergens_json if profile else "[]") or "[]")
+        if a
+    }
+    excluded = {fid for fid in (existing_food_ids or set()) if fid}
+    price_overrides = user_price_map(db, user_id)
+
+    protein_by_food: dict[str, float | None] = {
+        row.food_id: row.per_100g
+        for row in db.scalars(
+            select(FoodNutrient).where(FoodNutrient.nutrient_code == "protein_g")
+        ).all()
+    }
+
+    candidates: list[tuple[float, float, str, dict[str, Any]]] = []
+    for f in db.scalars(select(Food)).all():
+        if f.id in excluded:
+            continue
+        p_raw = price_overrides.get(f.id, f.approx_price_inr)
+        if p_raw is None or not math.isfinite(float(p_raw)) or float(p_raw) <= 0:
+            continue
+        price = float(p_raw)
+
+        # Strict NULL != 0: skip foods whose protein_g is NULL or non-positive
+        per_100g = protein_by_food.get(f.id)
+        if per_100g is None or not math.isfinite(float(per_100g)):
+            continue
+        protein_g = (float(per_100g) * float(f.grams_per_unit)) / 100.0
+        if protein_g <= 0:
+            continue
+
+        tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
+        if diet == "vegan" and ({"egg", "meat", "dairy"} & tags):
+            continue
+        if diet == "vegetarian" and ({"egg", "meat"} & tags):
+            continue
+        if diet == "eggetarian" and "meat" in tags:
+            continue
+        if allergen_set & tags:
+            continue
+
+        ratio = protein_g / price
+        candidates.append(
+            (
+                price,
+                ratio,
+                f.id,
+                {
+                    "food_id": f.id,
+                    "name": f.name,
+                    "approx_price_inr": round(price, 1),
+                    "serving_unit": f.serving_unit,
+                    "protein_g": round(protein_g, 1),
+                    "protein_per_inr": round(ratio, 3),
+                    "note": "Approximate price — user editable.",
+                },
+            )
+        )
+
+    if not candidates:
+        return []
+
+    budget_cap = float(max_price_inr) if math.isfinite(max_price_inr) and max_price_inr > 0 else 30.0
+    affordable = [c for c in candidates if c[0] <= budget_cap]
+    pool = affordable if affordable else candidates
+    # If nothing fits max_price_inr, still surface the real lowest-cost options ranked by protein/rupee
+    if affordable:
+        pool.sort(key=lambda c: (-c[1], c[2]))
+    else:
+        pool.sort(key=lambda c: (c[0], -c[1], c[2]))
+    return [c[3] for c in pool[:limit]]

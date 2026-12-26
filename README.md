@@ -4,18 +4,26 @@ Your day changes. Your fitness plan adapts.
 
 [![Live on Render](https://img.shields.io/badge/Live-Render-46E3B7?style=flat-square&logo=render&logoColor=0c0c0b)](https://ripple-hj5b.onrender.com)
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/pytest-93%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
+[![Tests](https://img.shields.io/badge/pytest-96%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
 [![Engine Eval](https://img.shields.io/badge/engine%20eval-50%2F50-E89A3C?style=flat-square)](scripts/eval_ripple_engine.py)
 [![Languages](https://img.shields.io/badge/languages-10%20Indian-F2F0EC?style=flat-square)](https://ripple-hj5b.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
-
-![RIPPLE intro animation](docs/screenshots/ripple-demo.gif)
 
 <p align="center"><img src="docs/screenshots/mobile-showcase.jpg" alt="RIPPLE on mobile: welcome, living plan, train, nutrition, and profile" /></p>
 
 [Open the live app](https://ripple-hj5b.onrender.com) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Why RIPPLE matters](#why-ripple-matters) · [How Sarvam is used](#how-sarvam-is-used) · [Architecture](#architecture)
 
-RIPPLE is a personal fitness system built for the Sarvam AI Year-End Hackathon (Track 02: Hit the Gym). Like a mother who notices you slept poorly, stretches ₹180 into nourishing food, and adjusts today without lecturing you, RIPPLE adapts your workout and meals together whenever real life changes.
+RIPPLE is a personal fitness system built for the Sarvam AI Year-End Hackathon (Track 02: Hit the Gym). It connects your sleep, pain, time, and Indian rupee food budget so one small update adjusts both your workout and meals safely.
+
+Most New Year gym resolutions don't die on Day 1. They die on Day 9 — after a 5-hour-sleep night, a sore shoulder, and ₹70 left for dinner. RIPPLE is built for Day 9.
+
+## On a bad day (5h sleep · shoulder hurts · ₹70 left)
+
+| Situation | Typical AI fitness app | RIPPLE |
+| :--- | :--- | :--- |
+| **Workout** | Keeps pushing saved bench press and *"beat last week!"* | Protects your shoulder (`R8 > R11`) and trims load for low sleep |
+| **Missing food data** | Guesses `0` or invents a deficiency | Stays **`Unknown`** and blocks fake claims (`R10`) |
+| **Dinner** | ₹400 Western bowl or ignores your wallet | Fits **₹70** around hostel foods you can actually get |
 
 ## Problem statement
 
@@ -35,8 +43,6 @@ He speaks one sentence into RIPPLE: *"Slept only 5 hours, legs romba sore. Today
 | State safety | Pending proposal only | Updated only after Arun clicks Confirm & Replan (`ConfirmCard`) |
 | Explanation | Text summary | Inspectable diff plus optional cached Tamil audio playback (`Bulbul v3`) |
 
-The same daily care works for young IT professionals juggling late shifts on a PG budget, and for parents planning nourishing home meals for the whole family without wasting money.
-
 ## What RIPPLE is, and what it is not
 
 | What RIPPLE is | What RIPPLE is not |
@@ -48,20 +54,29 @@ The same daily care works for young IT professionals juggling late shifts on a P
 
 ## Why RIPPLE matters
 
-Most people in Indian hostels, colleges, and early-career jobs quit fitness apps for three practical reasons.
+Most people in Indian hostels and colleges quit fitness apps for three practical reasons.
 
 - **Workout and diet tabs ignore each other.** Changing today's workout time or sleep leaves the meal plan untouched. RIPPLE routes readiness, time, budget, and pain through one shared context snapshot so both domains adjust together.
 - **LLM-only fitness bots invent numbers and unsafe swaps.** A language model should not decide calories, sets, or pain exclusions. In RIPPLE, Sarvam handles language, voice, OCR, and triage. Deterministic Python rules (`R1` to `R11`) and strict Pydantic v2 validation (`extra="forbid"`) calculate nutrition and pick exercises. Pain (`R8`) always overrides user preferences (`R11`).
-- **Missing logs get treated as zero, and Western meal prices break on a hostel budget.** RIPPLE keeps `NULL` distinct from `0`, separates today's mass coverage from 7-day logging completeness, marks B12 and Vitamin D as not assessable from food logs, and optimizes around a default ₹180/day split (₹45 breakfast, ₹65 lunch, ₹70 dinner) with per-user editable prices.
+- **Generic apps waste the food you already paid for.** You already paid for hostel mess food. Snap the menu and RIPPLE suggests the cheapest protein add-on from your local prices instead of telling you to throw the meal away. Missing nutrients stay `NULL`, never `0`. B12 and Vitamin D stay marked not assessable from food logs.
+
+## Early feedback & what we changed
+
+- **What clicked:** Friends highlighted how adapting both **meal budget** and **time constraints** together feels practical for real days.
+- **What we fixed from feedback:**
+  - *Too much data on screen* → shifted to calm progressive disclosure (`Today's Move` + `Tonight's Meal` first, full day & reasoning behind a tap).
+  - *Felt like a chatbot / unclear chatbox* → switched to 1-tap situation chips + voice primary, with `Type instead` tucked underneath.
+  - *Needed profile control* → added an editable `Profile` tab (`PATCH /api/me/profile`) with live plan recalculation.
+  - *Gym & UI polish* → restored `Arun` demo greeting, added readiness-aware `"Last time"` cues on Train, fixed the Exercise Guide React warning, and cleared bottom-dock padding.
 
 ## Try it in 60 seconds
 
-1. Open [ripple-hj5b.onrender.com](https://ripple-hj5b.onrender.com) and click **Try Demo** to load Arun (his synthetic 7-day history is clearly labeled).
+1. Open [ripple-hj5b.onrender.com](https://ripple-hj5b.onrender.com) and click **Try Arun's Demo** to load Arun (his synthetic 7-day history is clearly labeled).
 2. Open the **What-If Simulator** from the Living Plan and click **`5h sleep · 30m · ₹60`**. Watch workout duration and dinner adapt together with zero database writes.
 3. Click **`Hostel no-gym (R3)`** to see gym-only exercises swap to home options, or **`Veg recovery day`** to test vegetarian normalization.
-4. Type **`Switch to Hindi`** or **`Switch to English`** in the composer bar. It switches languages immediately with zero LLM call.
+4. Tap **`Type instead`** in the bottom dock and type **`Switch to Hindi`** or **`Switch to English`**. It switches languages immediately with zero LLM call.
 5. Flag shoulder pain and confirm. `R8` forces conservative recovery and excludes aggravating exercises, even if a press movement is saved as a preferred exercise (`R11`).
-6. Open **Nutrition** to inspect `NULL != 0` lower-bound totals, mass coverage %, the `R10` honesty gate on Gap Rescue, and editable local food prices.
+6. Open **Nutrition** to inspect `NULL != 0` lower-bound totals, mass coverage %, the `R10` honesty gate on Gap Rescue, editable local food prices, and **Upload menu / label** for mess menu add-ons and nutrition labels.
 7. Optional: accept Sarvam consent to parse Tanglish text/voice (`ConfirmCard` shows the real Sarvam 105B response latency when live) or click **Listen** for cached Tamil audio.
 
 ## Screens
@@ -114,30 +129,43 @@ Most people in Indian hostels, colleges, and early-career jobs quit fitness apps
 
 ## How Sarvam is used
 
-Sarvam products are split below into live in-app API integrations and external Studio/Companion proofs. Voice and text leave the server only after explicit user consent.
+One Tanglish voice update flows through RIPPLE like this. Voice and text leave the server only after user consent.
 
-### Live in-app API integrations
+```mermaid
+flowchart LR
+    V["Saaras v4<br/>hears voice"] --> P["Prism<br/>checks pain risk"]
+    P --> L["Sarvam 105B<br/>structured JSON"]
+    L --> T["Transliterate<br/>food fallback"]
+    T --> R["Plain Python<br/>R1-R11, NULL != 0"]
+    R --> C["ConfirmCard<br/>user gate"]
+    C --> M["Mayura<br/>translates"]
+    M --> B["Bulbul v3<br/>speaks back"]
+```
 
-| Product | Module / Route | Where it runs in the UI | Fallback when unconfigured |
+### Live in-app API
+
+| Product | Module / Route | Job in RIPPLE | Fallback when off |
 | :--- | :--- | :--- | :--- |
-| Sarvam 105B | `sarvam/llm.py`, `interpret/extraction.py`, `interpret/onboarding.py` | Living Plan parser and 1-sentence onboarding | Manual form entry |
-| Saaras v4 | `sarvam/stt.py`, `POST /api/voice/transcribe` | Sticky `MicBar` push-to-talk (codemix STT) | Text input |
-| Bulbul v3 (+ optional voice clone) | `sarvam/tts.py`, `POST /api/tts` | Plan Diff Listen, Exercise Guide, Coach cues (SHA-256 cached) | On-screen text / `bulbul:v3` fallback |
-| Mayura Translate | `sarvam/translate.py`, `POST /api/tts`, `POST /api/progress/recap` | Settings 10-language selector | Original English/Tamil text |
-| Transliterate | `sarvam/transliterate.py`, `POST /api/interpret` | Tamil-to-Latin fallback during food matching | Exact + RapidFuzz catalog match |
-| Document AI | `sarvam/doc_ai.py`, `POST /api/document/parse` | Nutrition -> Scan Menu / Label into `ConfirmCard` | Quick food search / paste |
-| Dictate | `sarvam/dictate.py`, `POST /api/voice/dictate` | Onboarding Dictate and Train Mid-Workout Coach | Text input |
-| Sarvam Prism | `sarvam/prism.py`, `POST /api/triage/prism` | Mid-Workout Voice Coach safety and urgency triage | Deterministic keyword triage |
-| Token Factory | `sarvam/token_factory.py`, `POST /api/progress/recap` | Progress -> Weekly Recap Brief (`glm5.3-flash`) | Deterministic SQLite recap |
-| Voice Agents (Samvaad) | `sarvam/voice_agent.py`, `/api/checkin/agent/*` | Check-In Call (`HMAC-SHA256` webhook stages pending `Interpretation`) | In-app 3-turn Saaras v4 / Bulbul v3 loop |
-| Managed Agents | `sarvam/managed_agent.py`, `POST /api/nutrition/ask-agent` | Nutrition -> Ask Nutrition & Safety Agent (read-only SSE Q&A) | Deterministic Gap Rescue notice |
+| Sarvam 105B | `sarvam/llm.py`, `interpret/extraction.py` | parses Tanglish updates into JSON | Manual form entry |
+| Saaras v4 | `sarvam/stt.py`, `POST /api/voice/transcribe` | hears Tamil-English voice | Text input |
+| Sarvam Prism | `sarvam/prism.py`, `POST /api/triage/prism` | checks pain risk and urgency | Keyword safety check |
+| Transliterate | `sarvam/transliterate.py`, `POST /api/interpret` | converts Tamil script for food lookup | Fuzzy catalog match |
+| Mayura Translate | `sarvam/translate.py`, `POST /api/tts` | translates replies in 10 languages | Original English/Tamil |
+| Bulbul v3 | `sarvam/tts.py`, `POST /api/tts` | speaks summaries and cues (cached WAV) | On-screen text |
+| Document AI | `sarvam/doc_ai.py`, `POST /api/document/parse` | reads menus and nutrition labels | Quick food search |
+| Dictate | `sarvam/dictate.py`, `POST /api/voice/dictate` | captures workout and onboarding voice | Text input |
+| Token Factory | `sarvam/token_factory.py`, `POST /api/progress/recap` | writes weekly recap (`glm5.3-flash`) | SQLite recap |
+| Voice Agents (Samvaad) | `sarvam/voice_agent.py`, `/api/checkin/agent/*` | handles check-in call webhooks | In-app 3-turn loop |
+| Managed Agents | `sarvam/managed_agent.py`, `POST /api/nutrition/ask-agent` | answers read-only food questions | Deterministic notice |
 
-### Studio and companion proofs
+### Studio and companion proof
 
 | Product | What it produced | Proof |
 | :--- | :--- | :--- |
 | Content Studio (`Bulbul v4 Flash`, 48 kHz) | 37.0s Tamil-English demo voiceover (`Kavya`, 494 chars) | [Screenshot](docs/screenshots/content-studio-tts.png) |
-| Cowork (`ripple-nutrition-method`) | Companion research agent referencing `README.md` and `foods_seed.json` under `NULL != 0` and `R10` rules | [Screenshot](docs/screenshots/cowork-agent.png) |
+| Cowork (`ripple-nutrition-method`) | Companion agent backed by [read-only tool contract](docs/cowork-tool.md) (zero database writes) | [Screenshot](docs/screenshots/cowork-agent.png) |
+
+**Checked for real, not just mocked:** [`scripts/sarvam_live_check.py`](scripts/sarvam_live_check.py) hits each configured module directly (reusing Bulbul v3's fresh WAV in memory to test Saaras v4 and Dictate) and writes [`sarvam_live_check.json`](scripts/smoke_out/sarvam_live_check.json) with zero secrets logged. Latest local run: **9/11** passed live (`105B` 670.5 ms, `Prism` 127.2 ms, `Mayura` 788.0 ms, `Transliterate` 660.9 ms, `Bulbul v3` 735.1 ms, `Saaras v4` 226.2 ms, `Dictate` 303.9 ms, `Token Factory` 622.3 ms, `Managed Agent` 6741.0 ms); **2** skipped honestly (`Document AI`: Pillow unavailable in venv, `Voice Agents`: external webhook flow).
 
 ## Architecture
 

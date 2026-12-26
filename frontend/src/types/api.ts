@@ -175,6 +175,16 @@ export interface NutritionLabelParsed {
   requires_confirmation: boolean;
 }
 
+export interface MessAddonSuggestion {
+  food_id: string;
+  name: string;
+  approx_price_inr: number;
+  serving_unit: string;
+  protein_g: number;
+  protein_per_inr: number;
+  note: string;
+}
+
 export interface InterpretResponse {
   interpretation_id: string;
   status: "pending" | "failed" | "parsed_only";
@@ -183,6 +193,7 @@ export interface InterpretResponse {
   error?: string;
   raw_text: string;
   nutrition_label?: NutritionLabelParsed | null;
+  mess_addons?: MessAddonSuggestion[];
   proposal?: RippleExtractionProposal;
   resolved_meals?: ResolvedMealItem[];
   needs_clarification?: string[];
