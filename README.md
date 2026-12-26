@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
 
-**Live App:** https://ripple-hj5b.onrender.com · **11 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **Docker + CI Verified**
+**Live App:** https://ripple-hj5b.onrender.com · **12 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **Docker + CI Verified**
 
 RIPPLE is an adaptive, context-aware personal fitness intelligence system built for the **Sarvam AI Year-End Hackathon (Track 02: Hit the Gym)**. It coordinates nutrition, exercise, and recovery through one evolving `ContextSnapshot` and speaks natural Tamil-English (Tanglish).
 
@@ -27,7 +27,7 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 | Typical Fitness AI / Tracker | RIPPLE |
 | :--- | :--- |
 | Separate **Workout** & **Diet** tabs that don't talk to each other | **Cross-domain causal rippling:** one sentence (*"5h sleep, legs sore, 30 min, ₹70 dinner"*) bends **both** workout and meal plan from one `ContextSnapshot` SHA-256 hash |
-| LLM writes calories, workouts & DB state directly (hallucinations, unsafe swaps) | **AI understands, deterministic Python decides:** 10 Sarvam products handle voice, OCR, transliteration, triage & speech; Pydantic v2 (`extra="forbid"`), `ConfirmCard` (`Explicit` / `Interpreted` / `Clarify`), and rules **`R1–R11`** control every mutation — **pain (`R8`) always overrides preferences (`R11`)** |
+| LLM writes calories, workouts & DB state directly (hallucinations, unsafe swaps) | **AI understands, deterministic Python decides:** 12 Sarvam products handle voice, OCR, transliteration, triage, research & speech; Pydantic v2 (`extra="forbid"`), `ConfirmCard` (`Explicit` / `Interpreted` / `Clarify`), and rules **`R1–R11`** control every mutation — **pain (`R8`) always overrides preferences (`R11`)** |
 | Treats missing logs/nutrients as `0` and assumes Western meal prices | **Epistemic honesty + India reality:** `NULL ≠ 0` (today's mass coverage % kept separate from 7d logging completeness), B12/Vit D never falsely diagnosed, and **`₹180/day` (`₹45 / ₹65 / ₹70`) hostel/mess optimization** with editable local prices |
 
 ---
@@ -75,8 +75,11 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 | **Token Factory** | Live | `sarvam/token_factory.py` · `POST /api/progress/recap` | Progress → **Weekly Recap Brief** | Deterministic SQLite recap |
 | **Voice Agents (Samvaad)** | Live | `sarvam/voice_agent.py` · `GET /api/checkin/agent/status`, `GET /api/checkin/agent/interactions`, `POST /api/checkin/agent/webhook` | Check-In Call (`+918064277186` live line, `Arun`, EN / தமிழ் / हि; `HMAC-SHA256` webhook → `pending` `Interpretation`) | In-app 3-turn Saaras v4 / Bulbul v3 loop |
 | **Content Studio** | Live (Studio) | Indus Studio dashboard (`Text to Speech` · `Bulbul v4 Flash`, **48 kHz**) | 37.0s Tamil-English demo voiceover (**Kavya**, 494 chars) — [proof](docs/screenshots/content-studio-tts.png) | On-screen captions / demo script |
+| **Cowork** | Live (Studio / Cowork) | Indus Cowork Work Agent (`ripple` · **RIPPLE Nutrition & Safety Research Agent**, skill `ripple-nutrition-method`, KB: `README.md`, `foods_seed.json`, `DOC-20220614-WA0002_-1.pdf`) | Research & safety check enforcing `NULL != 0`, `R10` honesty gate, B12/Vit D limits, `₹180/day` (`₹45 / ₹65 / ₹70`) split & diet/allergen safety — [proof](docs/screenshots/cowork-agent.png) | In-app deterministic planner & Gap Rescue |
 
-![Sarvam Content Studio — RIPPLE Tanglish Demo Voiceover](docs/screenshots/content-studio-tts.png)
+| Content Studio (Tanglish Demo Voiceover) | Cowork (RIPPLE Nutrition & Safety Research Agent) |
+| :---: | :---: |
+| ![Sarvam Content Studio — RIPPLE Tanglish Demo Voiceover](docs/screenshots/content-studio-tts.png) | ![Sarvam Cowork — RIPPLE Nutrition & Safety Research Agent](docs/screenshots/cowork-agent.png) |
 
 ---
 
