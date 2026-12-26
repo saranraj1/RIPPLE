@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Bone, Calendar, Check, ChevronDown, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
+import { Bone, Calendar, Camera, Check, ChevronDown, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
   copyPreviousMeals,
   fetchEnergyMetrics,
@@ -23,6 +23,7 @@ import type {
   InterpretResponse,
   NutritionAssessmentResponse,
   NutritionDayResponse,
+  NutritionLabelParsed,
   PlanBundle,
 } from "../types/api";
 
@@ -89,6 +90,7 @@ export const NutritionView: React.FC<Props> = ({
   onMealLogged,
 }) => {
   const docInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const loadIdRef = useRef(0);
   const activityReqIdRef = useRef(0);
   const mountedRef = useRef(true);
@@ -101,6 +103,7 @@ export const NutritionView: React.FC<Props> = ({
   }, []);
   const [docBusy, setDocBusy] = useState(false);
   const [docNote, setDocNote] = useState<string | null>(null);
+  const [docLabel, setDocLabel] = useState<NutritionLabelParsed | null>(null);
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
   const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
   const [gapRescue, setGapRescue] = useState<GapRescueResponse | null>(null);
@@ -500,10 +503,14 @@ export const NutritionView: React.FC<Props> = ({
                 }
                 setDocBusy(true);
                 setError(null);
+                setDocLabel(null);
                 setDocNote("Scanning menu or label…");
                 try {
                   const res = await parseDocumentMenu(file, preferredLanguage);
                   if (!mountedRef.current) return;
+                  if (res.nutrition_label) {
+                    setDocLabel(res.nutrition_label);
+                  }
                   if (res.status === "pending" && res.proposal) {
                     setDocNote(null);
                     onDocumentParsed?.(res);
@@ -532,6 +539,67 @@ export const NutritionView: React.FC<Props> = ({
                 }
               }}
             />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (!hasConsent) {
+                  onRequireConsent?.();
+                  return;
+                }
+                if (file.size > 10 * 1024 * 1024) {
+                  setDocNote("Photo exceeds 10 MB limit. Try a smaller image.");
+                  return;
+                }
+                setDocBusy(true);
+                setError(null);
+                setDocLabel(null);
+                setDocNote("Scanning captured photo…");
+                try {
+                  const res = await parseDocumentMenu(file, preferredLanguage);
+                  if (!mountedRef.current) return;
+                  if (res.nutrition_label) {
+                    setDocLabel(res.nutrition_label);
+                  }
+                  if (res.status === "pending" && res.proposal) {
+                    setDocNote(null);
+                    onDocumentParsed?.(res);
+                  } else if (res.status === "parsed_only") {
+                    setDocNote("Photo read complete. Review extracted values above before logging.");
+                  } else {
+                    setDocNote(res.error || "No food text found in photo. Try clearer lighting.");
+                  }
+                } catch (err) {
+                  if (!mountedRef.current) return;
+                  setDocNote(
+                    err instanceof Error ? err.message : "Could not parse photo. Try again."
+                  );
+                } finally {
+                  if (mountedRef.current) setDocBusy(false);
+                }
+              }}
+            />
+            <button
+              type="button"
+              disabled={docBusy || sarvamMode === "degraded_manual"}
+              onClick={() => {
+                if (!hasConsent) {
+                  onRequireConsent?.();
+                  return;
+                }
+                cameraInputRef.current?.click();
+              }}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
+            >
+              <Camera className="h-3.5 w-3.5 text-ember" />
+              Snap with camera
+            </button>
             <button
               type="button"
               disabled={docBusy || sarvamMode === "degraded_manual"}
@@ -613,6 +681,33 @@ export const NutritionView: React.FC<Props> = ({
             />
           </div>
         </div>
+
+        {docLabel && (
+          <div className="mt-3 rounded-xl border border-hairline bg-surface-inner p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-ink">
+                Detected Nutrition Facts{docLabel.facts.product_name ? `: ${docLabel.facts.product_name}` : ""}{" "}
+                <span className="font-normal text-ink-muted">({docLabel.facts.basis.replace("_", " ")})</span>
+              </span>
+              <span className="rounded-full bg-canvas px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+                Review only · not auto-logged
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <div><span className="text-ink-muted">kcal</span><p className="font-bold text-ink tabular-nums">{docLabel.facts.kcal ?? "—"}</p></div>
+              <div><span className="text-ink-muted">Protein</span><p className="font-bold text-ink tabular-nums">{docLabel.facts.protein_g !== null ? `${docLabel.facts.protein_g} g` : "—"}</p></div>
+              <div><span className="text-ink-muted">Carbs</span><p className="font-bold text-ink tabular-nums">{docLabel.facts.carbs_g !== null ? `${docLabel.facts.carbs_g} g` : "—"}</p></div>
+              <div><span className="text-ink-muted">Fat</span><p className="font-bold text-ink tabular-nums">{docLabel.facts.fat_g !== null ? `${docLabel.facts.fat_g} g` : "—"}</p></div>
+              <div><span className="text-ink-muted">Fiber</span><p className="font-bold text-ink tabular-nums">{docLabel.facts.fiber_g !== null ? `${docLabel.facts.fiber_g} g` : "—"}</p></div>
+              <div><span className="text-ink-muted">Sodium</span><p className="font-bold text-ink tabular-nums">{docLabel.facts.sodium_mg !== null ? `${docLabel.facts.sodium_mg} mg` : "—"}</p></div>
+            </div>
+            {docLabel.sanity_check.has_warning && docLabel.sanity_check.warning_message && (
+              <div className="mt-2.5 rounded-lg border border-ember/40 bg-[#1D160B] px-3 py-2 text-[11px] font-medium text-champagne">
+                {docLabel.sanity_check.warning_message}
+              </div>
+            )}
+          </div>
+        )}
 
         {docNote && (
           <div className="mt-3 rounded-xl border border-ember/35 bg-[#1D160B] px-3 py-2 text-xs text-champagne">

@@ -4,7 +4,7 @@ Your day changes. Your fitness plan adapts.
 
 [![Live on Render](https://img.shields.io/badge/Live-Render-46E3B7?style=flat-square&logo=render&logoColor=0c0c0b)](https://ripple-hj5b.onrender.com)
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/pytest-82%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
+[![Tests](https://img.shields.io/badge/pytest-86%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
 [![Engine Eval](https://img.shields.io/badge/engine%20eval-50%2F50-E89A3C?style=flat-square)](scripts/eval_ripple_engine.py)
 [![Languages](https://img.shields.io/badge/languages-10%20Indian-F2F0EC?style=flat-square)](https://ripple-hj5b.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
@@ -207,7 +207,7 @@ cd backend
 
 ### Runtime verification
 
-- Backend `pytest`: **82 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
+- Backend `pytest`: **86 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
 - Frontend build: `tsc -b && vite build` clean (`0` TypeScript errors).
 - GitHub Actions CI: all 3 jobs green (`Backend Tests`, `Frontend Typecheck & Build`, `Docker Image Build Check`).
 - Live deployment: `https://ripple-hj5b.onrender.com/api/health` returned `{"status": "ok", "sarvam_mode": "live"}`.

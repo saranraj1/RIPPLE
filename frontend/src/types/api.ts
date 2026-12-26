@@ -126,12 +126,36 @@ export interface ResolvedMealItem {
   }[];
 }
 
+export interface NutritionLabelParsed {
+  facts: {
+    product_name: string | null;
+    basis: "per_100g" | "per_serving" | "unknown";
+    serving_size_g: number | null;
+    kcal: number | null;
+    protein_g: number | null;
+    carbs_g: number | null;
+    fat_g: number | null;
+    fiber_g: number | null;
+    sugar_g: number | null;
+    sodium_mg: number | null;
+  };
+  sanity_check: {
+    estimated_kcal: number | null;
+    printed_kcal: number | null;
+    divergence_pct: number | null;
+    has_warning: boolean;
+    warning_message: string | null;
+  };
+  requires_confirmation: boolean;
+}
+
 export interface InterpretResponse {
   interpretation_id: string;
   status: "pending" | "failed" | "parsed_only";
   fallback?: "manual";
   error?: string;
   raw_text: string;
+  nutrition_label?: NutritionLabelParsed | null;
   proposal?: RippleExtractionProposal;
   resolved_meals?: ResolvedMealItem[];
   needs_clarification?: string[];

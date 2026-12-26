@@ -486,6 +486,9 @@ async def parse_document(
         ) from exc
 
     extracted_text = doc_res["text"][:2000]
+    from app.interpret.nutrition_label import parse_nutrition_label_text
+
+    nutrition_label = parse_nutrition_label_text(extracted_text)
     try:
         ext = await extract_proposal(extracted_text)
     except SarvamQuotaError as exc:
@@ -503,6 +506,7 @@ async def parse_document(
             "status": "parsed_only",
             "document_job_id": doc_res["job_id"],
             "raw_text": extracted_text,
+            "nutrition_label": nutrition_label,
             "error": ext.get("error"),
             "fallback": "manual",
         }
@@ -527,6 +531,7 @@ async def parse_document(
         "status": "pending",
         "document_job_id": doc_res["job_id"],
         "raw_text": extracted_text,
+        "nutrition_label": nutrition_label,
         "proposal": proposal.model_dump(),
         "resolved_meals": resolved,
         "needs_clarification": proposal.needs_clarification,

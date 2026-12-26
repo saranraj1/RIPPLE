@@ -130,6 +130,7 @@ export default function App() {
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsPlaying, setTtsPlaying] = useState(false);
   const [ttsLabel, setTtsLabel] = useState("Listen · தமிழ்");
+  const [ttsSpeed, setTtsSpeed] = useState<1 | 1.25 | 1.5>(1);
   const [languages, setLanguages] = useState<LanguageOption[]>([
     { code: "ta-IN", label: "Tamil", native: "தமிழ்" },
     { code: "hi-IN", label: "Hindi", native: "हिन्दी" },
@@ -606,6 +607,7 @@ export default function App() {
       });
       if (reqId !== ttsReqIdRef.current) return;
       const audio = new Audio(`data:audio/${res.codec};base64,${res.audio_base64}`);
+      audio.playbackRate = ttsSpeed;
       audioRef.current = audio;
       const getIdleLabel = () => {
         const native =
@@ -1707,24 +1709,54 @@ export default function App() {
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={handleListenTamil}
-                        className="mt-3.5 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md bg-surface-inner px-4 py-2 text-xs font-semibold text-ink transition hover:bg-white/10"
-                      >
-                        {ttsPlaying ? (
-                          <span className="inline-flex h-3.5 items-end gap-0.5" aria-hidden="true">
-                            <span className="ripple-audio-bar h-3 w-0.5 rounded-full bg-ember" style={{ animationDelay: "0ms" }} />
-                            <span className="ripple-audio-bar h-3.5 w-0.5 rounded-full bg-ember" style={{ animationDelay: "180ms" }} />
-                            <span className="ripple-audio-bar h-2.5 w-0.5 rounded-full bg-ember" style={{ animationDelay: "90ms" }} />
-                          </span>
-                        ) : ttsBusy ? (
-                          <Square className="h-3.5 w-3.5 fill-current text-ember" />
-                        ) : (
-                          <Play className="h-3.5 w-3.5 fill-current text-ink-muted" />
-                        )}
-                        <span>{ttsLabel}</span>
-                      </button>
+                      <div className="mt-3.5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleListenTamil}
+                          className="flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-md bg-surface-inner px-4 py-2 text-xs font-semibold text-ink transition hover:bg-white/10"
+                        >
+                          {ttsPlaying ? (
+                            <span className="inline-flex h-3.5 items-end gap-0.5" aria-hidden="true">
+                              <span className="ripple-audio-bar h-3 w-0.5 rounded-full bg-ember" style={{ animationDelay: "0ms" }} />
+                              <span className="ripple-audio-bar h-3.5 w-0.5 rounded-full bg-ember" style={{ animationDelay: "180ms" }} />
+                              <span className="ripple-audio-bar h-2.5 w-0.5 rounded-full bg-ember" style={{ animationDelay: "90ms" }} />
+                            </span>
+                          ) : ttsBusy ? (
+                            <Square className="h-3.5 w-3.5 fill-current text-ember" />
+                          ) : (
+                            <Play className="h-3.5 w-3.5 fill-current text-ink-muted" />
+                          )}
+                          <span>{ttsLabel}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Audio playback speed ${ttsSpeed}x`}
+                          onClick={() => {
+                            const next: 1 | 1.25 | 1.5 =
+                              ttsSpeed === 1 ? 1.25 : ttsSpeed === 1.25 ? 1.5 : 1;
+                            setTtsSpeed(next);
+                            if (audioRef.current) {
+                              audioRef.current.playbackRate = next;
+                            }
+                          }}
+                          className="min-h-[40px] shrink-0 rounded-md bg-surface-inner px-3 text-xs font-semibold text-ink-muted tabular-nums transition hover:bg-white/10 hover:text-ink"
+                        >
+                          {ttsSpeed}×
+                        </button>
+                      </div>
+
+                      <details className="mt-3 rounded-md bg-surface-inner/60 px-3 py-2 text-[11px] text-ink-muted">
+                        <summary className="cursor-pointer font-medium text-ink">
+                          How RIPPLE works (5 steps)
+                        </summary>
+                        <ol className="mt-2 list-decimal space-y-1 pl-4">
+                          <li>Listens or reads (<span className="text-ink">Saaras v4, Dictate, Document AI</span>)</li>
+                          <li>Checks safety signals (<span className="text-ink">Sarvam Prism</span>)</li>
+                          <li>Calculates deterministically (<span className="text-ink">R1–R11, NULL ≠ 0</span>)</li>
+                          <li>Explains in your language (<span className="text-ink">Sarvam 105B, Mayura, Bulbul</span>)</li>
+                          <li>Asks before saving (<span className="text-ink">ConfirmCard</span>)</li>
+                        </ol>
+                      </details>
                     </section>
                   </div>
                 )}
