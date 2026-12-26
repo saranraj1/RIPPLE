@@ -9,6 +9,8 @@ Your day changes. Your fitness plan adapts.
 [![Languages](https://img.shields.io/badge/languages-10%20Indian-F2F0EC?style=flat-square)](https://ripple-hj5b.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
+![RIPPLE intro animation](docs/screenshots/ripple-demo.gif)
+
 <p align="center"><img src="docs/screenshots/mobile-showcase.jpg" alt="RIPPLE on mobile: welcome, living plan, train, nutrition, and profile" /></p>
 
 [Open the live app](https://ripple-hj5b.onrender.com) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Why RIPPLE matters](#why-ripple-matters) · [How Sarvam is used](#how-sarvam-is-used) · [Architecture](#architecture)
