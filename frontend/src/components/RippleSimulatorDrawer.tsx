@@ -147,6 +147,50 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
           </button>
         </div>
 
+        {/* One-click Judge / Demo proof presets (read-only dry runs) */}
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            Quick scenarios:
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setTimeMin(30);
+              setBudgetInr(60);
+              setGymOk(true);
+              setSleepHours(5.0);
+            }}
+            className="rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-elevated"
+          >
+            5h sleep · 30m · ₹60
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTimeMin(40);
+              setBudgetInr(75);
+              setGymOk(false);
+              setSleepHours(null);
+            }}
+            className="rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-elevated"
+          >
+            Hostel no-gym (R3)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTimeMin(45);
+              setBudgetInr(90);
+              setGymOk(true);
+              setSleepHours(5.5);
+              setDietType("vegetarian");
+            }}
+            className="rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-elevated"
+          >
+            Veg recovery day
+          </button>
+        </div>
+
         {/* Sliders & toggles with generous breathing room */}
         <div className="space-y-6 rounded-md bg-surface-inner/80 p-5 sm:p-6">
           <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">

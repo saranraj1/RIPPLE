@@ -4,7 +4,12 @@
 
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
 
-**Live App:** https://ripple-hj5b.onrender.com · **13 Sarvam AI Products** · **10 Indian Languages** · **80 Foods · 46 Exercises** · **Docker + CI Verified**
+**Live App:** https://ripple-hj5b.onrender.com (`status: ok`, `sarvam_mode: live`) · **10 In-App API Sarvam Modules + 2 Studio/Companion Proofs** · **10 Indian Languages** · **82/82 Tests · 50/50 Engine Eval · CI Green**
+
+> **Judge Fast-Track (60 Seconds):**
+> 1. **Open Live App:** [ripple-hj5b.onrender.com](https://ripple-hj5b.onrender.com) → click **Try Demo (`Arun`)** (synthetic 7-day history clearly badged).
+> 2. **Try Dual-Domain Ripple:** Open **What-If Simulator** → click **`5h sleep · 30m · ₹60`** (zero DB writes) to watch **both** workout and dinner adapt from one `ContextSnapshot` SHA-256 hash.
+> 3. **Verify Safety & Honesty:** Flag shoulder pain (`R8` overrides `R11` preferred bench press), open **Nutrition** (`NULL != 0`, `B12/Vit D` never falsely diagnosed, `₹180/day` hostel split), or reproduce locally via `scripts/eval_ripple_engine.py` (`50/50`, `3.8s`).
 
 RIPPLE is an adaptive, context-aware personal fitness intelligence system built for the **Sarvam AI Year-End Hackathon (Track 02: Hit the Gym)**. It coordinates nutrition, exercise, and recovery through one evolving `ContextSnapshot` and speaks natural Tamil-English (Tanglish).
 
@@ -41,7 +46,7 @@ RIPPLE is an adaptive, context-aware personal fitness intelligence system built 
 - **Warm Chalk & Graphite Design System (`v4.1`):** Anti-AI-slop, calm athletic interface (`#111110` canvas, `#181816` surface, `#22221F` elevated, `#F2F0EC` ink, restrained `#E89A3C` signal amber), upright `Plus Jakarta Sans` + `Noto Sans Tamil`, `6px` compact geometry with a `rounded-full` composer, subtle monochrome `RippleWaves` contour motif, `Show reasoning` toggle (OFF by default to keep raw rule hashes and model names out of everyday coaching copy), and a 5-item fixed mobile bottom tab bar (`390×844` zero horizontal scroll).
 - **Hero Plan Diff + Why Trace:** Inspect what changed, what stayed unchanged, which rule fired, and the exact inputs/provenance — generated deterministically, never hardcoded.
 - **Hybrid Exercise Visual Guidance (46 Exercises, 100% Offline):**
-  - **8 bespoke Forest-Obsidian editorial hero illustrations** (`bb_bench`, `landmine_press`, `goblet_squat`, `db_row`, `push_up`, `glute_bridge`, `plank`, `bird_dog`) rendered natively in `#EAD8B7` champagne-sand and `#8AB870` sage green.
+  - **8 bespoke dark-mode editorial hero illustrations** (`bb_bench`, `landmine_press`, `goblet_squat`, `db_row`, `push_up`, `glute_bridge`, `plank`, `bird_dog`) rendered natively in `#EAD8B7` champagne-sand and `#8AB870` sage green.
   - **42 bundled public-domain 2-frame pose pairs** (`free-exercise-db`, Unlicense) with dark-mode editorial tinting and **Start ↔ Peak** crossfade playback (`prefers-reduced-motion` aware).
   - **Interactive How-To Drawer** on both active **Train** cards and all **46 Customize Library** cards: **Editorial Diagram / 2-Step Photo** toggle, numbered form checklist, **`R8` shoulder-safe / `R11` override** notes, and **1-tap Tamil audio form cues via Bulbul v3**.
   - Dedicated exercise-ID-aware SVGs for `mobility_flow`, `band_pull_apart`, `thoracic_mobility`, and `landmine_press` (angled 45° arc, never a misleading overhead press).
@@ -156,9 +161,25 @@ flowchart TD
 
 ---
 
-## Verified Status, Eval & Hardening Results (2026-12-25)
+## Verified Status, Eval & Hardening Results (2026-12-26)
 
-See [.agent/memory/CURRENT_STATUS.md](.agent/memory/CURRENT_STATUS.md) for the single authoritative status record (release tag `v1.0` + post-audit hardening commit `93d898d`).
+See [.agent/memory/CURRENT_STATUS.md](.agent/memory/CURRENT_STATUS.md) for the single authoritative status record (release tag `v1.0` + full-stack audit remediation **`6a7a995`** + CI fix **`adea181`**).
+
+### Deterministic Safety, Rule-Precedence & Integrity Eval (`scripts/eval_ripple_engine.py`, `n=50`)
+
+Runs zero-mock against a fresh temporary SQLite DB seeded with all **80 foods** and **46 exercises**:
+
+| Category | Result | What It Verifies |
+| :--- | :---: | :--- |
+| **Safety & Pain Word-Boundaries (`R8`)** | **17 / 17** | `"disc"` never falsely matches `"discomfort"`; unmapped regions (`arm discomfort`, `jaw discomfort`) fail safe |
+| **Diet Normalization & Allergens** | **12 / 12** | `"veg"` → `"vegetarian"` across onboarding/meals/gap rescue; unknown diets fail closed |
+| **Rule Precedence (`R1`–`R11`)** | **6 / 6** | `R8 > R11` pain override, `R8` before `R10`, `R1+R2+R4` dual-domain ripple, `R3` home swap, `R9` no makeup volume |
+| **Epistemic Honesty (`R10`, `NULL != 0`)** | **4 / 4** | `< 4` complete days gated; B12/Vit D never diagnosed; empty days return `None`, never `0` |
+| **Per-User Price Overrides** | **2 / 2** | `UserFoodPriceOverride` reflected live in both daily nutrition totals and meal recommendations |
+| **Determinism & Catalog Integrity** | **4 / 4** | Canonical SHA-256 `snapshot_hash`, identical `plan_day` output, `equipment` scope-priority provenance |
+| **Input & Boundary Resilience** | **4 / 4** | Negative/`NaN` budgets, malformed readiness (`inf`/strings), hard allergen exclusion |
+| **Onboarding Validation** | **1 / 1** | `age >= 14` aligned with Mifflin-St Jeor energy math |
+| **Total** | **50 / 50 (100.0%)** | Completed in **3.8 s** |
 
 ### Tanglish / Tamil / English Extraction Eval (`scripts/eval_tanglish.py`, `n=15`)
 
@@ -169,10 +190,11 @@ See [.agent/memory/CURRENT_STATUS.md](.agent/memory/CURRENT_STATUS.md) for the s
 | **Food Resolution Rate** | **14 / 14 (100.0%)** | Exact + RapidFuzz + Tamil→Latin fallback |
 | **End-to-End Latency** | **p50: 490.5 ms · p95: 934.9 ms** | Live Sarvam 105B JSON-object mode |
 
-*Epistemic note: Small benchmark (`n=15` realistic Tanglish/Tamil/English utterances in [eval_tanglish_results.json](scripts/smoke_out/eval_tanglish_results.json)) — useful as a regression baseline, not a statistically large-scale claim.*
+*Epistemic note: `eval_tanglish.py` (`n=15` live LLM utterances in [eval_tanglish_results.json](scripts/smoke_out/eval_tanglish_results.json)) is a small baseline check; `eval_ripple_engine.py` (`n=50`) covers the deterministic safety and planner core.*
 
-- **Bug-Hunt Swarm Remediation (`93d898d`, 37 files) + Voice Cloning (`f867d2c`):** Fixed async/threadpool SQLAlchemy `Session` isolation, Postgres cold-start & `IntegrityError` TOCTOU races (`register`, `seed`, `price override`, `day/complete`), proxy-aware rate limiting with TTL eviction, production `RIPPLE_SESSION_SECRET` fail-fast, `prism.py` truthy-string & Tanglish `"vali"` handling, `food_resolver.py` `fuzz.ratio >= 85` fuzzy-vs-compound guard, `stt.py` consecutive bi-gram hallucination check & MIME allowlist, `doc_ai.py` filename sanitization, `tts.py` allowlists, `pace` rounding & optional **Sarvam Instant Voice Cloning** (`/voices/clone`, `1,000`-char guard, SHA-256 cache isolation, automatic `bulbul:v3` fallback), IST (`+05:30`) date bucketing, strict `NULL != 0` aggregate macros, `X-User-Id` cookie compatibility, and `Dockerfile`/`ci.yml` `pyproject.toml` sync + `docker-build` CI job.
-- **Automated suite (`pytest`):** **74 total tests** (57 baseline + 13 bug-hunt & voice-cloning regressions + 3 new feature tests in `test_three_features.py` covering Gap Rescue `R10` honesty gate, read-only `/api/plan/simulate` zero-DB-write guarantee, Adaptive Memory inspect/restore, and idempotent 5-day demo seed; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`).
+- **Full-Stack Audit Remediation (`6a7a995`, 54 files) + CI Fix (`adea181`):** Fixed `"veg"` → `"vegetarian"` across onboarding/API/planner/UI, wired `UserFoodPriceOverride` into `calculator.py` & `recommendations.py`, switched `safety.py` to word-boundary regex, enforced `pain_risk` key validation & clamping in `prism.py`, restricted non-idempotent `POST` retries in `client.py`, added `doc_ai.py` recursion cap + exponential backoff, added `voice_agent.py` `NaN` timestamp replay guard, gated `POST /demo/seed-5d` by `settings.enable_demo`, hardened `config.py` production secret/CORS checks & LRU-capped rate limits, added `conftest.py` rate-limit bucket isolation for fast CI runners, fixed frontend logout state reset, global `401` handler, batch meal logging, `OnboardingModal` mic cleanup on close, and `ExerciseGuideDrawer` TTS state reset.
+- **Automated suite (`pytest`) & CI:** **82 passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`); GitHub Actions **CI `#14` (`adea181`)** green across `Backend Tests (Python 3.11)`, `Frontend Typecheck & Build (Node 20)`, and `Docker Image Build Check`.
+- **Live Render Health:** `https://ripple-hj5b.onrender.com/api/health` verified `{"status": "ok", "sarvam_mode": "live"}`.
 - **Offline / `degraded_manual` check:** Verified (`SARVAM_API_KEY=""` → `sarvam_mode: "degraded_manual"`, planner, Nutrition, Exercise Visuals, and Progress all continue working).
 - **Datasets verified:** **80 foods** (`IFCT_2017_USDA_cooked_est`, `0` missing source/version, `54` honest `NULL` nutrient cells) and **46 exercises**.
 - **Frontend build:** `tsc -b && vite build` clean (`0` TS errors, `dist/` served single-origin by FastAPI at `/`).

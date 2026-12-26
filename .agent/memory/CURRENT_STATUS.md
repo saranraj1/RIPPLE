@@ -1,8 +1,9 @@
 # RIPPLE — Current Status (Single Source of Truth)
 
-- **Last Verified:** `2026-12-25`
-- **Release Tag:** `v1.0` (on `main` at `97b69bc`; stabilization commits `331d426` / `9fa1f0c`, hardening `93d898d`, voice cloning `f867d2c`)
-- **UI Theme:** Forest-Obsidian Editorial (FROZEN — approved by product owner)
+- **Last Verified:** `2026-12-26`
+- **Release Tag:** `v1.0` (on `main` at `adea181`; full-stack audit remediation `6a7a995`, CI rate-limit isolation `adea181`)
+- **UI Theme:** Warm Chalk & Graphite `v4.1`
+- **Live Health:** `https://ripple-hj5b.onrender.com/api/health` → `{"status": "ok", "sarvam_mode": "live"}`
 - **Architecture:** Solo modular monolith — FastAPI + Pydantic v2 + SQLite (WAL) + React 18 / TypeScript / Vite / Tailwind
 
 ---
@@ -17,7 +18,8 @@
 ## Verified Test & Build Results
 | Check | Command | Result |
 | :--- | :--- | :--- |
-| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **70+ passed, 0 failed** (57 baseline + 13+ bug-hunt & voice-cloning regression tests; 1 `StarletteDeprecationWarning` on `httpx`/`testclient`) |
+| Backend full suite (CI `#14`) | `cd backend && .venv\Scripts\pytest.exe -q` | **82 passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`); green on GitHub Actions `adea181` |
+| Deterministic engine eval | `cd backend && .venv\Scripts\python.exe ..\scripts\eval_ripple_engine.py` | **50 / 50 (100.0%)** in `3.8s` (zero mocks, fresh temp SQLite DB) |
 | Frontend TypeScript + Vite build | `cd frontend && npx tsc -b && npm run build` | **Passed** (`0` TS errors, clean `dist/` single-origin bundle) |
 | Backend API routes | `backend/app/api/routes/` | Modularized into domain routers (`331d426` / `9fa1f0c`) with `run_in_threadpool` offload for sync DB calls |
 | Logging privacy scan | `Select-String logger.\|print(` in `backend/app/` | **Clean** — no API keys, full voice transcripts, or body metrics logged |
