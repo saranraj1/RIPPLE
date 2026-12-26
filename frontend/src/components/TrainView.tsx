@@ -350,7 +350,7 @@ export const TrainView: React.FC<Props> = ({
   const focusLast = focusResolved ? lastLogged[focusResolved.active.id] : undefined;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-28">
       {/* 1. Calm Workout Header + Counter + Primary Start Button */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

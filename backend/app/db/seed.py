@@ -171,41 +171,51 @@ def seed_synthetic_arun_history(db: Session, user_id: str = DEMO_USER_ID) -> Non
     """Seed 7-day synthetic meal history (5 complete, 2 incomplete) and 3 demo workouts once per user."""
     today = to_local_date(datetime.now(timezone.utc))
 
-    # Seed 3 clearly labeled synthetic workout_logged rows idempotently (even if meal DayStatus already exists)
-    existing_wk = (
-        db.query(Event)
+    # Seed clearly labeled synthetic workout_logged rows idempotently per exercise_id
+    # (covers both gym staples and R3 home-swapped exercises so Arun's Train tab shows cues)
+    existing_wk_ids = {
+        json.loads(ev.payload_json).get("exercise_id")
+        for ev in db.query(Event)
         .filter(
             Event.user_id == user_id,
             Event.event_type == "workout_logged",
             Event.provenance == "synthetic_demo",
         )
-        .count()
-    )
-    if existing_wk == 0:
-        demo_workouts = [
-            (2, "bb_bench", 1, 8, 40.0),
-            (2, "goblet_squat", 1, 10, 12.0),
-            (3, "db_row", 1, 10, 10.0),
-        ]
-        for day_offset, ex_id, set_num, reps, weight_kg in demo_workouts:
-            if db.get(Exercise, ex_id) is None:
-                continue
-            d_str = (today - timedelta(days=day_offset)).isoformat()
-            append_event(
-                db,
-                user_id=user_id,
-                event_type="workout_logged",
-                payload={
-                    "exercise_id": ex_id,
-                    "set_num": set_num,
-                    "reps": reps,
-                    "weight_kg": weight_kg,
-                    "completed": True,
-                    "synthetic_seed": True,
-                },
-                provenance="synthetic_demo",
-                occurred_at=f"{d_str}T14:00:00+00:00",
-            )
+        .all()
+    }
+    demo_workouts: list[tuple[int, str, int, int, float | None]] = [
+        (2, "bb_bench", 1, 8, 40.0),
+        (2, "goblet_squat", 1, 10, 12.0),
+        (3, "db_row", 1, 10, 10.0),
+        (2, "incline_push_up", 1, 12, None),
+        (3, "inverted_row", 1, 10, None),
+        (2, "bw_squat", 1, 15, None),
+        (3, "glute_bridge", 1, 12, None),
+        (4, "pike_push_up", 1, 8, None),
+        (4, "farmer_carry", 1, 1, 12.0),
+    ]
+    added_wk = False
+    for day_offset, ex_id, set_num, reps, weight_kg in demo_workouts:
+        if ex_id in existing_wk_ids or db.get(Exercise, ex_id) is None:
+            continue
+        d_str = (today - timedelta(days=day_offset)).isoformat()
+        append_event(
+            db,
+            user_id=user_id,
+            event_type="workout_logged",
+            payload={
+                "exercise_id": ex_id,
+                "set_num": set_num,
+                "reps": reps,
+                "weight_kg": weight_kg,
+                "completed": True,
+                "synthetic_seed": True,
+            },
+            provenance="synthetic_demo",
+            occurred_at=f"{d_str}T14:00:00+00:00",
+        )
+        added_wk = True
+    if added_wk:
         db.commit()
 
     existing_ds = db.query(DayStatus).filter(DayStatus.user_id == user_id).count()
@@ -250,11 +260,18 @@ def ensure_demo_user(db: Session, *, with_history: bool = False) -> tuple[User, 
     if user is None:
         user = User(
             id=DEMO_USER_ID,
-            label="RIPPLE User (Fresh Start)",
+            label="Arun",
             is_synthetic=False,
             created_at=utc_now_iso(),
         )
         db.add(user)
+        db.flush()
+    elif user.username is None and (
+        not (user.label or "").strip()
+        or user.label.strip().lower() in {"hacker", "ripple user (fresh start)"}
+    ):
+        # Keep the shared demo user's greeting honest as "Arun" without affecting registered accounts
+        user.label = "Arun"
         db.flush()
 
     profile = db.get(Profile, DEMO_USER_ID)

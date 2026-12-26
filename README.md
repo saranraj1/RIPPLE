@@ -4,16 +4,16 @@ Your day changes. Your fitness plan adapts.
 
 [![Live on Render](https://img.shields.io/badge/Live-Render-46E3B7?style=flat-square&logo=render&logoColor=0c0c0b)](https://ripple-hj5b.onrender.com)
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/pytest-86%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
+[![Tests](https://img.shields.io/badge/pytest-93%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
 [![Engine Eval](https://img.shields.io/badge/engine%20eval-50%2F50-E89A3C?style=flat-square)](scripts/eval_ripple_engine.py)
 [![Languages](https://img.shields.io/badge/languages-10%20Indian-F2F0EC?style=flat-square)](https://ripple-hj5b.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
+<p align="center"><img src="docs/screenshots/mobile-showcase.jpg" alt="RIPPLE on mobile: welcome, living plan, train, nutrition, and profile" /></p>
+
 [Open the live app](https://ripple-hj5b.onrender.com) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Why RIPPLE matters](#why-ripple-matters) · [How Sarvam is used](#how-sarvam-is-used) · [Architecture](#architecture)
 
 RIPPLE is a personal fitness system built for the Sarvam AI Year-End Hackathon (Track 02: Hit the Gym). Like a mother who notices you slept poorly, stretches ₹180 into nourishing food, and adjusts today without lecturing you, RIPPLE adapts your workout and meals together whenever real life changes.
-
-![RIPPLE intro animation](docs/screenshots/ripple-demo.gif)
 
 ## Problem statement
 
@@ -62,11 +62,44 @@ Most people in Indian hostels, colleges, and early-career jobs quit fitness apps
 6. Open **Nutrition** to inspect `NULL != 0` lower-bound totals, mass coverage %, the `R10` honesty gate on Gap Rescue, and editable local food prices.
 7. Optional: accept Sarvam consent to parse Tanglish text/voice (`ConfirmCard` shows the real Sarvam 105B response latency when live) or click **Listen** for cached Tamil audio.
 
-## Screenshots
+## Screens
 
-| Living plan and ₹180 meal split | Tamil check-in call voice agent | Nutrient gap rescue and 7-day logging |
-| :---: | :---: | :---: |
-| ![Living plan](docs/screenshots/living-plan.png) | ![Check-in call](docs/screenshots/checkin-call.png) | ![Nutrition](docs/screenshots/nutrition-log.png) |
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile/01-welcome.png" alt="RIPPLE Welcome screen" width="220" /><br />
+      <strong>Welcome</strong><br />
+      <sub>Warm 3D + Tanglish</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile/02-living-plan.png" alt="RIPPLE Living Plan screen" width="220" /><br />
+      <strong>Living Plan</strong><br />
+      <sub>Workout &amp; dinner synced</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile/03-train.png" alt="RIPPLE Train screen" width="220" /><br />
+      <strong>Train</strong><br />
+      <sub>1-tap logging &amp; safety</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile/04-nutrition.png" alt="RIPPLE Nutrition screen" width="220" /><br />
+      <strong>Nutrition</strong><br />
+      <sub>₹180/day &amp; label scan</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile/05-progress.png" alt="RIPPLE Progress screen" width="220" /><br />
+      <strong>Progress</strong><br />
+      <sub>Real patterns, no guilt</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile/06-profile.png" alt="RIPPLE Profile screen" width="220" /><br />
+      <strong>Profile</strong><br />
+      <sub>Edit &amp; adapt live</sub>
+    </td>
+  </tr>
+</table>
 
 <details>
 <summary>Studio and companion proofs (Content Studio and Cowork)</summary>

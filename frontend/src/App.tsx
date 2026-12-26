@@ -739,7 +739,7 @@ export default function App() {
           <div className="mb-8 flex items-center gap-2.5 px-2">
             <WaveLogo />
             <span className="font-display text-lg font-extrabold tracking-tight text-ink">
-              RIPPLE <span className="text-[11px] font-semibold text-ink-muted">OS</span>
+              RIPPLE
             </span>
           </div>
 
@@ -805,7 +805,7 @@ export default function App() {
               <div className="flex items-center gap-2 lg:hidden">
                 <WaveLogo />
                 <span className="font-display text-base font-extrabold tracking-tight text-ink">
-                  RIPPLE <span className="text-[10px] font-semibold text-ink-muted">OS</span>
+                  RIPPLE
                 </span>
               </div>
               <div className="hidden items-center gap-2 text-xs text-ink-muted sm:inline-flex">
@@ -955,19 +955,8 @@ export default function App() {
                       </p>
                     </div>
 
-                    {/* Check-In Call + Show Reasoning Toggle */}
+                    {/* Simulate + Show Reasoning Toggle (Check-In Call lives in the calm bottom dock) */}
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!ensureConsent()) return;
-                          setCheckinOpen(true);
-                        }}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-ember px-3.5 py-1.5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover"
-                      >
-                        <PhoneCall className="h-3.5 w-3.5" />
-                        Check-In Call
-                      </button>
                       <button
                         type="button"
                         onClick={() => setSimulatorOpen(true)}
@@ -990,71 +979,6 @@ export default function App() {
                       </button>
                     </div>
                   </div>
-
-                  {/* Interactive 1-Tap Ripple Trigger Strip */}
-                  {planBundle && (
-                    <div
-                      className={`mt-3 flex flex-wrap items-center gap-1.5 rounded-md text-xs transition-colors duration-300 ${
-                        highlightRippleStrip
-                          ? "ripple-pulse-wave bg-surface-inner p-2"
-                          : ""
-                      }`}
-                    >
-                      <span className="mr-1.5 text-xs font-medium text-ink-muted">
-                        Test a ripple
-                      </span>
-                      <button
-                        type="button"
-                        disabled={replanning}
-                        onClick={() => triggerQuickRipple({ time_min: 20 }, "Only 20 min today")}
-                        className={`min-h-[30px] rounded-md px-2.5 text-xs font-medium transition disabled:opacity-50 ${
-                          Math.round(planBundle.plan.constraints.time_min) === 20
-                            ? "bg-ember/20 text-ember"
-                            : "bg-surface text-ink hover:bg-surface-inner"
-                        }`}
-                      >
-                        Only 20 min
-                      </button>
-                      <button
-                        type="button"
-                        disabled={replanning}
-                        onClick={() => triggerQuickRipple({ budget_inr: 60 }, "₹60 dinner budget")}
-                        className={`min-h-[30px] rounded-md px-2.5 text-xs font-medium transition disabled:opacity-50 ${
-                          Math.round(planBundle.plan.constraints.budget_inr) === 60
-                            ? "bg-ember/20 text-ember"
-                            : "bg-surface text-ink hover:bg-surface-inner"
-                        }`}
-                      >
-                        ₹60 dinner
-                      </button>
-                      <button
-                        type="button"
-                        disabled={replanning}
-                        onClick={handleToggleGym}
-                        className={`min-h-[30px] rounded-md px-2.5 text-xs font-medium transition disabled:opacity-50 ${
-                          !planBundle.plan.constraints.gym_ok
-                            ? "bg-ember/20 text-ember"
-                            : "bg-surface text-ink hover:bg-surface-inner"
-                        }`}
-                      >
-                        {planBundle.plan.constraints.gym_ok ? "No gym today" : "Back in gym"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={replanning}
-                        onClick={() =>
-                          triggerQuickRipple(
-                            { time_min: 60, budget_inr: 120, gym_ok: true },
-                            "Reset to full day (60 min, ₹120 dinner, gym open)",
-                            "Already at full day defaults (60 min, ₹120 dinner, gym open)."
-                          )
-                        }
-                        className="min-h-[30px] rounded-md bg-transparent px-2.5 text-xs font-medium text-ink-muted transition hover:bg-surface hover:text-ink disabled:opacity-50"
-                      >
-                        Full day
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 {/* Unified Status & Constraints Strip (Live from Ripple Planner — NO fake %!) */}

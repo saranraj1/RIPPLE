@@ -86,14 +86,15 @@ export const ExerciseVisual: React.FC<Props> = ({
   useEffect(() => {
     if (showHero || !autoPlay || frames.length < 2 || imgError || prefersReducedMotion()) return;
     const t = window.setInterval(() => {
-      setInternalFrame((prev) => {
-        const next: 0 | 1 = prev === 0 ? 1 : 0;
-        onFrameChangeRef.current?.(next);
-        return next;
-      });
+      setInternalFrame((prev) => (prev === 0 ? 1 : 0));
     }, 1350);
     return () => window.clearInterval(t);
   }, [showHero, autoPlay, frames.length, imgError]);
+
+  useEffect(() => {
+    if (showHero || !autoPlay || frames.length < 2 || imgError) return;
+    onFrameChangeRef.current?.(internalFrame);
+  }, [internalFrame, showHero, autoPlay, frames.length, imgError]);
 
   const boxCls =
     size === "sm"
