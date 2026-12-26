@@ -232,6 +232,7 @@ function makeRoundedRectShape(w: number, d: number, r: number): THREE.Shape {
 export const WelcomeScene3D: React.FC<Props> = ({ className = "" }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [fallback, setFallback] = useState(false);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -599,9 +600,13 @@ export const WelcomeScene3D: React.FC<Props> = ({ className = "" }) => {
     };
 
     let rafId = 0;
+    let readyRafId = 0;
+    renderAt(0);
     if (prefersReduced) {
-      renderAt(0);
+      setReady(true);
     } else {
+      // Reveal only after the first WebGL frame has been submitted so it never fades in blank
+      readyRafId = requestAnimationFrame(() => setReady(true));
       const loop = (now: number) => {
         renderAt((now - t0) / 1000);
         rafId = requestAnimationFrame(loop);
@@ -611,6 +616,7 @@ export const WelcomeScene3D: React.FC<Props> = ({ className = "" }) => {
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      if (readyRafId) cancelAnimationFrame(readyRafId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
       geometries.forEach((g) => g.dispose());
@@ -638,7 +644,9 @@ export const WelcomeScene3D: React.FC<Props> = ({ className = "" }) => {
   return (
     <div
       ref={hostRef}
-      className={`w-full select-none ${className}`}
+      className={`w-full select-none transition-[opacity,transform] duration-700 ease-out motion-reduce:transition-none ${
+        ready ? "scale-100 opacity-100" : "scale-[0.97] opacity-0"
+      } ${className}`}
       style={{
         maskImage: "radial-gradient(ellipse 78% 78% at 50% 52%, black 55%, transparent 100%)",
         WebkitMaskImage: "radial-gradient(ellipse 78% 78% at 50% 52%, black 55%, transparent 100%)",

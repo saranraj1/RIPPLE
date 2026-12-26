@@ -103,15 +103,20 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding,
             className="relative flex w-full max-w-[380px] flex-col items-center sm:max-w-[460px]"
             aria-label="Interactive 3D scene of a warm South Indian steel tiffin bowl with rising steam beside a resting dumbbell"
           >
+            {/* Soft warm-amber ambient glow visible immediately while the lazy 3D scene compiles */}
+            <div
+              className="pointer-events-none absolute inset-0 rounded-full bg-[radial-gradient(ellipse_48%_42%_at_42%_54%,rgba(232,154,60,0.16),rgba(242,240,236,0.03)_55%,transparent_78%)]"
+              aria-hidden="true"
+            />
             <Suspense
               fallback={
                 <div
-                  className="h-[185px] w-full rounded-xl bg-[#111110] sm:h-[215px]"
+                  className="h-[185px] w-full animate-pulse rounded-xl bg-transparent motion-reduce:animate-none sm:h-[215px]"
                   aria-hidden="true"
                 />
               }
             >
-              <WelcomeScene3D className="h-[185px] sm:h-[215px]" />
+              <WelcomeScene3D className="relative z-10 h-[185px] sm:h-[215px]" />
             </Suspense>
           </section>
 
