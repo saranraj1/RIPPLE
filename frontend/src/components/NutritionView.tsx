@@ -13,6 +13,7 @@ import {
   updateBodyMetrics,
   updateFoodPriceApi,
 } from "../services/api";
+import { CameraCaptureModal } from "./CameraCaptureModal";
 import { EnergyMetricsCard } from "./EnergyMetricsCard";
 import { NutritionAgentCard } from "./NutritionAgentCard";
 import { NutrientGapRescue } from "./NutrientGapRescue";
@@ -104,6 +105,52 @@ export const NutritionView: React.FC<Props> = ({
   const [docBusy, setDocBusy] = useState(false);
   const [docNote, setDocNote] = useState<string | null>(null);
   const [docLabel, setDocLabel] = useState<NutritionLabelParsed | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+
+  const handleDocumentFile = useCallback(
+    async (file: File) => {
+      if (!hasConsent) {
+        onRequireConsent?.();
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setDocNote("File exceeds 10 MB limit. Upload a smaller PDF or image.");
+        return;
+      }
+      setDocBusy(true);
+      setError(null);
+      setDocLabel(null);
+      setDocNote("Scanning menu or label…");
+      try {
+        const res = await parseDocumentMenu(file, preferredLanguage);
+        if (!mountedRef.current) return;
+        if (res.nutrition_label) {
+          setDocLabel(res.nutrition_label);
+        }
+        if (res.status === "pending" && (res.proposal || res.nutrition_label?.proposal)) {
+          setDocNote(null);
+          onDocumentParsed?.(res);
+        } else if (res.status === "parsed_only") {
+          const snippet = (res.raw_text || "").trim().slice(0, 180);
+          setDocNote(
+            snippet
+              ? `Extracted text ("${snippet}${res.raw_text.trim().length > 180 ? "…" : ""}"), but automatic matching failed. Please log items below.`
+              : "Document read complete, but no structured meal or nutrition label numbers were found."
+          );
+        } else {
+          setDocNote(res.error || "No readable text found. Try brighter lighting or a clearer image.");
+        }
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setDocNote(
+          err instanceof Error ? err.message : "Could not parse document. Try a clear image or PDF."
+        );
+      } finally {
+        if (mountedRef.current) setDocBusy(false);
+      }
+    },
+    [hasConsent, onDocumentParsed, onRequireConsent, preferredLanguage]
+  );
   const [day, setDay] = useState<NutritionDayResponse | null>(null);
   const [assess, setAssess] = useState<NutritionAssessmentResponse | null>(null);
   const [gapRescue, setGapRescue] = useState<GapRescueResponse | null>(null);
@@ -493,50 +540,7 @@ export const NutritionView: React.FC<Props> = ({
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 if (!file) return;
-                if (!hasConsent) {
-                  onRequireConsent?.();
-                  return;
-                }
-                if (file.size > 10 * 1024 * 1024) {
-                  setDocNote("File exceeds 10 MB limit. Upload a smaller PDF or image.");
-                  return;
-                }
-                setDocBusy(true);
-                setError(null);
-                setDocLabel(null);
-                setDocNote("Scanning menu or label…");
-                try {
-                  const res = await parseDocumentMenu(file, preferredLanguage);
-                  if (!mountedRef.current) return;
-                  if (res.nutrition_label) {
-                    setDocLabel(res.nutrition_label);
-                  }
-                  if (res.status === "pending" && res.proposal) {
-                    setDocNote(null);
-                    onDocumentParsed?.(res);
-                  } else if (res.status === "parsed_only") {
-                    const snippet = (res.raw_text || "").trim().slice(0, 180);
-                    setDocNote(
-                      snippet
-                        ? `Extracted text ("${snippet}${res.raw_text.trim().length > 180 ? "…" : ""}"), but automatic meal matching failed. Please log these items below.`
-                        : "Could read the document, but automatic meal matching failed. Please log items manually below."
-                    );
-                  } else {
-                    setDocNote(
-                      res.error ||
-                        "No food text found. Upload a printed menu, PDF, or nutrition label."
-                    );
-                  }
-                } catch (err) {
-                  if (!mountedRef.current) return;
-                  setDocNote(
-                    err instanceof Error
-                      ? err.message
-                      : "Could not parse document. Try a clear printed menu or PDF."
-                  );
-                } finally {
-                  if (mountedRef.current) setDocBusy(false);
-                }
+                await handleDocumentFile(file);
               }}
             />
             <input
@@ -549,40 +553,7 @@ export const NutritionView: React.FC<Props> = ({
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 if (!file) return;
-                if (!hasConsent) {
-                  onRequireConsent?.();
-                  return;
-                }
-                if (file.size > 10 * 1024 * 1024) {
-                  setDocNote("Photo exceeds 10 MB limit. Try a smaller image.");
-                  return;
-                }
-                setDocBusy(true);
-                setError(null);
-                setDocLabel(null);
-                setDocNote("Scanning captured photo…");
-                try {
-                  const res = await parseDocumentMenu(file, preferredLanguage);
-                  if (!mountedRef.current) return;
-                  if (res.nutrition_label) {
-                    setDocLabel(res.nutrition_label);
-                  }
-                  if (res.status === "pending" && res.proposal) {
-                    setDocNote(null);
-                    onDocumentParsed?.(res);
-                  } else if (res.status === "parsed_only") {
-                    setDocNote("Photo read complete. Review extracted values above before logging.");
-                  } else {
-                    setDocNote(res.error || "No food text found in photo. Try clearer lighting.");
-                  }
-                } catch (err) {
-                  if (!mountedRef.current) return;
-                  setDocNote(
-                    err instanceof Error ? err.message : "Could not parse photo. Try again."
-                  );
-                } finally {
-                  if (mountedRef.current) setDocBusy(false);
-                }
+                await handleDocumentFile(file);
               }}
             />
             <button
@@ -593,7 +564,14 @@ export const NutritionView: React.FC<Props> = ({
                   onRequireConsent?.();
                   return;
                 }
-                cameraInputRef.current?.click();
+                const isTouch =
+                  typeof window !== "undefined" &&
+                  (window.matchMedia?.("(pointer: coarse)").matches || "ontouchstart" in window);
+                if (!isTouch && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia)) {
+                  setCameraOpen(true);
+                } else {
+                  cameraInputRef.current?.click();
+                }
               }}
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
             >
@@ -613,8 +591,13 @@ export const NutritionView: React.FC<Props> = ({
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
             >
               <FileUp className="h-3.5 w-3.5 text-ember" />
-              {docBusy ? "Scanning…" : "Scan menu or label"}
+              {docBusy ? "Scanning…" : "Upload menu / label"}
             </button>
+            <CameraCaptureModal
+              open={cameraOpen}
+              onCapture={(file) => void handleDocumentFile(file)}
+              onClose={() => setCameraOpen(false)}
+            />
             <button
               type="button"
               disabled={busy}

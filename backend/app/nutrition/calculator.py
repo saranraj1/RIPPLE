@@ -70,11 +70,70 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
         nutrients_by_food.setdefault(row.food_id, {})[row.nutrient_code] = row.per_100g
 
     resolved_grams: list[tuple[str, float]] = []
+    custom_entries: list[tuple[float, dict[str, float | None]]] = []
     unresolved_items: list[str] = []
     approx_cost_inr = 0.0
     total_mass_g = 0.0
 
     for item in day_items:
+        custom = item.get("custom_nutrients")
+        if isinstance(custom, dict):
+            try:
+                servings = float(item.get("servings_eaten", item.get("qty", 1.0)) or 1.0)
+            except (TypeError, ValueError):
+                servings = 0.0
+            if not math.isfinite(servings) or servings <= 0:
+                unresolved_items.append(str(item.get("product_name") or item.get("name_as_said") or "scanned_label"))
+                continue
+
+            basis = str(item.get("basis") or "unknown").lower()
+            raw_ss = item.get("serving_size_g")
+            try:
+                ss_g = float(raw_ss) if (raw_ss is not None and not isinstance(raw_ss, bool)) else None
+            except (TypeError, ValueError):
+                ss_g = None
+            if ss_g is not None and (not math.isfinite(ss_g) or ss_g <= 0):
+                ss_g = None
+
+            if basis == "per_100g":
+                grams = (ss_g if ss_g is not None else 100.0) * servings
+                scale = grams / 100.0
+            else:
+                grams = (ss_g if ss_g is not None else 100.0) * servings
+                scale = servings
+
+            def _num(key: str) -> float | None:
+                v = custom.get(key)
+                if v is None or isinstance(v, bool):
+                    return None
+                try:
+                    fv = float(v)
+                except (TypeError, ValueError):
+                    return None
+                return fv if (math.isfinite(fv) and fv >= 0) else None
+
+            mapped_totals: dict[str, float | None] = {
+                "protein_g": (_num("protein_g") * scale) if _num("protein_g") is not None else None,
+                "carbs_g": (_num("carbs_g") * scale) if _num("carbs_g") is not None else None,
+                "fat_g": (_num("fat_g") * scale) if _num("fat_g") is not None else None,
+                "fibre_g": (
+                    (_num("fibre_g") if _num("fibre_g") is not None else _num("fiber_g")) * scale
+                    if (_num("fibre_g") is not None or _num("fiber_g") is not None)
+                    else None
+                ),
+            }
+            custom_entries.append((grams, mapped_totals))
+            total_mass_g += grams
+            raw_price = item.get("price_inr")
+            if raw_price is not None and not isinstance(raw_price, bool):
+                try:
+                    fp = float(raw_price)
+                    if math.isfinite(fp) and fp >= 0:
+                        approx_cost_inr += fp * servings
+                except (TypeError, ValueError):
+                    pass
+            continue
+
         fid = item.get("food_id")
         raw_qty = item.get("qty")
         food = foods.get(fid) if fid else None
@@ -100,6 +159,11 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
             if val_per_100g is not None and math.isfinite(float(val_per_100g)):
                 known_mass_g += grams
                 lower_bound += (grams / 100.0) * float(val_per_100g)
+        for grams, mapped_totals in custom_entries:
+            val_total = mapped_totals.get(code)
+            if val_total is not None and math.isfinite(val_total):
+                known_mass_g += grams
+                lower_bound += val_total
         coverage_pct = round((known_mass_g / total_mass_g) * 100.0, 1) if total_mass_g > 0 else 0.0
         has_data = known_mass_g > 0
         nutrients_out[code] = {
@@ -119,7 +183,7 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
         "is_complete": is_complete,
         "total_mass_g": round(total_mass_g, 1),
         "approx_cost_inr": round(approx_cost_inr, 1),
-        "logged_item_count": len(resolved_grams),
+        "logged_item_count": len(resolved_grams) + len(custom_entries),
         "unresolved_items": unresolved_items,
         "nutrients": nutrients_out,
         "non_assessable": list(NON_ASSESSABLE_NUTRIENTS),

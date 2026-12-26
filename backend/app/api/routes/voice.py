@@ -208,7 +208,41 @@ def confirm_interpretation(
     p = body.edited_proposal
     created_ids: list[str] = []
 
-    if p.meal_items:
+    if body.nutrition_label is not None and body.nutrition_label.kind == "nutrition_label":
+        nl = body.nutrition_label
+        custom_nutrients = {
+            "kcal": nl.kcal,
+            "protein_g": nl.protein_g,
+            "carbs_g": nl.carbs_g,
+            "fat_g": nl.fat_g,
+            "fiber_g": nl.fiber_g,
+            "sugar_g": nl.sugar_g,
+            "sodium_mg": nl.sodium_mg,
+        }
+        ev = append_event(
+            db,
+            user_id=user.id,
+            event_type="meal_logged",
+            payload={
+                "items": [
+                    {
+                        "name_as_said": nl.product_name or "Scanned packaged product",
+                        "product_name": nl.product_name or "Scanned packaged product",
+                        "serving_size_g": nl.serving_size_g,
+                        "basis": nl.basis,
+                        "servings_eaten": nl.servings_eaten,
+                        "qty": nl.servings_eaten,
+                        "price_inr": nl.price_inr,
+                        "source": "scanned_label",
+                        "custom_nutrients": custom_nutrients,
+                    }
+                ],
+                "raw_text": interp.raw_text,
+            },
+            provenance="user_stated",
+        )
+        created_ids.append(ev.id)
+    elif p.meal_items:
         stored_resolved = json.loads(interp.resolved_json or "{}").get("meal_items", [])
         if body.resolved_meals is not None:
             if not body.resolved_meals:
@@ -486,9 +520,39 @@ async def parse_document(
         ) from exc
 
     extracted_text = doc_res["text"][:2000]
-    from app.interpret.nutrition_label import parse_nutrition_label_text
+    from app.interpret.nutrition_label import extract_nutrition_label_proposal
 
-    nutrition_label = parse_nutrition_label_text(extracted_text)
+    nutrition_label, label_latency_ms = await extract_nutrition_label_proposal(extracted_text)
+    if nutrition_label is not None:
+        empty_proposal = RippleExtractionProposal()
+        interp = Interpretation(
+            id=f"int_{uuid.uuid4().hex[:16]}",
+            user_id=user.id,
+            raw_text=extracted_text,
+            proposal_json=json.dumps(empty_proposal.model_dump(), ensure_ascii=False),
+            resolved_json=json.dumps({"nutrition_label": nutrition_label}, ensure_ascii=False),
+            status="pending",
+            latency_ms=label_latency_ms,
+            created_at=utc_now_iso(),
+        )
+        def _save_label_interp() -> None:
+            db.add(interp)
+            db.commit()
+        await run_in_threadpool(_save_label_interp)
+        return {
+            "interpretation_id": interp.id,
+            "status": "pending",
+            "kind": "nutrition_label",
+            "document_job_id": doc_res["job_id"],
+            "raw_text": extracted_text,
+            "nutrition_label": nutrition_label,
+            "proposal": empty_proposal.model_dump(),
+            "resolved_meals": [],
+            "needs_clarification": [],
+            "latency_ms": label_latency_ms,
+            "attempts": 1,
+        }
+
     try:
         ext = await extract_proposal(extracted_text)
     except SarvamQuotaError as exc:

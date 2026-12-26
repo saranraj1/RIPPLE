@@ -434,14 +434,19 @@ export default function App() {
 
   const [nutritionRefresh, setNutritionRefresh] = useState(0);
 
-  const handleConfirm = async (edited: RippleExtractionProposal, syncedResolved?: ResolvedMealItem[]) => {
+  const handleConfirm = async (
+    edited: RippleExtractionProposal,
+    syncedResolved?: ResolvedMealItem[],
+    editedLabel?: import("./types/api").NutritionLabelProposal | null
+  ) => {
     if (!pending) return;
     setErrorMsg(null);
     try {
       const res = await confirmInterpretation(
         pending.interpretation_id,
         edited,
-        syncedResolved ?? pending.resolved_meals
+        syncedResolved ?? pending.resolved_meals,
+        editedLabel ?? pending.nutrition_label?.proposal ?? null
       );
       setSnapshotHash(res.snapshot_hash);
       setEvents(res.events);
@@ -878,11 +883,21 @@ export default function App() {
             )}
 
             {/* Focused Confirm Input overlay when a proposal is pending */}
-            {pending?.proposal && (
+            {pending && (pending.proposal || pending.nutrition_label?.proposal) && (
               <ConfirmCard
                 key={pending.interpretation_id}
-                proposal={pending.proposal}
+                proposal={
+                  pending.proposal ?? {
+                    intents: ["log_meal"],
+                    meal_items: [],
+                    constraints: [],
+                    readiness: { sleep_hours: null, fatigue: null, soreness: [], pain: [] },
+                    workout_reference: { muscle: null, when: null },
+                    needs_clarification: [],
+                  }
+                }
                 resolvedMeals={pending.resolved_meals}
+                nutritionLabel={pending.nutrition_label}
                 rawText={pending.raw_text}
                 latencyMs={pending.latency_ms}
                 onConfirm={handleConfirm}

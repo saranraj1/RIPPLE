@@ -12,6 +12,7 @@ import type {
   MuscleStateResponse,
   NutritionAssessmentResponse,
   NutritionDayResponse,
+  NutritionLabelProposal,
   OnboardingProposal,
   PlanBundle,
   ProgressWeekResponse,
@@ -320,12 +321,20 @@ export async function interpretText(text: string): Promise<InterpretResponse> {
 export async function confirmInterpretation(
   interpretationId: string,
   editedProposal: RippleExtractionProposal,
-  resolvedMeals?: ResolvedMealItem[]
+  resolvedMeals?: ResolvedMealItem[],
+  nutritionLabel?: NutritionLabelProposal | null
 ): Promise<ConfirmResponse> {
+  const payload: Record<string, unknown> = {
+    edited_proposal: editedProposal,
+    resolved_meals: resolvedMeals,
+  };
+  if (nutritionLabel) {
+    payload.nutrition_label = nutritionLabel;
+  }
   const res = await fetch(`/api/interpret/${encodeURIComponent(interpretationId)}/confirm`, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ edited_proposal: editedProposal, resolved_meals: resolvedMeals }),
+    body: JSON.stringify(payload),
   });
   return handleJson(res);
 }

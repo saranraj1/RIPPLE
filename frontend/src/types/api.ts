@@ -126,7 +126,32 @@ export interface ResolvedMealItem {
   }[];
 }
 
+export interface NutritionLabelProposal {
+  kind: "nutrition_label" | "menu";
+  product_name: string | null;
+  serving_size_g: number | null;
+  basis: "per_100g" | "per_serving" | "unknown";
+  kcal: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  fiber_g: number | null;
+  sugar_g: number | null;
+  sodium_mg: number | null;
+  servings_eaten: number;
+  price_inr: number | null;
+}
+
+export interface MacroCheckResult {
+  expected_kcal: number | null;
+  printed_kcal: number | null;
+  pct_diff: number | null;
+  warning: boolean;
+  warning_message: string | null;
+}
+
 export interface NutritionLabelParsed {
+  proposal?: NutritionLabelProposal;
   facts: {
     product_name: string | null;
     basis: "per_100g" | "per_serving" | "unknown";
@@ -146,12 +171,14 @@ export interface NutritionLabelParsed {
     has_warning: boolean;
     warning_message: string | null;
   };
+  macro_check?: MacroCheckResult;
   requires_confirmation: boolean;
 }
 
 export interface InterpretResponse {
   interpretation_id: string;
   status: "pending" | "failed" | "parsed_only";
+  kind?: "nutrition_label" | "menu";
   fallback?: "manual";
   error?: string;
   raw_text: string;

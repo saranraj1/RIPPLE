@@ -206,10 +206,14 @@ class ResolvedMealItemRequest(BaseModel):
     candidates: list[dict[str, Any]] | None = Field(default=None, max_length=10)
 
 
+from app.interpret.nutrition_label import NutritionLabelProposal
+
+
 class ConfirmRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     edited_proposal: RippleExtractionProposal
     resolved_meals: list[ResolvedMealItemRequest] | None = Field(default=None, max_length=30)
+    nutrition_label: NutritionLabelProposal | None = None
 
 
 class MealLogItemRequest(BaseModel):

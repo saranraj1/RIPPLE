@@ -8,20 +8,31 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import type { ResolvedMealItem, RippleExtractionProposal } from "../types/api";
+import type {
+  NutritionLabelParsed,
+  NutritionLabelProposal,
+  ResolvedMealItem,
+  RippleExtractionProposal,
+} from "../types/api";
 
 interface Props {
   proposal: RippleExtractionProposal;
   resolvedMeals?: ResolvedMealItem[];
+  nutritionLabel?: NutritionLabelParsed | null;
   rawText: string;
   latencyMs: number;
-  onConfirm: (edited: RippleExtractionProposal, resolvedMeals?: ResolvedMealItem[]) => Promise<void>;
+  onConfirm: (
+    edited: RippleExtractionProposal,
+    resolvedMeals?: ResolvedMealItem[],
+    nutritionLabel?: NutritionLabelProposal | null
+  ) => Promise<void>;
   onCancel: () => void;
 }
 
 export const ConfirmCard: React.FC<Props> = ({
   proposal,
   resolvedMeals,
+  nutritionLabel,
   rawText,
   latencyMs,
   onConfirm,
@@ -29,8 +40,31 @@ export const ConfirmCard: React.FC<Props> = ({
 }) => {
   const [edited, setEdited] = useState<RippleExtractionProposal>(proposal);
   const [resolvedState, setResolvedState] = useState<ResolvedMealItem[]>(resolvedMeals ?? []);
+  const [labelState, setLabelState] = useState<NutritionLabelProposal | null>(
+    nutritionLabel?.proposal ?? null
+  );
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const liveMacroCheck = (() => {
+    if (!labelState) return null;
+    const { kcal, protein_g, carbs_g, fat_g } = labelState;
+    if (protein_g === null || carbs_g === null || fat_g === null || kcal === null || kcal <= 0) {
+      return nutritionLabel?.macro_check ?? null;
+    }
+    const expected = Math.round((4 * protein_g + 4 * carbs_g + 9 * fat_g) * 10) / 10;
+    const pctDiff = Math.round(((kcal - expected) / kcal) * 1000) / 10;
+    const warning = Math.abs(pctDiff) > 20;
+    return {
+      expected_kcal: expected,
+      printed_kcal: kcal,
+      pct_diff: pctDiff,
+      warning,
+      warning_message: warning
+        ? `Printed energy (${Math.round(kcal)} kcal) diverges ${Math.abs(pctDiff).toFixed(1)}% from 4P + 4C + 9F estimate (${Math.round(expected)} kcal). Please verify before logging.`
+        : null,
+    };
+  })();
 
   const handlePickCandidate = (idx: number, foodId: string) => {
     const item = resolvedState[idx];
@@ -81,7 +115,7 @@ export const ConfirmCard: React.FC<Props> = ({
           name_as_said: m.name_as_said.trim(),
         })),
       };
-      await onConfirm(trimmedEdited, syncedResolved);
+      await onConfirm(trimmedEdited, syncedResolved, labelState);
     } catch (e) {
       setFormError(e instanceof Error ? e.message : "Could not save confirmation. Please try again.");
     } finally {
@@ -134,6 +168,105 @@ export const ConfirmCard: React.FC<Props> = ({
         {rawText}
         <span className="ml-1.5 font-serif text-xl text-ember">&rdquo;</span>
       </div>
+
+      {/* Editable Nutrition Label table when kind === "nutrition_label" */}
+      {labelState && (
+        <div className="mb-4 rounded-xl border border-hairline bg-surface-inner p-4 text-xs">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-ink">Scanned label · user-confirmed</span>
+            <span className="rounded-full bg-canvas px-2 py-0.5 text-[10px] text-ink-muted">
+              Blank stays NULL (never 0)
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+            <label className="sm:col-span-2">
+              <span className="text-[10px] text-ink-muted">Product name</span>
+              <input
+                type="text"
+                value={labelState.product_name ?? ""}
+                onChange={(e) => setLabelState({ ...labelState, product_name: e.target.value || null })}
+                placeholder="Packaged product"
+                className="mt-1 w-full rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-ink"
+              />
+            </label>
+            <label>
+              <span className="text-[10px] text-ink-muted">Basis</span>
+              <select
+                value={labelState.basis}
+                onChange={(e) =>
+                  setLabelState({
+                    ...labelState,
+                    basis: e.target.value as "per_100g" | "per_serving" | "unknown",
+                  })
+                }
+                className="mt-1 w-full rounded-lg border border-hairline bg-canvas px-2 py-1.5 text-xs text-ink"
+              >
+                <option value="per_100g">per 100g</option>
+                <option value="per_serving">per serving</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </label>
+            <label>
+              <span className="text-[10px] text-ink-muted">Servings eaten</span>
+              <input
+                type="number"
+                min={0.1}
+                max={20}
+                step={0.25}
+                value={labelState.servings_eaten}
+                onChange={(e) =>
+                  setLabelState({
+                    ...labelState,
+                    servings_eaten: Math.max(0.1, Number(e.target.value) || 1),
+                  })
+                }
+                className="mt-1 w-full rounded-lg border border-hairline bg-canvas px-2 py-1.5 text-xs text-ink tabular-nums"
+              />
+            </label>
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {(
+              [
+                ["serving_size_g", "Serving (g)"],
+                ["kcal", "kcal"],
+                ["protein_g", "Protein (g)"],
+                ["carbs_g", "Carbs (g)"],
+                ["fat_g", "Fat (g)"],
+                ["fiber_g", "Fiber (g)"],
+                ["sugar_g", "Sugar (g)"],
+                ["price_inr", "Price (₹)"],
+              ] as const
+            ).map(([field, label]) => (
+              <label key={field}>
+                <span className="text-[10px] text-ink-muted">{label}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.1"
+                  value={labelState[field] ?? ""}
+                  onChange={(e) =>
+                    setLabelState({
+                      ...labelState,
+                      [field]: e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                  placeholder="—"
+                  className="mt-1 w-full rounded-lg border border-hairline bg-canvas px-2 py-1.5 text-xs text-ink tabular-nums"
+                />
+              </label>
+            ))}
+          </div>
+          {liveMacroCheck?.warning && liveMacroCheck.warning_message && (
+            <div
+              role="alert"
+              className="mt-3 flex items-start gap-2 rounded-lg border border-ember/40 bg-[#1D160B] px-3 py-2 text-[11px] font-medium text-champagne"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ember" />
+              <span>{liveMacroCheck.warning_message}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 3-column horizontal parsed strip */}
       <div className="mb-4 grid grid-cols-1 divide-y divide-[rgba(242,240,236,0.08)] rounded-xl bg-surface-inner sm:grid-cols-3 sm:divide-x sm:divide-y-0">
