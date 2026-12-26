@@ -249,7 +249,7 @@ async def _run_checks() -> dict[str, Any]:
             except Exception as exc:
                 record("Document AI", "sarvam/doc_ai.py", "error", False, (time.perf_counter() - t0) * 1000, type(exc).__name__)
 
-        # 6. Token Factory
+        # 9. Token Factory
         t0 = time.perf_counter()
         try:
             recap_res = await generate_weekly_recap(
@@ -268,7 +268,7 @@ async def _run_checks() -> dict[str, Any]:
         except Exception as exc:
             record("Token Factory", "sarvam/token_factory.py", "error", False, (time.perf_counter() - t0) * 1000, type(exc).__name__)
 
-        # 7. Managed Agent
+        # 10. Managed Agent
         if settings.managed_agent_mode() != "live":
             record("Managed Agent", "sarvam/managed_agent.py", "skipped", False, None, "skipped (not configured)")
         else:
@@ -319,7 +319,7 @@ def main() -> int:
         lat = f"{c['latency_ms']} ms" if c["latency_ms"] is not None else "-"
         print(f"  [{c['status']:8}] {c['product']:24} {lat:>10}  {c['detail']}")
     print(f"Saved: {OUT_PATH}")
-    return 0
+    return 1 if payload["summary"]["failed_or_fallback"] > 0 else 0
 
 
 if __name__ == "__main__":

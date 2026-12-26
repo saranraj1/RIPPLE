@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
-  CheckCircle2,
   Dumbbell,
   MessageSquare,
   Timer,
@@ -46,6 +45,9 @@ export const ConfirmCard: React.FC<Props> = ({
   const [labelState, setLabelState] = useState<NutritionLabelProposal | null>(
     nutritionLabel?.proposal ?? null
   );
+  const [servingsDraft, setServingsDraft] = useState<string>(
+    nutritionLabel?.proposal ? String(nutritionLabel.proposal.servings_eaten) : "1"
+  );
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -53,7 +55,7 @@ export const ConfirmCard: React.FC<Props> = ({
     if (!labelState) return null;
     const { kcal, protein_g, carbs_g, fat_g } = labelState;
     if (protein_g === null || carbs_g === null || fat_g === null || kcal === null || kcal <= 0) {
-      return nutritionLabel?.macro_check ?? null;
+      return null;
     }
     const expected = Math.round((4 * protein_g + 4 * carbs_g + 9 * fat_g) * 10) / 10;
     const pctDiff = Math.round(((kcal - expected) / kcal) * 1000) / 10;
@@ -99,6 +101,31 @@ export const ConfirmCard: React.FC<Props> = ({
       }
     }
 
+    if (labelState) {
+      const servingsVal = servingsDraft.trim() === "" ? NaN : Number(servingsDraft);
+      if (!Number.isFinite(servingsVal) || servingsVal < 0.1 || servingsVal > 20) {
+        setFormError("Servings eaten must be between 0.1 and 20.");
+        return;
+      }
+      const labelNumericFields = [
+        ["serving_size_g", "Serving (g)"],
+        ["kcal", "kcal"],
+        ["protein_g", "Protein (g)"],
+        ["carbs_g", "Carbs (g)"],
+        ["fat_g", "Fat (g)"],
+        ["fiber_g", "Fiber (g)"],
+        ["sugar_g", "Sugar (g)"],
+        ["price_inr", "Price (₹)"],
+      ] as const;
+      for (const [field, fieldLabel] of labelNumericFields) {
+        const val = labelState[field];
+        if (val !== null && (!Number.isFinite(val) || val < 0)) {
+          setFormError(`${fieldLabel} must be a non-negative number.`);
+          return;
+        }
+      }
+    }
+
     setBusy(true);
     try {
       let syncedResolved: ResolvedMealItem[] | undefined;
@@ -118,7 +145,10 @@ export const ConfirmCard: React.FC<Props> = ({
           name_as_said: m.name_as_said.trim(),
         })),
       };
-      await onConfirm(trimmedEdited, syncedResolved, labelState);
+      const validatedLabel: NutritionLabelProposal | null = labelState
+        ? { ...labelState, servings_eaten: Number(servingsDraft) }
+        : null;
+      await onConfirm(trimmedEdited, syncedResolved, validatedLabel);
     } catch (e) {
       setFormError(e instanceof Error ? e.message : "Could not save confirmation. Please try again.");
     } finally {
@@ -337,13 +367,18 @@ export const ConfirmCard: React.FC<Props> = ({
                 min={0.1}
                 max={20}
                 step={0.25}
-                value={labelState.servings_eaten}
-                onChange={(e) =>
-                  setLabelState({
-                    ...labelState,
-                    servings_eaten: Math.max(0.1, Number(e.target.value) || 1),
-                  })
-                }
+                value={servingsDraft}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setServingsDraft(raw);
+                  const parsed = raw.trim() === "" ? NaN : Number(raw);
+                  if (Number.isFinite(parsed)) {
+                    setLabelState({
+                      ...labelState,
+                      servings_eaten: parsed,
+                    });
+                  }
+                }}
                 className="mt-1 w-full rounded-lg border border-hairline bg-canvas px-2 py-1.5 text-xs text-ink tabular-nums"
               />
             </label>

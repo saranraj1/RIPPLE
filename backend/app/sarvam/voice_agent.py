@@ -17,6 +17,7 @@ from app.sarvam.client import (
     SarvamQuotaError,
     SarvamRateLimitError,
     SarvamUnavailableError,
+    _get_shared_client,
 )
 
 logger = logging.getLogger(__name__)
@@ -211,12 +212,13 @@ async def list_recent_interactions(limit: int = 5, days: int = 30) -> list[dict[
         "offset": 0,
     }
     try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout_s) as client:
-            resp = await client.get(
-                url,
-                headers={"X-API-Key": settings.sarvam_samvaad_api_key},
-                params=params,
-            )
+        client = _get_shared_client()
+        resp = await client.get(
+            url,
+            headers={"X-API-Key": settings.sarvam_samvaad_api_key},
+            params=params,
+            timeout=settings.llm_timeout_s,
+        )
     except httpx.HTTPError as exc:
         logger.warning("Samvaad analytics request failed: %s", type(exc).__name__)
         raise SarvamUnavailableError("Samvaad Voice Agent analytics temporarily unreachable.") from exc

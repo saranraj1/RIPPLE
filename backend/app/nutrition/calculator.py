@@ -78,10 +78,18 @@ def calculate_day_nutrition(db: Session, user_id: str, date_str: str) -> dict[st
     for item in day_items:
         custom = item.get("custom_nutrients")
         if isinstance(custom, dict):
-            try:
-                servings = float(item.get("servings_eaten", item.get("qty", 1.0)) or 1.0)
-            except (TypeError, ValueError):
+            raw_servings = item.get("servings_eaten")
+            if raw_servings is None:
+                raw_servings = item.get("qty")
+            if raw_servings is None:
+                servings = 1.0
+            elif isinstance(raw_servings, bool):
                 servings = 0.0
+            else:
+                try:
+                    servings = float(raw_servings)
+                except (TypeError, ValueError):
+                    servings = 0.0
             if not math.isfinite(servings) or servings <= 0:
                 unresolved_items.append(str(item.get("product_name") or item.get("name_as_said") or "scanned_label"))
                 continue

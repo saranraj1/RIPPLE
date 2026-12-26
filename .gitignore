@@ -12,6 +12,8 @@
 *.sqlite3
 scripts/smoke_out/
 scripts/audio/
+demo/
+brag-output/
 
 # Python
 __pycache__/

@@ -11,10 +11,16 @@ export const CameraCaptureModal: React.FC<Props> = ({ open, onCapture, onClose }
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const openRef = useRef(open);
+  const requestIdRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [capturedBlob, setCapturedBlob] = useState<Blob | null>(null);
   const [starting, setStarting] = useState(false);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   const stopStream = useCallback(() => {
     if (streamRef.current) {
@@ -35,6 +41,7 @@ export const CameraCaptureModal: React.FC<Props> = ({ open, onCapture, onClose }
   }, []);
 
   const startCamera = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     stopStream();
     clearPreview();
     setError(null);
@@ -48,12 +55,17 @@ export const CameraCaptureModal: React.FC<Props> = ({ open, onCapture, onClose }
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
+      if (!openRef.current || reqId !== requestIdRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => undefined);
       }
     } catch (e) {
+      if (!openRef.current || reqId !== requestIdRef.current) return;
       const msg =
         e instanceof DOMException && e.name === "NotAllowedError"
           ? "Camera permission denied. Allow camera access or use Upload menu / label."
@@ -61,19 +73,26 @@ export const CameraCaptureModal: React.FC<Props> = ({ open, onCapture, onClose }
       setError(msg);
       stopStream();
     } finally {
-      setStarting(false);
+      if (reqId === requestIdRef.current) {
+        setStarting(false);
+      }
     }
   }, [clearPreview, stopStream]);
 
   useEffect(() => {
+    openRef.current = open;
     if (!open) {
+      requestIdRef.current += 1;
       stopStream();
       clearPreview();
       setError(null);
+      setStarting(false);
       return;
     }
     void startCamera();
     return () => {
+      openRef.current = false;
+      requestIdRef.current += 1;
       stopStream();
       clearPreview();
     };
@@ -104,6 +123,7 @@ export const CameraCaptureModal: React.FC<Props> = ({ open, onCapture, onClose }
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     canvas.toBlob(
       (blob) => {
+        if (!openRef.current) return;
         if (!blob) {
           setError("Could not capture image frame. Please try again.");
           return;

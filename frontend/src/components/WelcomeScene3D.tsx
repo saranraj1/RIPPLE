@@ -551,20 +551,15 @@ export const WelcomeScene3D: React.FC<Props> = ({ className = "" }) => {
       targetPtr.x = Math.max(-1, Math.min(1, nx));
       targetPtr.y = Math.max(-1, Math.min(1, ny));
     };
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    if (!prefersReduced) {
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+    }
 
-    const resize = () => {
-      const rect = host.getBoundingClientRect();
-      const w = Math.max(220, Math.floor(rect.width));
-      const h = Math.max(180, Math.floor(rect.height));
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h, false);
-      renderer.domElement.style.width = "100%";
-      renderer.domElement.style.height = "100%";
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setFallback(true);
     };
-    resize();
-    window.addEventListener("resize", resize);
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
 
     const t0 = performance.now();
     const renderAt = (elapsed: number) => {
@@ -599,9 +594,27 @@ export const WelcomeScene3D: React.FC<Props> = ({ className = "" }) => {
       renderer.render(scene, camera);
     };
 
+    const resize = () => {
+      const rect = host.getBoundingClientRect();
+      const w = Math.max(220, Math.floor(rect.width));
+      const h = Math.max(180, Math.floor(rect.height));
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
+      if (prefersReduced) {
+        renderAt(0);
+      }
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
     let rafId = 0;
     let readyRafId = 0;
-    renderAt(0);
+    if (!prefersReduced) {
+      renderAt(0);
+    }
     if (prefersReduced) {
       setReady(true);
     } else {
@@ -618,7 +631,10 @@ export const WelcomeScene3D: React.FC<Props> = ({ className = "" }) => {
       if (rafId) cancelAnimationFrame(rafId);
       if (readyRafId) cancelAnimationFrame(readyRafId);
       window.removeEventListener("resize", resize);
-      window.removeEventListener("pointermove", onPointerMove);
+      if (!prefersReduced) {
+        window.removeEventListener("pointermove", onPointerMove);
+      }
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());

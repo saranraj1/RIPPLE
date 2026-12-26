@@ -81,7 +81,9 @@ export const ExerciseVisual: React.FC<Props> = ({
 
   const showHero = Boolean(heroSrc && !heroError && (!preferPhoto || frames.length === 0));
   const onFrameChangeRef = useRef(onFrameChange);
-  onFrameChangeRef.current = onFrameChange;
+  useEffect(() => {
+    onFrameChangeRef.current = onFrameChange;
+  }, [onFrameChange]);
 
   useEffect(() => {
     if (showHero || !autoPlay || frames.length < 2 || imgError || prefersReducedMotion()) return;

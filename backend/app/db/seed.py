@@ -249,7 +249,7 @@ def seed_synthetic_arun_history(db: Session, user_id: str = DEMO_USER_ID) -> Non
                 user_id=user_id,
                 event_type="meal_logged",
                 payload={"slot": slot, "items": items, "synthetic_seed": True},
-                provenance="default",
+                provenance="synthetic_demo",
                 occurred_at=f"{d_str}T09:00:00+00:00",
             )
     db.commit()

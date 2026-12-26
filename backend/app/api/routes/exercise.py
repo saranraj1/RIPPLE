@@ -316,6 +316,7 @@ def get_last_logged_exercises(
         select(Event)
         .where(Event.user_id == user.id, Event.event_type == "workout_logged")
         .order_by(Event.occurred_at.desc(), Event.created_at.desc(), Event.id.desc())
+        .limit(500)
     ).all()
 
     items: dict[str, dict[str, Any]] = {}
@@ -326,8 +327,13 @@ def get_last_logged_exercises(
             continue
         if not isinstance(payload, dict):
             continue
-        ex_id = payload.get("exercise_id")
-        if not isinstance(ex_id, str) or not ex_id.strip() or ex_id in items:
+        if payload.get("completed") is False:
+            continue
+        ex_id_raw = payload.get("exercise_id")
+        if not isinstance(ex_id_raw, str):
+            continue
+        ex_id = ex_id_raw.strip()
+        if not ex_id or ex_id in items:
             continue
 
         raw_w = payload.get("weight_kg")

@@ -32,6 +32,7 @@ Runs a dry-run preview of how RIPPLE adapts both the workout and tonight's dinne
 
 ```bash
 curl -sS -X POST "https://ripple-hj5b.onrender.com/api/plan/simulate" \
+  -H "Authorization: Bearer <SESSION_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "sleep_hours": 5,
@@ -42,7 +43,7 @@ curl -sS -X POST "https://ripple-hj5b.onrender.com/api/plan/simulate" \
   }'
 ```
 
-*Requires an authenticated session cookie/header when targeting a private user account.*
+*Authentication (`Authorization: Bearer <SESSION_TOKEN>` or session cookie) is always required.*
 
 ---
 

@@ -18,7 +18,7 @@
 ## Verified Test & Build Results
 | Check | Command | Result |
 | :--- | :--- | :--- |
-| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **86 passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`), including 4 nutrition-label sanity-check tests |
+| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **109 passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`), including 4 nutrition-label sanity-check tests |
 | Deterministic engine eval | `cd backend && .venv\Scripts\python.exe ..\scripts\eval_ripple_engine.py` | **50 / 50 (100.0%)** in `3.8s` (zero mocks, fresh temp SQLite DB) |
 | Frontend TypeScript + Vite build | `cd frontend && npx tsc -b && npm run build` | **Passed** (`0` TS errors, clean `dist/` single-origin bundle) |
 | Backend API routes | `backend/app/api/routes/` | Modularized into domain routers (`331d426` / `9fa1f0c`) with `run_in_threadpool` offload for sync DB calls |

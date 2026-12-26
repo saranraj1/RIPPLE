@@ -93,7 +93,7 @@ def suggest_budget_meals(
                 continue
             if meal_slot == "dinner" and f.id in BREAKFAST_ONLY_FOR_DINNER:
                 continue
-            tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
+            tags = {t.lower().strip() for t in json.loads(f.diet_tags_json or "[]") if isinstance(t, str) and t.strip()}
             if diet == "vegan" and ({"egg", "meat", "dairy"} & tags):
                 continue
             if diet == "vegetarian" and ({"egg", "meat"} & tags):
@@ -188,7 +188,7 @@ def suggest_budget_meals(
     # so switching diet preference (vegan / vegetarian / eggetarian / non_veg) produces
     # genuinely distinct, budget-respecting meals instead of always picking the cheapest vegan legume.
     def _food_tags(food: Food) -> set[str]:
-        return {t.lower() for t in json.loads(food.diet_tags_json or "[]")}
+        return {t.lower().strip() for t in json.loads(food.diet_tags_json or "[]") if isinstance(t, str) and t.strip()}
 
     anchor_tag: str | None = (
         "meat"
@@ -468,7 +468,7 @@ def suggest_mess_addons(
         if protein_g <= 0:
             continue
 
-        tags = {t.lower() for t in json.loads(f.diet_tags_json or "[]")}
+        tags = {t.lower().strip() for t in json.loads(f.diet_tags_json or "[]") if isinstance(t, str) and t.strip()}
         if diet == "vegan" and ({"egg", "meat", "dairy"} & tags):
             continue
         if diet == "vegetarian" and ({"egg", "meat"} & tags):

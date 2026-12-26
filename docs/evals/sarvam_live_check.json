@@ -1,0 +1,100 @@
+{
+  "checked_at_utc": "2026-12-26T17:17:32.396358+00:00",
+  "sarvam_mode": "live",
+  "summary": {
+    "total": 11,
+    "live_passed": 9,
+    "skipped": 2,
+    "failed_or_fallback": 0
+  },
+  "checks": [
+    {
+      "product": "Sarvam 105B",
+      "module": "sarvam/llm.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 670.5,
+      "detail": "json_object completion received"
+    },
+    {
+      "product": "Sarvam Prism",
+      "module": "sarvam/prism.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 127.2,
+      "detail": "source=sarvam_prism pain_risk=True"
+    },
+    {
+      "product": "Mayura Translate",
+      "module": "sarvam/translate.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 788.0,
+      "detail": "was_translated=True chars=52"
+    },
+    {
+      "product": "Transliterate",
+      "module": "sarvam/transliterate.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 660.9,
+      "detail": "output='Itali'"
+    },
+    {
+      "product": "Bulbul v3",
+      "module": "sarvam/tts.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 735.1,
+      "detail": "cached=False b64_chars=40200"
+    },
+    {
+      "product": "Saaras v4",
+      "module": "sarvam/stt.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 226.2,
+      "detail": "transcript='Good job today.'"
+    },
+    {
+      "product": "Dictate",
+      "module": "sarvam/dictate.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 303.9,
+      "detail": "text='Good job today.'"
+    },
+    {
+      "product": "Document AI",
+      "module": "sarvam/doc_ai.py",
+      "status": "skipped",
+      "ok": false,
+      "latency_ms": null,
+      "detail": "skipped (Pillow unavailable)"
+    },
+    {
+      "product": "Token Factory",
+      "module": "sarvam/token_factory.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 622.3,
+      "detail": "source=token_factory model=glm5.3-flash"
+    },
+    {
+      "product": "Managed Agent",
+      "module": "sarvam/managed_agent.py",
+      "status": "live",
+      "ok": true,
+      "latency_ms": 6741.0,
+      "detail": "mode=live reply_chars=1316"
+    },
+    {
+      "product": "Voice Agents (Samvaad)",
+      "module": "sarvam/voice_agent.py",
+      "status": "skipped",
+      "ok": false,
+      "latency_ms": null,
+      "detail": "skipped (external webhook flow)"
+    }
+  ]
+}

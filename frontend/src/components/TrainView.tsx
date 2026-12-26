@@ -106,6 +106,14 @@ export const TrainView: React.FC<Props> = ({
   const onNotifyRef = useRef(onNotify);
   const catalogFetchAttemptedRef = useRef(false);
   const activePlanIdRef = useRef(planBundle?.plan_id);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleCloseGuide = useCallback(() => setGuideExercise(null), []);
 
@@ -165,12 +173,13 @@ export const TrainView: React.FC<Props> = ({
     };
   }, [pickerOpen, catalog.length]);
 
-  // Rest timer (auto-clears on unmount or reset)
+  // Rest timer (single interval while active, auto-clears on unmount or reset)
+  const timerActive = restSec > 0;
   useEffect(() => {
-    if (restSec <= 0) return;
+    if (!timerActive) return;
     const t = window.setInterval(() => setRestSec((s) => Math.max(0, s - 1)), 1000);
     return () => window.clearInterval(t);
-  }, [restSec]);
+  }, [timerActive]);
 
   useEffect(() => {
     return () => {
@@ -268,9 +277,13 @@ export const TrainView: React.FC<Props> = ({
         weight_kg: weightKg,
         completed: true,
       });
-      if (activePlanIdRef.current !== submittedPlanId) return true;
+      if (!mountedRef.current || activePlanIdRef.current !== submittedPlanId) return true;
       fetchLastLoggedExercises()
-        .then((res) => setLastLogged(res.items || {}))
+        .then((res) => {
+          if (mountedRef.current && activePlanIdRef.current === submittedPlanId) {
+            setLastLogged(res.items || {});
+          }
+        })
         .catch(() => {});
       onNotify(`Logged ${activeName}.`);
       return true;

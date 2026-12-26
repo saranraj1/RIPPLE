@@ -339,6 +339,8 @@ def update_profile(
         standing["gym_ok"] = bool(body.gym_ok)
     if "equipment" in fields_set and body.equipment is not None:
         standing["equipment"] = list(body.equipment)
+        if "gym_ok" not in fields_set or body.gym_ok is None:
+            standing["gym_ok"] = "gym_full" in body.equipment
 
     profile.standing_constraints_json = json.dumps(standing)
     db.flush()

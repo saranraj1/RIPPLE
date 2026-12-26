@@ -52,6 +52,7 @@ export const MicBar: React.FC<Props> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const mountedRef = useRef(true);
   const startingRef = useRef(false);
+  const recordingAttemptRef = useRef(0);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -95,6 +96,7 @@ export const MicBar: React.FC<Props> = ({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      recordingAttemptRef.current += 1;
       if (timerRef.current) window.clearInterval(timerRef.current);
       cleanupMeter();
       if (recorderRef.current && recorderRef.current.state !== "inactive") {
@@ -109,6 +111,7 @@ export const MicBar: React.FC<Props> = ({
   }, []);
 
   const stopRecording = () => {
+    recordingAttemptRef.current += 1;
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -132,6 +135,7 @@ export const MicBar: React.FC<Props> = ({
     if (!ensureConsent()) return;
     if (startingRef.current || recording) return;
     startingRef.current = true;
+    const attemptId = ++recordingAttemptRef.current;
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia) {
       startingRef.current = false;
@@ -158,7 +162,7 @@ export const MicBar: React.FC<Props> = ({
       return;
     }
 
-    if (!mountedRef.current) {
+    if (!mountedRef.current || attemptId !== recordingAttemptRef.current) {
       startingRef.current = false;
       stream.getTracks().forEach((tr) => tr.stop());
       return;
@@ -180,6 +184,12 @@ export const MicBar: React.FC<Props> = ({
         audioCtxRef.current = ctx;
         if (ctx.state === "suspended") {
           await ctx.resume();
+        }
+        if (!mountedRef.current || attemptId !== recordingAttemptRef.current) {
+          startingRef.current = false;
+          cleanupMeter();
+          stopStream();
+          return;
         }
         const src = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
@@ -204,7 +214,8 @@ export const MicBar: React.FC<Props> = ({
         peakLevelRef.current = 1;
       }
 
-      if (!mountedRef.current) {
+      if (!mountedRef.current || attemptId !== recordingAttemptRef.current) {
+        startingRef.current = false;
         cleanupMeter();
         stopStream();
         return;

@@ -8,11 +8,9 @@ import {
   Copy,
   Database,
   Dumbbell,
-  Flame,
   FlaskConical,
   Home,
   Info,
-  Layers,
   MinusCircle,
   Pencil,
   PhoneCall,
@@ -115,6 +113,7 @@ export default function App() {
   const [transcript, setTranscript] = useState("");
   const [parsing, setParsing] = useState(false);
   const [pending, setPending] = useState<InterpretResponse | null>(null);
+  const hasPending = Boolean(pending && (pending.proposal || pending.nutrition_label?.proposal));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [planBundle, setPlanBundle] = useState<PlanBundle | null>(null);
@@ -173,8 +172,6 @@ export default function App() {
       return false;
     }
   });
-  const [highlightRippleStrip, setHighlightRippleStrip] = useState(false);
-  const highlightTimerRef = useRef<number | null>(null);
   const [copyPlanState, setCopyPlanState] = useState<"idle" | "copied" | "error">("idle");
   const copyPlanTimerRef = useRef<number | null>(null);
 
@@ -253,19 +250,7 @@ export default function App() {
     }
     setOnboardingOpen(false);
     setTab("living");
-    setHighlightRippleStrip(true);
-    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
-    highlightTimerRef.current = window.setTimeout(() => {
-      setHighlightRippleStrip(false);
-      highlightTimerRef.current = null;
-    }, 3600);
   };
-
-  useEffect(() => {
-    return () => {
-      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
-    };
-  }, []);
   const [sessionState, setSessionState] = useState<"loading" | "ready" | "error" | "unauthenticated">("loading");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ttsReqIdRef = useRef(0);
@@ -583,6 +568,8 @@ export default function App() {
 
   const handleLanguageChange = async (code: string) => {
     stopTts();
+    const prevCode = preferredLanguageRef.current;
+    const prevMeta = languages.find((l) => l.code === prevCode);
     preferredLanguageRef.current = code;
     setPreferredLanguage(code);
     const meta = languages.find((l) => l.code === code);
@@ -591,6 +578,9 @@ export default function App() {
       await updatePreferredLanguage(code);
       setStatusMsg(`Interaction language updated to ${meta ? `${meta.native} (${meta.label})` : code}.`);
     } catch (e) {
+      preferredLanguageRef.current = prevCode;
+      setPreferredLanguage(prevCode);
+      setTtsLabel(`Listen · ${prevMeta ? prevMeta.native : prevCode}`);
       setErrorMsg(e instanceof Error ? e.message : "Could not save language preference.");
     }
   };
@@ -630,6 +620,10 @@ export default function App() {
     setMuscleState(null);
     setSnapshotHash("");
     setTranscript("");
+    setSwaps({});
+    setStripEditor(null);
+    setCopyPlanState("idle");
+    setStatusMsg(null);
     setSessionState("unauthenticated");
   }, []);
 
@@ -959,7 +953,7 @@ export default function App() {
             )}
 
             {/* Focused Confirm Input overlay when a proposal is pending */}
-            {pending && (pending.proposal || pending.nutrition_label?.proposal) && (
+            {hasPending && pending && (
               <ConfirmCard
                 key={pending.interpretation_id}
                 proposal={
@@ -982,7 +976,7 @@ export default function App() {
               />
             )}
 
-            {tab === "living" && !pending?.proposal && (
+            {tab === "living" && !hasPending && (
               <>
                 {/* Hero Heading */}
                 <div>
@@ -2108,7 +2102,7 @@ export default function App() {
               </>
             )}
 
-            {tab === "nutrition" && !pending?.proposal && (
+            {tab === "nutrition" && !hasPending && (
               <NutritionView
                 refreshToken={nutritionRefresh}
                 preferredLanguage={preferredLanguage}
@@ -2127,7 +2121,7 @@ export default function App() {
               />
             )}
 
-            {tab === "train" && !pending?.proposal && (
+            {tab === "train" && !hasPending && (
               <TrainView
                 planBundle={planBundle}
                 muscleState={muscleState}
@@ -2157,7 +2151,7 @@ export default function App() {
               />
             )}
 
-            {tab === "progress" && !pending?.proposal && (
+            {tab === "progress" && !hasPending && (
               <ProgressView
                 preferredLanguage={preferredLanguage}
                 preferredLanguageLabel={activeLangMeta?.native || "தமிழ்"}
@@ -2175,8 +2169,9 @@ export default function App() {
               />
             )}
 
-            {tab === "settings" && !pending?.proposal && (
+            {tab === "settings" && !hasPending && (
               <ProfileView
+                key={userLabel || "anon"}
                 userLabel={userLabel ?? ""}
                 preferredLanguage={preferredLanguage}
                 languages={languages}
@@ -2213,7 +2208,7 @@ export default function App() {
                   expandTextSignal={expandTextSignal}
                   parsing={parsing}
                   disabled={sessionState !== "ready" || sarvamMode === "degraded_manual"}
-                  showChips={tab === "living" && !pending?.proposal}
+                  showChips={tab === "living" && !hasPending}
                   ensureConsent={ensureConsent}
                 />
               </div>

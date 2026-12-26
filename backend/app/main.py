@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -47,7 +48,10 @@ def _sanitize_json_value(val):
 
 @app.exception_handler(RequestValidationError)
 async def _safe_validation_exception_handler(_request: Request, exc: RequestValidationError):
-    return JSONResponse(status_code=422, content={"detail": _sanitize_json_value(exc.errors())})
+    return JSONResponse(
+        status_code=422,
+        content={"detail": _sanitize_json_value(jsonable_encoder(exc.errors()))},
+    )
 
 
 @app.middleware("http")

@@ -21,7 +21,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.context.events import append_event, list_user_events
+from app.context.events import append_event, list_user_events, to_local_date
 from app.context.promotions import _promo_key, detect_standing_promotions
 from app.context.snapshot import build_snapshot
 from app.core.config import settings
@@ -397,7 +397,7 @@ class ProfileUpdateRequest(BaseModel):
     dinner_budget_inr: float | None = Field(default=None, ge=0.0, le=5000.0)
     gym_ok: bool | None = None
     equipment: list[Literal["bodyweight", "dumbbells", "gym_full"]] | None = Field(
-        default=None, max_length=6
+        default=None, min_length=1, max_length=6
     )
 
     @model_validator(mode="after")
@@ -581,7 +581,7 @@ def _persist_new_plan(
     plan_row = Plan(
         id=f"pln_{uuid.uuid4().hex[:16]}",
         user_id=user_id,
-        date=_utc_today_iso(),
+        date=to_local_date(datetime.now(timezone.utc)).isoformat(),
         snapshot_hash=snapshot.snapshot_hash,
         rules_version=snapshot.rules_version,
         previous_plan_id=prev_row.id if prev_row else None,

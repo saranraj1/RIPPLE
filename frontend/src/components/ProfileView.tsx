@@ -123,6 +123,7 @@ export const ProfileView: React.FC<Props> = ({
 
   useEffect(() => {
     setDraft((prev) => (prev ? { ...prev, preferred_language: preferredLanguage } : prev));
+    setInitial((prev) => (prev ? { ...prev, preferred_language: preferredLanguage } : prev));
   }, [preferredLanguage]);
 
   const isDirty = useMemo(() => {
@@ -140,17 +141,43 @@ export const ProfileView: React.FC<Props> = ({
       return;
     }
 
+    const ageVal = draft.age.trim() === "" ? null : Number(draft.age);
+    if (ageVal !== null && (!Number.isFinite(ageVal) || ageVal < 14 || ageVal > 100)) {
+      setErrorMsg("Age must be between 14 and 100.");
+      return;
+    }
+    const heightVal = draft.height_cm.trim() === "" ? null : Number(draft.height_cm);
+    if (heightVal !== null && (!Number.isFinite(heightVal) || heightVal < 100 || heightVal > 250)) {
+      setErrorMsg("Height must be between 100 and 250 cm.");
+      return;
+    }
+    const weightVal = draft.weight_kg.trim() === "" ? null : Number(draft.weight_kg);
+    if (weightVal !== null && (!Number.isFinite(weightVal) || weightVal < 30 || weightVal > 250)) {
+      setErrorMsg("Weight must be between 30 and 250 kg.");
+      return;
+    }
+    const budgetVal = draft.dinner_budget_inr.trim() === "" ? 70 : Number(draft.dinner_budget_inr);
+    if (!Number.isFinite(budgetVal) || budgetVal < 0 || budgetVal > 5000) {
+      setErrorMsg("Dinner budget must be between ₹0 and ₹5,000.");
+      return;
+    }
+    const timeVal = draft.time_min.trim() === "" ? 40 : Math.round(Number(draft.time_min));
+    if (!Number.isFinite(timeVal) || timeVal < 10 || timeVal > 120) {
+      setErrorMsg("Workout time must be between 10 and 120 minutes.");
+      return;
+    }
+
     const payload: ProfileUpdatePayload = {
       label: trimmedName,
-      age: draft.age.trim() === "" ? null : Number(draft.age),
-      height_cm: draft.height_cm.trim() === "" ? null : Number(draft.height_cm),
-      weight_kg: draft.weight_kg.trim() === "" ? null : Number(draft.weight_kg),
+      age: ageVal,
+      height_cm: heightVal,
+      weight_kg: weightVal,
       goal: draft.goal,
       experience_level: draft.experience_level,
       diet_type: draft.diet_type,
       allergens: draft.allergens,
-      dinner_budget_inr: draft.dinner_budget_inr.trim() === "" ? 70 : Number(draft.dinner_budget_inr),
-      time_min: draft.time_min.trim() === "" ? 40 : Math.round(Number(draft.time_min)),
+      dinner_budget_inr: budgetVal,
+      time_min: timeVal,
       gym_ok: draft.gym_ok,
       equipment: draft.equipment,
       preferred_language: draft.preferred_language,

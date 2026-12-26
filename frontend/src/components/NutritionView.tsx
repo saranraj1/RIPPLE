@@ -209,14 +209,17 @@ export const NutritionView: React.FC<Props> = ({
     const trimmed = query.trim();
     if (!trimmed) {
       setResults([]);
+      setError(null);
       return;
     }
     const controller = new AbortController();
     const t = window.setTimeout(async () => {
+      setError(null);
       try {
         const res = await searchFoodsApi(trimmed, controller.signal);
         if (!controller.signal.aborted) {
           setResults(res.items);
+          setError(null);
         }
       } catch (e) {
         if (controller.signal.aborted) return;

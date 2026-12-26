@@ -208,8 +208,28 @@ def confirm_interpretation(
     p = body.edited_proposal
     created_ids: list[str] = []
 
-    if body.nutrition_label is not None and body.nutrition_label.kind == "nutrition_label":
-        nl = body.nutrition_label
+    nl = body.nutrition_label
+    if nl is None and not p.meal_items:
+        try:
+            stored_resolved_obj = json.loads(interp.resolved_json or "{}")
+        except (TypeError, ValueError):
+            stored_resolved_obj = {}
+        stored_nl = (
+            stored_resolved_obj.get("nutrition_label")
+            if isinstance(stored_resolved_obj, dict)
+            else None
+        )
+        if stored_nl is not None:
+            try:
+                nl = NutritionLabelProposal.model_validate(stored_nl)
+            except Exception as exc:
+                db.rollback()
+                raise HTTPException(
+                    status_code=422,
+                    detail="Stored nutrition_label payload is invalid.",
+                ) from exc
+
+    if nl is not None and nl.kind == "nutrition_label":
         custom_nutrients = {
             "kcal": nl.kcal,
             "protein_g": nl.protein_g,
@@ -519,10 +539,11 @@ async def parse_document(
             detail={"message": "Document parsing service is temporarily unavailable.", "fallback": "manual"},
         ) from exc
 
-    extracted_text = doc_res["text"][:2000]
+    raw_doc_text = doc_res["text"]
+    extracted_text = raw_doc_text[:2000]
     from app.interpret.nutrition_label import extract_nutrition_label_proposal
 
-    nutrition_label, label_latency_ms = await extract_nutrition_label_proposal(extracted_text)
+    nutrition_label, label_latency_ms = await extract_nutrition_label_proposal(raw_doc_text[:2500])
     if nutrition_label is not None:
         empty_proposal = RippleExtractionProposal()
         interp = Interpretation(

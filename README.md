@@ -4,7 +4,7 @@ Your day changes. Your fitness plan adapts.
 
 [![Live on Render](https://img.shields.io/badge/Live-Render-46E3B7?style=flat-square&logo=render&logoColor=0c0c0b)](https://ripple-hj5b.onrender.com)
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/pytest-96%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
+[![Tests](https://img.shields.io/badge/pytest-109%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
 [![Engine Eval](https://img.shields.io/badge/engine%20eval-50%2F50-E89A3C?style=flat-square)](scripts/eval_ripple_engine.py)
 [![Languages](https://img.shields.io/badge/languages-10%20Indian-F2F0EC?style=flat-square)](https://ripple-hj5b.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
@@ -24,6 +24,11 @@ Most New Year gym resolutions don't die on Day 1. They die on Day 9 — after a 
 | **Workout** | Keeps pushing saved bench press and *"beat last week!"* | Protects your shoulder (`R8 > R11`) and trims load for low sleep |
 | **Missing food data** | Guesses `0` or invents a deficiency | Stays **`Unknown`** and blocks fake claims (`R10`) |
 | **Dinner** | ₹400 Western bowl or ignores your wallet | Fits **₹70** around hostel foods you can actually get |
+
+<p align="center">
+  <img src="docs/screenshots/ripple-explainer.gif" alt="RIPPLE 20-second concept explainer: Day 9, dual-domain ripple, NULL not equal to 0, and hostel mess add-ons" width="760" /><br />
+  <sub><em>20s concept explainer</em></sub>
+</p>
 
 ## Problem statement
 
@@ -165,7 +170,7 @@ flowchart LR
 | Content Studio (`Bulbul v4 Flash`, 48 kHz) | 37.0s Tamil-English demo voiceover (`Kavya`, 494 chars) | [Screenshot](docs/screenshots/content-studio-tts.png) |
 | Cowork (`ripple-nutrition-method`) | Companion agent backed by [read-only tool contract](docs/cowork-tool.md) (zero database writes) | [Screenshot](docs/screenshots/cowork-agent.png) |
 
-**Checked for real, not just mocked:** [`scripts/sarvam_live_check.py`](scripts/sarvam_live_check.py) hits each configured module directly (reusing Bulbul v3's fresh WAV in memory to test Saaras v4 and Dictate) and writes [`sarvam_live_check.json`](scripts/smoke_out/sarvam_live_check.json) with zero secrets logged. Latest local run: **9/11** passed live (`105B` 670.5 ms, `Prism` 127.2 ms, `Mayura` 788.0 ms, `Transliterate` 660.9 ms, `Bulbul v3` 735.1 ms, `Saaras v4` 226.2 ms, `Dictate` 303.9 ms, `Token Factory` 622.3 ms, `Managed Agent` 6741.0 ms); **2** skipped honestly (`Document AI`: Pillow unavailable in venv, `Voice Agents`: external webhook flow).
+**Checked for real, not just mocked:** [`scripts/sarvam_live_check.py`](scripts/sarvam_live_check.py) hits each configured module directly (reusing Bulbul v3's fresh WAV in memory to test Saaras v4 and Dictate) and writes [`sarvam_live_check.json`](docs/evals/sarvam_live_check.json) with zero secrets logged. Latest local run: **9/11** passed live (`105B` 670.5 ms, `Prism` 127.2 ms, `Mayura` 788.0 ms, `Transliterate` 660.9 ms, `Bulbul v3` 735.1 ms, `Saaras v4` 226.2 ms, `Dictate` 303.9 ms, `Token Factory` 622.3 ms, `Managed Agent` 6741.0 ms); **2** skipped honestly (`Document AI`: Pillow unavailable in venv, `Voice Agents`: external webhook flow).
 
 ## Architecture
 
@@ -283,7 +288,7 @@ cd backend
 
 ### Runtime verification
 
-- Backend `pytest`: **86 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
+- Backend `pytest`: **109 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
 - Frontend build: `tsc -b && vite build` clean (`0` TypeScript errors).
 - GitHub Actions CI: all 3 jobs green (`Backend Tests`, `Frontend Typecheck & Build`, `Docker Image Build Check`).
 - Live deployment: `https://ripple-hj5b.onrender.com/api/health` returned `{"status": "ok", "sarvam_mode": "live"}`.
