@@ -4,14 +4,14 @@ Your day changes. Your fitness plan adapts.
 
 [![Live on Render](https://img.shields.io/badge/Live-Render-46E3B7?style=flat-square&logo=render&logoColor=0c0c0b)](https://ripple-hj5b.onrender.com)
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/pytest-109%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
+[![Tests](https://img.shields.io/badge/pytest-121%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
 [![Engine Eval](https://img.shields.io/badge/engine%20eval-50%2F50-E89A3C?style=flat-square)](scripts/eval_ripple_engine.py)
 [![Languages](https://img.shields.io/badge/languages-10%20Indian-F2F0EC?style=flat-square)](https://ripple-hj5b.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 <p align="center"><img src="docs/screenshots/mobile-showcase.jpg" alt="RIPPLE on mobile: welcome, living plan, train, nutrition, and profile" /></p>
 
-[Open the live app](https://ripple-hj5b.onrender.com) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Why RIPPLE matters](#why-ripple-matters) · [How Sarvam is used](#how-sarvam-is-used) · [Architecture](#architecture)
+[Open the live app](https://ripple-hj5b.onrender.com) · [Judge Demo Guide](docs/demo.md) · [Try it in 60 seconds](#try-it-in-60-seconds) · [Why RIPPLE matters](#why-ripple-matters) · [How Sarvam is used](#how-sarvam-is-used) · [Architecture](#architecture)
 
 RIPPLE is a personal fitness system built for the Sarvam AI Year-End Hackathon (Track 02: Hit the Gym). It connects your sleep, pain, time, and Indian rupee food budget so one small update adjusts both your workout and meals safely.
 
@@ -288,7 +288,7 @@ cd backend
 
 ### Runtime verification
 
-- Backend `pytest`: **109 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
+- Backend `pytest`: **121 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
 - Frontend build: `tsc -b && vite build` clean (`0` TypeScript errors).
 - GitHub Actions CI: all 3 jobs green (`Backend Tests`, `Frontend Typecheck & Build`, `Docker Image Build Check`).
 - Live deployment: `https://ripple-hj5b.onrender.com/api/health` returned `{"status": "ok", "sarvam_mode": "live"}`.

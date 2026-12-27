@@ -278,6 +278,22 @@ export const ConfirmCard: React.FC<Props> = ({
         {humanSummary}
       </div>
 
+      {/* Compact Who Checked This provenance strip */}
+      <div className="mb-3 rounded-lg border border-hairline bg-canvas/60 px-3 py-2 font-mono text-[10px] leading-relaxed text-ink-muted">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="font-semibold text-sage">Plain Python</span>
+          <span>Did every nutrition sum, budget rank, and safety check. No AI touches the math.</span>
+        </div>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="font-semibold text-ember">Sarvam AI</span>
+          <span className="tabular-nums">
+            {latencyMs > 0 && Number.isFinite(latencyMs)
+              ? `Sarvam 105B · ${Math.round(latencyMs)} ms`
+              : "Offline / manual mode"}
+          </span>
+        </div>
+      </div>
+
       {/* Deterministic rule preview chips */}
       {previewRules.length > 0 && !labelState && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Rules that will run">

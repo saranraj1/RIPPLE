@@ -1920,41 +1920,98 @@ export default function App() {
                         <div className="mb-2.5 space-y-1.5">
                           <div className="flex items-center justify-between gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs">
                             <span className="font-medium text-ink">Workout</span>
-                            {Math.round(planBundle.diff.workout_duration_min.from) !==
-                            Math.round(planBundle.diff.workout_duration_min.to) ? (
-                              <span className="whitespace-nowrap tabular-nums">
-                                <span className="text-ink-muted">
+                            {planBundle.diff.has_previous &&
+                            Math.round(planBundle.diff.workout_duration_min.from) !==
+                              Math.round(planBundle.diff.workout_duration_min.to) ? (
+                              <span className="whitespace-nowrap font-mono tabular-nums">
+                                <span className="text-ink-muted line-through decoration-ink-muted/60">
                                   {Math.round(planBundle.diff.workout_duration_min.from)} min
                                 </span>{" "}
                                 <span className="mx-1 font-bold text-ember">→</span>{" "}
-                                <strong className="text-ink">
+                                <strong className="text-ember">
                                   {Math.round(planBundle.diff.workout_duration_min.to)} min
                                 </strong>
                               </span>
                             ) : (
-                              <span className="whitespace-nowrap text-ink-muted tabular-nums">
+                              <span className="whitespace-nowrap font-mono text-ink-muted tabular-nums">
                                 {Math.round(planBundle.diff.workout_duration_min.to)} min
                               </span>
                             )}
                           </div>
                           <div className="flex items-center justify-between gap-2 rounded-md bg-surface-inner px-3 py-2 text-xs">
                             <span className="font-medium text-ink">Dinner</span>
-                            {Math.round(planBundle.diff.dinner_price_inr.from) !==
-                            Math.round(planBundle.diff.dinner_price_inr.to) ? (
-                              <span className="whitespace-nowrap tabular-nums">
-                                <span className="text-ink-muted">
-                                  ₹{Math.round(planBundle.diff.dinner_price_inr.from)}
+                            {planBundle.diff.has_previous &&
+                            Math.round(planBundle.diff.dinner_price_inr.from) !==
+                              Math.round(planBundle.diff.dinner_price_inr.to) ? (
+                              <span className="whitespace-nowrap font-mono tabular-nums">
+                                <span className="text-ink-muted line-through decoration-ink-muted/60">
+                                  ₹{Math.round(planBundle.diff.dinner_price_inr.from)} dinner
                                 </span>{" "}
                                 <span className="mx-1 font-bold text-ember">→</span>{" "}
-                                <strong className="text-ink">
-                                  ₹{Math.round(planBundle.diff.dinner_price_inr.to)}
+                                <strong className="text-ember">
+                                  ₹{Math.round(planBundle.diff.dinner_price_inr.to)} dinner
                                 </strong>
                               </span>
                             ) : (
-                              <span className="whitespace-nowrap text-ink-muted tabular-nums">
-                                ₹{Math.round(planBundle.diff.dinner_price_inr.to)}
+                              <span className="whitespace-nowrap font-mono text-ink-muted tabular-nums">
+                                ₹{Math.round(planBundle.diff.dinner_price_inr.to)} dinner
                               </span>
                             )}
+                          </div>
+
+                          {planBundle.diff.has_previous &&
+                            (planBundle.diff.workout_removed?.length ?? 0) > 0 && (
+                              <div className="space-y-1 rounded-md bg-surface-inner px-3 py-2 text-xs">
+                                {planBundle.diff.workout_removed.map((ex, idx) => {
+                                  const painLabel = planBundle.plan.workout.pain_regions?.[0];
+                                  return (
+                                    <div key={`rm-${ex.id}-${idx}`} className="flex flex-wrap items-center justify-between gap-1.5">
+                                      <span className="text-ink-muted line-through decoration-ink-muted/60">
+                                        {ex.name}
+                                      </span>
+                                      <span className="font-mono text-[10px] text-ember">
+                                        {painLabel
+                                          ? `skipped for ${painLabel} safety`
+                                          : "removed to fit today"}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                          {planBundle.diff.has_previous &&
+                            (planBundle.diff.workout_modified?.length ?? 0) > 0 && (
+                              <div className="space-y-1 rounded-md bg-surface-inner px-3 py-2 text-xs">
+                                {planBundle.diff.workout_modified.map((mod, idx) => (
+                                  <div key={`mod-${idx}`} className="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span className="text-ink">{mod.name}</span>
+                                    <span className="whitespace-nowrap font-mono text-[11px] tabular-nums">
+                                      <span className="text-ink-muted line-through decoration-ink-muted/60">
+                                        {mod.from}
+                                      </span>{" "}
+                                      <span className="mx-1 text-ember">→</span>{" "}
+                                      <strong className="text-ember">{mod.to}</strong>
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                        </div>
+
+                        {/* Compact Who Checked This provenance strip */}
+                        <div className="mb-3 rounded-md border border-hairline bg-canvas/60 px-3 py-2.5 font-mono text-[10px] leading-relaxed text-ink-muted">
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="font-semibold text-sage">Plain Python</span>
+                            <span>Did every nutrition sum, budget rank, and safety check. No AI touches the math.</span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="font-semibold text-ember">Sarvam AI</span>
+                            <span>
+                              {sarvamMode === "live"
+                                ? "Voice, language, and optional audio summaries (live mode)."
+                                : "Offline / manual mode"}
+                            </span>
                           </div>
                         </div>
 
