@@ -81,6 +81,7 @@ export const TrainView: React.FC<Props> = ({
   const [weightDraft, setWeightDraft] = useState<Record<string, string>>({});
   const [repsDraft, setRepsDraft] = useState<Record<string, string>>({});
   const [lastLogged, setLastLogged] = useState<Record<string, LastLoggedExercise>>({});
+  const [lastLoggedError, setLastLoggedError] = useState<string | null>(null);
   const [restSec, setRestSec] = useState<number>(0);
   const [localSwaps, setLocalSwaps] = useState<Record<string, number>>({});
   const swaps = controlledSwaps ?? localSwaps;
@@ -129,14 +130,38 @@ export const TrainView: React.FC<Props> = ({
     setFocusIdx(0);
   }, [planBundle?.plan_id]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchLastLoggedExercises()
+  const loadLastLogged = useCallback(() => {
+    setLastLoggedError(null);
+    return fetchLastLoggedExercises()
       .then((res) => {
-        if (!cancelled) setLastLogged(res.items || {});
+        if (mountedRef.current) {
+          setLastLogged(res.items || {});
+          setLastLoggedError(null);
+        }
       })
       .catch(() => {
-        if (!cancelled) setLastLogged({});
+        if (mountedRef.current) {
+          setLastLogged({});
+          setLastLoggedError("Could not load previous workout history.");
+        }
+      });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLastLoggedError(null);
+    fetchLastLoggedExercises()
+      .then((res) => {
+        if (!cancelled) {
+          setLastLogged(res.items || {});
+          setLastLoggedError(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLastLogged({});
+          setLastLoggedError("Could not load previous workout history.");
+        }
       });
     return () => {
       cancelled = true;
@@ -421,6 +446,19 @@ export const TrainView: React.FC<Props> = ({
         </div>
       )}
 
+      {lastLoggedError && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-ember/35 bg-surface px-4 py-2.5 text-xs text-ink-muted">
+          <span>{lastLoggedError}</span>
+          <button
+            type="button"
+            onClick={() => void loadLastLogged()}
+            className="shrink-0 rounded-md bg-surface-inner px-2.5 py-1 text-xs font-semibold text-ember hover:bg-canvas"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* 2. Clean Exercise List (1 exercise · 1 tap · optional tucked weight/reps) */}
       <div className="space-y-2.5">
         {workout.items.map((ex) => {
@@ -444,12 +482,12 @@ export const TrainView: React.FC<Props> = ({
                       {active.name}
                     </button>
                     {isSwapped && (
-                      <span className="rounded bg-surface-inner px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                      <span className="rounded bg-surface-inner px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
                         Swapped
                       </span>
                     )}
                     {!isSwapped && ex.is_override && xrayMode && (
-                      <span className="rounded bg-ember/15 px-1.5 py-0.5 text-[10px] font-semibold text-ember">
+                      <span className="rounded bg-ember/15 px-1.5 py-0.5 text-[11px] font-semibold text-ember">
                         R11
                       </span>
                     )}
@@ -458,10 +496,10 @@ export const TrainView: React.FC<Props> = ({
                     {ex.sets} × {ex.reps}
                   </p>
                   {last && (
-                    <p className="mt-1 text-[11px] text-ink-muted">
+                    <p className="mt-1 text-xs text-ink-muted">
                       {last.cue}
                       {last.is_synthetic ? (
-                        <span className="ml-1.5 rounded bg-surface-inner px-1.5 py-0.5 text-[9px] uppercase tracking-wider">
+                        <span className="ml-1.5 rounded bg-surface-inner px-1.5 py-0.5 text-[10px] uppercase tracking-wider">
                           Demo
                         </span>
                       ) : null}
@@ -471,6 +509,7 @@ export const TrainView: React.FC<Props> = ({
 
                 <button
                   type="button"
+                  aria-label={`Mark ${active.name} done`}
                   disabled={isDone || isPending}
                   onClick={() => void handleLogDone(active.id, active.name)}
                   className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition disabled:cursor-default ${
@@ -815,6 +854,7 @@ export const TrainView: React.FC<Props> = ({
             <div className="flex gap-2">
               <button
                 type="button"
+                aria-label={`Mark ${focusResolved.active.name} done`}
                 onClick={async () => {
                   const ok = await handleLogDone(focusResolved.active.id, focusResolved.active.name);
                   if (!ok) return;

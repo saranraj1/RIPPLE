@@ -7,6 +7,7 @@ export default {
         rail: "#111110",
         surface: "#161614",
         "surface-inner": "#20201D",
+        "surface-elevated": "#242420",
         "surface-muted": "#131311",
         ink: "#FAF7F2",
         "ink-muted": "#A8A59C",

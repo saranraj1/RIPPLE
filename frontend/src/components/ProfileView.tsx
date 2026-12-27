@@ -75,6 +75,30 @@ function toDraft(p: ProfileDetailsResponse): Draft {
   };
 }
 
+function normalizeDraftForCompare(d: Draft) {
+  const normNum = (raw: string): number | string => {
+    const trimmed = raw.trim();
+    if (trimmed === "") return "";
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : trimmed;
+  };
+  return {
+    label: d.label.trim(),
+    age: normNum(d.age),
+    height_cm: normNum(d.height_cm),
+    weight_kg: normNum(d.weight_kg),
+    goal: d.goal,
+    experience_level: d.experience_level,
+    diet_type: d.diet_type,
+    allergens: [...d.allergens].map((a) => a.toLowerCase()).sort(),
+    dinner_budget_inr: normNum(d.dinner_budget_inr),
+    time_min: normNum(d.time_min),
+    gym_ok: d.gym_ok,
+    equipment: [...d.equipment].sort(),
+    preferred_language: d.preferred_language,
+  };
+}
+
 export const ProfileView: React.FC<Props> = ({
   userLabel,
   preferredLanguage,
@@ -128,7 +152,10 @@ export const ProfileView: React.FC<Props> = ({
 
   const isDirty = useMemo(() => {
     if (!initial || !draft) return false;
-    return JSON.stringify(initial) !== JSON.stringify(draft);
+    return (
+      JSON.stringify(normalizeDraftForCompare(initial)) !==
+      JSON.stringify(normalizeDraftForCompare(draft))
+    );
   }, [initial, draft]);
 
   const handleSave = async () => {
@@ -586,7 +613,7 @@ export const ProfileView: React.FC<Props> = ({
           </section>
 
           {/* Sticky bottom Save changes bar */}
-          <div className="sticky bottom-16 z-20 flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface/95 px-4 py-3 backdrop-blur sm:bottom-4">
+          <div className="sticky bottom-14 z-20 flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface/95 px-4 py-3 backdrop-blur sm:bottom-4">
             <span className="text-xs text-ink-muted">
               {isDirty ? "You have unsaved changes." : "All changes saved."}
             </span>

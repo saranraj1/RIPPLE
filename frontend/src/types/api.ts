@@ -334,6 +334,7 @@ export interface PlanDiff {
   dinner_price_inr: { from: number; to: number };
   dinner_changed: boolean;
   preserved: string[];
+  unchanged_items?: Array<{ domain: string; name: string; reason: string }>;
 }
 
 export interface PlanData {

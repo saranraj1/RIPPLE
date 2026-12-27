@@ -13,7 +13,16 @@ from app.sarvam.client import SarvamUnavailableError, sarvam_request
 _ASCII_PAIN_RE = re.compile(
     r"\b(?:pain|hurt|hurts|ache|injury|sharp|pinch|swollen|strain|tear|vali)\b"
 )
-_SCRIPT_PAIN_KEYWORDS = ("வலி", "दर्द")
+_SCRIPT_PAIN_KEYWORDS = (
+    "வலி",  # Tamil
+    "दर्द",  # Hindi
+    "నొప్పి",  # Telugu
+    "ನೋವು",  # Kannada
+    "വേദന",  # Malayalam
+    "ব্যথা",  # Bengali
+    "दुखणे",  # Marathi
+    "वेदना",  # Marathi
+)
 _NUTRITION_DOMAIN_RE = re.compile(
     r"\b(?:meal|ate|eat|idli|dosa|egg|dinner|lunch|breakfast)\b"
 )

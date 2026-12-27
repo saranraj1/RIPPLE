@@ -600,7 +600,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
                 type="button"
                 onClick={() => void handleFinishAndReview()}
                 disabled={completing}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-sage px-4 py-2.5 text-xs font-semibold text-[#09120D] hover:bg-sage/90 disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-sage px-4 py-2.5 text-xs font-semibold text-[#140E05] hover:bg-sage/90 disabled:opacity-50"
               >
                 {completing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

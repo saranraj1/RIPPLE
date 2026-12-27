@@ -644,7 +644,7 @@ export const OnboardingModal: React.FC<Props> = ({
                 type="checkbox"
                 checked={consentSarvam}
                 onChange={(e) => setConsentSarvam(e.target.checked)}
-                className="mt-0.5 accent-[#E6A44C]"
+                className="mt-0.5 accent-[#E89A3C]"
               />
               <span>Allow Sarvam AI (India data residency) for voice, translation &amp; parsing.</span>
             </label>

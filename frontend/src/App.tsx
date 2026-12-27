@@ -55,6 +55,7 @@ import {
   interpretText,
   logMealsBatch,
   logoutAccount,
+  rejectInterpretation,
   replanToday,
   respondConstraintPromotion,
   revokeConsent,
@@ -918,7 +919,7 @@ export default function App() {
           </header>
 
           {/* Content */}
-          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3.5 px-4 pb-44 pt-3.5 sm:px-6 lg:pb-10">
+          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3.5 px-4 pb-36 pt-3.5 sm:px-6 lg:pb-28">
             {sarvamMode === "degraded_manual" && sessionState === "ready" && (
               <div className="rounded-xl border border-ember/40 bg-[#1D160B] px-4 py-2.5 text-xs font-medium text-ember">
                 Sarvam AI is in manual fallback mode — voice transcription and Tanglish AI parsing are temporarily unavailable. You can still log meals, adjust constraints, and manage workouts manually.
@@ -972,7 +973,11 @@ export default function App() {
                 rawText={pending.raw_text}
                 latencyMs={pending.latency_ms}
                 onConfirm={handleConfirm}
-                onCancel={() => setPending(null)}
+                onCancel={() => {
+                  const id = pending.interpretation_id;
+                  void rejectInterpretation(id).catch(() => {});
+                  setPending(null);
+                }}
               />
             )}
 
@@ -1590,7 +1595,9 @@ export default function App() {
                           )}
 
                           {/* Compact muscle map + real cues on recovery days */}
-                          {planBundle.plan.workout.items.length === 1 && (
+                          {(planBundle.plan.readiness.level === "red" ||
+                            planBundle.plan.workout.focus.toLowerCase().includes("recovery")) &&
+                            planBundle.plan.workout.items.length > 0 && (
                             <div className="space-y-2.5 pt-1">
                               <MuscleMap compact data={muscleState} />
                               <div className="space-y-2 rounded-md bg-surface-inner/65 p-3 text-xs">
@@ -1838,7 +1845,7 @@ export default function App() {
                           <div className="mt-3.5 space-y-1.5 rounded-md bg-surface-inner px-3 py-2 text-xs text-ink-muted tabular-nums">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-semibold text-ink">
-                                {macros.kcal !== null ? `${macros.kcal} kcal` : "— kcal"}
+                                {macros.kcal !== null ? `${Math.round(macros.kcal)} kcal` : "— kcal"}
                               </span>
                               <span>P {macros.protein_g !== null ? `${macros.protein_g} g` : "—"}</span>
                               <span>C {macros.carbs_g !== null ? `${macros.carbs_g} g` : "—"}</span>
@@ -2041,11 +2048,11 @@ export default function App() {
                           How RIPPLE works (5 steps)
                         </summary>
                         <ol className="mt-2 list-decimal space-y-1 pl-4">
-                          <li>Listens or reads (<span className="text-ink">Saaras v4, Dictate, Document AI</span>)</li>
-                          <li>Checks safety signals (<span className="text-ink">Sarvam Prism</span>)</li>
-                          <li>Calculates deterministically (<span className="text-ink">R1–R11, NULL ≠ 0</span>)</li>
-                          <li>Explains in your language (<span className="text-ink">Sarvam 105B, Mayura, Bulbul</span>)</li>
-                          <li>Asks before saving (<span className="text-ink">ConfirmCard</span>)</li>
+                          <li>Listens or reads your voice, text, or nutrition labels</li>
+                          <li>Checks for pain and safety signals before planning</li>
+                          <li>Calculates workout and meal adjustments deterministically (missing data stays blank, never 0)</li>
+                          <li>Explains the plan clearly in your preferred language</li>
+                          <li>Asks for your confirmation before saving anything</li>
                         </ol>
                       </details>
                     </section>

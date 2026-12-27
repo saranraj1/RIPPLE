@@ -237,7 +237,9 @@ def get_muscle_state(
 
     sore_muscles: set[str] = set()
     for s in snap.readiness.soreness:
-        lvl = s.get("level")
+        lvl = s.get("severity")
+        if lvl is None:
+            lvl = s.get("level")
         try:
             if lvl is None or float(lvl) < 3:
                 continue

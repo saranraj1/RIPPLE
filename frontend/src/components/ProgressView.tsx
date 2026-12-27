@@ -36,6 +36,7 @@ export const ProgressView: React.FC<Props> = ({
   const [data, setData] = useState<ProgressWeekResponse | null>(null);
   const [memory, setMemory] = useState<MemoryResponse | null>(null);
   const [memoryBusy, setMemoryBusy] = useState(false);
+  const [memoryError, setMemoryError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [recap, setRecap] = useState<{ text: string; source: string; model: string } | null>(null);
@@ -54,6 +55,22 @@ export const ProgressView: React.FC<Props> = ({
     }
   };
 
+  const loadMemory = () => {
+    setMemoryError(null);
+    return fetchMemory()
+      .then((mem) => {
+        if (mountedRef.current) {
+          setMemory(mem);
+          setMemoryError(null);
+        }
+      })
+      .catch(() => {
+        if (mountedRef.current) {
+          setMemoryError("Could not load saved memory preferences.");
+        }
+      });
+  };
+
   useEffect(() => {
     mountedRef.current = true;
     let cancelled = false;
@@ -66,9 +83,14 @@ export const ProgressView: React.FC<Props> = ({
       });
     fetchMemory()
       .then((mem) => {
-        if (!cancelled) setMemory(mem);
+        if (!cancelled) {
+          setMemory(mem);
+          setMemoryError(null);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setMemoryError("Could not load saved memory preferences.");
+      });
     return () => {
       cancelled = true;
       mountedRef.current = false;
@@ -146,7 +168,23 @@ export const ProgressView: React.FC<Props> = ({
     );
   }
   if (!data) {
-    return <div className="ripple-card rounded-2xl p-6 text-sm text-ink-muted">Loading weekly progress…</div>;
+    return (
+      <div className="space-y-5" role="status" aria-label="Loading weekly progress">
+        <div className="space-y-2">
+          <div className="h-9 w-56 animate-pulse rounded-lg bg-surface" />
+          <div className="h-4 w-72 animate-pulse rounded bg-surface" />
+        </div>
+        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="ripple-card h-28 animate-pulse rounded-xl p-4 sm:p-5">
+              <div className="h-4 w-4 rounded bg-surface-inner" />
+              <div className="mt-3 h-3 w-24 rounded bg-surface-inner" />
+              <div className="mt-2 h-8 w-16 rounded bg-surface-inner" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   }
 
   const maxLogged = Math.max(1, ...data.day_completeness.map((d) => d.logged_item_count));
@@ -252,6 +290,19 @@ export const ProgressView: React.FC<Props> = ({
         )}
       </div>
 
+      {memoryError && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-ember/35 bg-surface px-4 py-2.5 text-xs text-ink-muted">
+          <span>{memoryError}</span>
+          <button
+            type="button"
+            onClick={() => void loadMemory()}
+            className="shrink-0 rounded-md bg-surface-inner px-2.5 py-1 text-xs font-semibold text-ember hover:bg-canvas"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <MemoryPanel
         memory={memory}
         busy={memoryBusy}
@@ -327,11 +378,11 @@ export const ProgressView: React.FC<Props> = ({
             >
               <span className="text-xs font-medium text-ink">{d.label}</span>
               {d.is_complete ? (
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[#09120D]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[#140E05]">
                   <Check className="h-3.5 w-3.5 stroke-[3]" />
                 </span>
               ) : (
-                <span className="h-6 w-6 rounded-full border-2 border-[rgba(234,216,183,0.22)]" />
+                <span className="h-6 w-6 rounded-full border-2 border-[rgba(250,247,242,0.22)]" />
               )}
               <span className="text-[10px] text-ink-muted tabular-nums">
                 {d.logged_item_count} item{d.logged_item_count === 1 ? "" : "s"}
@@ -353,7 +404,7 @@ export const ProgressView: React.FC<Props> = ({
           </span>
         </div>
         <svg viewBox="0 0 560 130" className="h-36 w-full" role="img" aria-label="Logged food items per day">
-          <line x1="20" y1="102" x2="540" y2="102" stroke="rgba(234,216,183,0.16)" strokeWidth="1" />
+          <line x1="20" y1="102" x2="540" y2="102" stroke="rgba(250,247,242,0.14)" strokeWidth="1" />
           {data.day_completeness.map((d, idx) => {
             const x = 44 + idx * 72;
             const ratio = d.logged_item_count / maxLogged;
@@ -361,10 +412,10 @@ export const ProgressView: React.FC<Props> = ({
             const y = 102 - barH;
             const fill =
               d.logged_item_count === 0
-                ? "rgba(234,216,183,0.12)"
+                ? "rgba(250,247,242,0.10)"
                 : d.is_complete
-                ? "#8AB870"
-                : "#E6A44C";
+                ? "#7A9E7E"
+                : "#E89A3C";
             return (
               <g key={d.date}>
                 <rect x={x} y={y} width="36" height={barH} rx="6" fill={fill} />
@@ -373,12 +424,12 @@ export const ProgressView: React.FC<Props> = ({
                   y={y - 6}
                   textAnchor="middle"
                   fontSize="10"
-                  fill="#EAD8B7"
+                  fill="#F2F0EC"
                   opacity={d.logged_item_count > 0 ? 1 : 0.4}
                 >
                   {d.logged_item_count}
                 </text>
-                <text x={x + 18} y="120" textAnchor="middle" fontSize="11" fill="#9BA398">
+                <text x={x + 18} y="120" textAnchor="middle" fontSize="11" fill="#A8A59C">
                   {d.label}
                 </text>
               </g>

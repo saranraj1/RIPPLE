@@ -115,6 +115,7 @@ export const ConfirmCard: React.FC<Props> = ({
         ["fat_g", "Fat (g)"],
         ["fiber_g", "Fiber (g)"],
         ["sugar_g", "Sugar (g)"],
+        ["sodium_mg", "Sodium (mg)"],
         ["price_inr", "Price (₹)"],
       ] as const;
       for (const [field, fieldLabel] of labelNumericFields) {
@@ -168,6 +169,23 @@ export const ConfirmCard: React.FC<Props> = ({
   const otherConstraints = edited.constraints.filter(
     (c) => c.type !== "time_min" && c.type !== "budget_inr"
   );
+
+  const previewRules: Array<{ code: string; label: string; tone: "danger" | "ember" | "sage" }> = [];
+  if (hasPain) {
+    previewRules.push({ code: "R8", label: "Safety override", tone: "danger" });
+  }
+  if (edited.readiness.sleep_hours !== null && edited.readiness.sleep_hours <= 5.5) {
+    previewRules.push({ code: "R2", label: "Recovery day", tone: "ember" });
+  }
+  if (timeConstraint?.value != null && Number(timeConstraint.value) <= 30) {
+    previewRules.push({ code: "R1", label: "Time compress", tone: "ember" });
+  }
+  if (budgetConstraint?.value != null && Number(budgetConstraint.value) <= 75) {
+    previewRules.push({ code: "R1", label: "Budget cap", tone: "ember" });
+  }
+  if (otherConstraints.some((c) => c.type === "gym_ok" && c.value === false)) {
+    previewRules.push({ code: "R3", label: "Home swap", tone: "sage" });
+  }
 
   const humanSummary = (() => {
     if (labelState) {
@@ -256,9 +274,30 @@ export const ConfirmCard: React.FC<Props> = ({
       </div>
 
       {/* Calm plain-English 1-sentence summary */}
-      <div className="mb-4 rounded-xl bg-surface-inner px-4 py-3.5 text-sm leading-relaxed text-ink sm:text-base">
+      <div className="mb-3 rounded-xl bg-surface-inner px-4 py-3.5 text-sm leading-relaxed text-ink sm:text-base">
         {humanSummary}
       </div>
+
+      {/* Deterministic rule preview chips */}
+      {previewRules.length > 0 && !labelState && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Rules that will run">
+          <span className="mr-1 text-xs font-medium text-ink-muted">Preview rules:</span>
+          {previewRules.map((r) => (
+            <span
+              key={`${r.code}-${r.label}`}
+              className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
+                r.tone === "danger"
+                  ? "bg-danger/15 text-danger"
+                  : r.tone === "ember"
+                  ? "bg-ember/15 text-ember"
+                  : "bg-sage-soft text-sage"
+              }`}
+            >
+              {r.code} · {r.label}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Always-visible safety warning for macro divergence (>20%) */}
       {liveMacroCheck?.warning && liveMacroCheck.warning_message && (
@@ -317,7 +356,7 @@ export const ConfirmCard: React.FC<Props> = ({
       {showDetails && (
       <>
       {/* Quoted Tanglish input box */}
-      <div className="mb-4 rounded-xl border border-hairline bg-[#09120E] px-4 py-3.5 text-sm leading-relaxed text-ink sm:text-base">
+      <div className="mb-4 rounded-xl border border-hairline bg-surface px-4 py-3.5 text-sm leading-relaxed text-ink sm:text-base">
         <span className="mr-1.5 font-serif text-xl text-ember">&ldquo;</span>
         {rawText}
         <span className="ml-1.5 font-serif text-xl text-ember">&rdquo;</span>
@@ -383,7 +422,7 @@ export const ConfirmCard: React.FC<Props> = ({
               />
             </label>
           </div>
-          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {(
               [
                 ["serving_size_g", "Serving (g)"],
@@ -393,11 +432,12 @@ export const ConfirmCard: React.FC<Props> = ({
                 ["fat_g", "Fat (g)"],
                 ["fiber_g", "Fiber (g)"],
                 ["sugar_g", "Sugar (g)"],
+                ["sodium_mg", "Sodium (mg)"],
                 ["price_inr", "Price (₹)"],
               ] as const
             ).map(([field, label]) => (
               <label key={field}>
-                <span className="text-[10px] text-ink-muted">{label}</span>
+                <span className="text-xs text-ink-muted">{label}</span>
                 <input
                   type="number"
                   min={0}
@@ -432,7 +472,14 @@ export const ConfirmCard: React.FC<Props> = ({
         <div className="flex items-center gap-3 px-4 py-3">
           <Timer className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
-            <p className="text-ink-muted">Time limit</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-ink-muted">Time limit</p>
+              {timeConstraint?.value != null && (
+                <span className="rounded bg-sage-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-sage">
+                  Explicit
+                </span>
+              )}
+            </div>
             <p className="font-display text-xl font-bold leading-tight text-ink tabular-nums">
               {timeConstraint?.value != null ? `${String(timeConstraint.value)} min` : "—"}{" "}
               <span className="font-sans text-xs font-normal text-ink-muted">
@@ -444,7 +491,14 @@ export const ConfirmCard: React.FC<Props> = ({
         <div className="flex items-center gap-3 px-4 py-3">
           <Wallet className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
-            <p className="text-ink-muted">Dinner budget</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-ink-muted">Dinner budget</p>
+              {budgetConstraint?.value != null && (
+                <span className="rounded bg-sage-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-sage">
+                  Explicit
+                </span>
+              )}
+            </div>
             <p className="font-display text-xl font-bold leading-tight text-ink tabular-nums">
               {budgetConstraint?.value != null ? `₹${budgetConstraint.value}` : "—"}{" "}
               <span className="font-sans text-xs font-normal text-ink-muted">
@@ -456,7 +510,14 @@ export const ConfirmCard: React.FC<Props> = ({
         <div className="flex items-center gap-3 px-4 py-3">
           <Dumbbell className="h-5 w-5 shrink-0 text-ember" />
           <div className="text-xs">
-            <p className="text-ink-muted">Recent workout</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-ink-muted">Recent workout</p>
+              {edited.workout_reference.muscle && (
+                <span className="rounded bg-ember/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ember">
+                  Interpreted
+                </span>
+              )}
+            </div>
             <p className="font-display text-xl font-bold leading-tight text-ink">
               {edited.workout_reference.muscle || "—"}{" "}
               <span className="font-sans text-xs font-normal text-ink-muted">
@@ -508,7 +569,7 @@ export const ConfirmCard: React.FC<Props> = ({
               />
               <input
                 type="number"
-                min={0}
+                min={0.1}
                 max={50}
                 step="0.25"
                 aria-label={`Quantity for ${item.name_as_said || `meal item ${idx + 1}`}`}
@@ -551,7 +612,7 @@ export const ConfirmCard: React.FC<Props> = ({
                     onChange={(e) => handlePickCandidate(idx, e.target.value)}
                     className={`max-w-full rounded-lg border px-2 py-1 text-xs font-medium focus:border-ember focus:outline-none ${
                       resolvedState[idx].status === "resolved"
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                        ? "border-sage/40 bg-sage-soft text-sage"
                         : "border-ember/50 bg-canvas text-ember"
                     }`}
                   >
@@ -566,9 +627,9 @@ export const ConfirmCard: React.FC<Props> = ({
                   </select>
                 ) : (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                       resolvedState[idx].status === "resolved"
-                        ? "bg-emerald-500/15 text-emerald-300"
+                        ? "bg-sage-soft text-sage"
                         : resolvedState[idx].status === "ambiguous"
                         ? "bg-amber/15 text-amber"
                         : "bg-danger/15 text-danger"
@@ -580,6 +641,9 @@ export const ConfirmCard: React.FC<Props> = ({
                   </span>
                 )
               )}
+              <span className="rounded bg-ember/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ember">
+                Interpreted
+              </span>
             </div>
           ))}
 
@@ -624,11 +688,16 @@ export const ConfirmCard: React.FC<Props> = ({
 
       {/* Pain safety check bar (ALWAYS visible when pain flag detected) */}
       {hasPain && (
-      <div className="mb-5 flex items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
-        <AlertTriangle className="h-4 w-4 shrink-0 text-danger" />
-        <span>
-          Pain flag detected:{" "}
-          {edited.readiness.pain.map((p) => p.region).join(", ")} (will exclude aggravating exercises).
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-danger" />
+          <span>
+            Pain flag detected:{" "}
+            {edited.readiness.pain.map((p) => p.region).join(", ")} (will exclude aggravating exercises).
+          </span>
+        </div>
+        <span className="rounded bg-danger/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-danger">
+          Explicit
         </span>
       </div>
       )}

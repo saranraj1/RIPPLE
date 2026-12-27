@@ -394,6 +394,16 @@ export async function confirmInterpretation(
   return handleJson(res);
 }
 
+export async function rejectInterpretation(
+  interpretationId: string
+): Promise<{ rejected: boolean; interpretation_id: string }> {
+  const res = await fetch(`/api/interpret/${encodeURIComponent(interpretationId)}/reject`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  return handleJson(res);
+}
+
 export async function fetchNutritionDay(dateStr?: string): Promise<NutritionDayResponse> {
   const qs = dateStr ? `?date=${encodeURIComponent(dateStr)}` : "";
   const res = await fetch(`/api/nutrition/day${qs}`, {

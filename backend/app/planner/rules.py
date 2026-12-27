@@ -51,6 +51,7 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
                 "to": new_plan["dinner"]["approx_price_inr"],
             },
             "dinner_changed": False,
+            "unchanged_items": [],
             "preserved": new_plan.get("preserved", []),
         }
 
@@ -62,10 +63,13 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
     added = [{"id": eid, "name": e["name"], "sets": e["sets"], "reps": e["reps"]} for eid, e in new_ex.items() if eid not in prev_ex]
     removed = [{"id": eid, "name": e["name"]} for eid, e in prev_ex.items() if eid not in new_ex]
     modified = []
+    unchanged_items: list[dict[str, str]] = []
     for eid, e in new_ex.items():
         if eid in prev_ex:
+            ex_changed = False
             for field_name in ("sets", "reps", "rir"):
                 if prev_ex[eid].get(field_name) != e.get(field_name):
+                    ex_changed = True
                     modified.append(
                         {
                             "id": eid,
@@ -75,10 +79,28 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
                             "to": e.get(field_name),
                         }
                     )
+            if not ex_changed:
+                unchanged_items.append(
+                    {
+                        "domain": "workout",
+                        "name": e["name"],
+                        "reason": "Stayed unchanged from previous plan.",
+                    }
+                )
 
     prev_dinner_items = [i for i in (prev_dinner.get("items") or []) if isinstance(i, dict)]
     prev_dinner_ids = [i.get("food_id") for i in prev_dinner_items if i.get("food_id")]
     new_dinner_ids = [i["food_id"] for i in new_plan["dinner"]["items"]]
+    prev_dinner_id_set = set(prev_dinner_ids)
+    for item in new_plan["dinner"]["items"]:
+        if item.get("food_id") in prev_dinner_id_set:
+            unchanged_items.append(
+                {
+                    "domain": "dinner",
+                    "name": item["name"],
+                    "reason": "Retained in dinner plan across adaptation.",
+                }
+            )
 
     return {
         "has_previous": True,
@@ -96,5 +118,6 @@ def compute_plan_diff(previous_plan: dict[str, Any] | None, new_plan: dict[str, 
         "dinner_changed": sorted(prev_dinner_ids) != sorted(new_dinner_ids),
         "dinner_from": [i.get("name", "") for i in prev_dinner_items],
         "dinner_to": [i["name"] for i in new_plan["dinner"]["items"]],
+        "unchanged_items": unchanged_items,
         "preserved": new_plan.get("preserved", []),
     }

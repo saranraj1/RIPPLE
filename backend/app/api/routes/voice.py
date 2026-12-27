@@ -378,6 +378,43 @@ def confirm_interpretation(
     }
 
 
+@router.post("/interpret/{interpretation_id}/reject")
+def reject_interpretation(
+    interpretation_id: str,
+    request: Request,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
+    _check_rate_limit(
+        "interpret_reject",
+        f"{user.id}:{_client_ip(request)}",
+        max_requests=30,
+        window_seconds=60.0,
+    )
+    upd = db.execute(
+        update(Interpretation)
+        .where(
+            Interpretation.id == interpretation_id,
+            Interpretation.user_id == user.id,
+            Interpretation.status == "pending",
+        )
+        .values(status="rejected")
+    )
+    if upd.rowcount == 0:
+        interp = db.get(Interpretation, interpretation_id)
+        if interp is None or interp.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Interpretation not found.")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Interpretation cannot be rejected in status '{interp.status}'.",
+        )
+    db.commit()
+    return {"status": "rejected", "interpretation_id": interpretation_id}
+
+
 # --- Day 2: Nutrition & Food Search Routes ---
 
 
@@ -466,7 +503,13 @@ async def voice_dictate(
             status_code=402,
             detail={"message": "Dictation quota exhausted.", "fallback": "manual"},
         ) from exc
-    except (SarvamRateLimitError, SarvamUnavailableError, SarvamRequestError, RuntimeError) as exc:
+    except SarvamRequestError as exc:
+        logger.warning("voice_dictate upstream error: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=400,
+            detail={"message": "Invalid dictation request.", "fallback": "manual"},
+        ) from exc
+    except (SarvamRateLimitError, SarvamUnavailableError, RuntimeError) as exc:
         logger.warning("voice_dictate upstream error: %s", type(exc).__name__)
         raise HTTPException(
             status_code=503,

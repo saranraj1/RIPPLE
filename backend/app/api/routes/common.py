@@ -107,7 +107,7 @@ class BodyMetricsUpdateRequest(BaseModel):
     age: int = Field(ge=14, le=100)
     height_cm: float = Field(ge=100.0, le=250.0)
     weight_kg: float = Field(ge=30.0, le=250.0)
-    goal: Literal["fat_loss", "maintenance", "muscle_gain"] | None = None
+    goal: Literal["muscle_gain", "fat_loss", "maintenance", "general_fitness"] | None = None
 
 
 SESSION_COOKIE_NAME = "ripple_session"
@@ -349,7 +349,7 @@ class AuthRegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     label: str = Field(default="", max_length=80)
     preferred_language: str = Field(default="ta-IN", max_length=16)
-    goal: str = Field(default="muscle_gain", pattern="^(muscle_gain|fat_loss|general_fitness)$")
+    goal: Literal["muscle_gain", "fat_loss", "maintenance", "general_fitness"] = "muscle_gain"
     experience_level: str = Field(default="beginner", pattern="^(beginner|intermediate)$")
     age: int | None = Field(default=None, ge=13, le=100)
     height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
@@ -388,7 +388,7 @@ class ProfileUpdateRequest(BaseModel):
     age: int | None = Field(default=None, ge=14, le=100)
     height_cm: float | None = Field(default=None, ge=100.0, le=250.0)
     weight_kg: float | None = Field(default=None, ge=30.0, le=250.0)
-    goal: Literal["muscle_gain", "fat_loss", "general_fitness"] | None = None
+    goal: Literal["muscle_gain", "fat_loss", "maintenance", "general_fitness"] | None = None
     experience_level: Literal["beginner", "intermediate"] | None = None
     diet_type: Literal["veg", "vegetarian", "vegan", "eggetarian", "non_veg"] | None = None
     allergens: list[str] | None = Field(default=None, max_length=15)

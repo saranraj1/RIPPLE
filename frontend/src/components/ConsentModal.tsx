@@ -103,7 +103,7 @@ export const ConsentModal: React.FC<Props> = ({ open, onAccept, onManualOnly }) 
             type="checkbox"
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-[#E6A44C]"
+            className="mt-0.5 h-4 w-4 accent-[#E89A3C]"
           />
           <span>I consent to sending my voice/text inputs to Sarvam AI for processing.</span>
         </label>

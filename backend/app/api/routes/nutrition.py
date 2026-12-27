@@ -123,7 +123,7 @@ def log_meal(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
-    target_date = _validate_iso_date(body.date) if body.date else _utc_today_iso()
+    target_date = _validate_iso_date(body.date) if body.date else to_local_date(datetime.now(timezone.utc)).isoformat()
     resolved_items: list[dict[str, Any]] = []
     for item in body.items:
         food = db.get(Food, item.food_id)
@@ -263,7 +263,7 @@ def get_nutrition_day(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
-    d_str = _validate_iso_date(target_date) if target_date else _utc_today_iso()
+    d_str = _validate_iso_date(target_date) if target_date else to_local_date(datetime.now(timezone.utc)).isoformat()
     return calculate_day_nutrition(db, user.id, d_str)
 
 
@@ -304,7 +304,7 @@ def get_nutrition_energy(
     from app.nutrition.energy import calculate_energy_metrics
 
     user, _profile = _require_user(db, x_user_id, authorization, ripple_session)
-    d_str = _validate_iso_date(target_date) if target_date else _utc_today_iso()
+    d_str = _validate_iso_date(target_date) if target_date else to_local_date(datetime.now(timezone.utc)).isoformat()
     return calculate_energy_metrics(db, user.id, d_str, activity=activity)
 
 
@@ -325,7 +325,8 @@ def update_body_metrics(
     if body.goal is not None:
         profile.goal = body.goal
     db.commit()
-    return calculate_energy_metrics(db, user.id, _utc_today_iso())
+    _persist_new_plan(db, user.id)
+    return calculate_energy_metrics(db, user.id, to_local_date(datetime.now(timezone.utc)).isoformat())
 
 
 class AskAgentRequest(BaseModel):
@@ -365,9 +366,15 @@ async def ask_nutrition_agent(
         }
 
     allergens = profile.allergens_json or "[]"
+    standing = json.loads(profile.standing_constraints_json or "{}")
+    daily_budget = standing.get("daily_budget_inr")
+    if daily_budget is None and standing.get("dinner_budget_inr") is not None:
+        daily_budget = standing.get("dinner_budget_inr")
+    if daily_budget is None:
+        daily_budget = 180
     context_summary = (
         f"User profile context (read-only): diet_type={profile.diet_type}, "
-        f"goal={profile.goal}, allergens={allergens}, default_daily_budget_inr=180."
+        f"goal={profile.goal}, allergens={allergens}, default_daily_budget_inr={daily_budget}."
     )
     try:
         return await ask_managed_agent(

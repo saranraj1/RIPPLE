@@ -82,7 +82,10 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
         });
         if (!cancelled) setSim(res);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Simulation failed.");
+        if (!cancelled) {
+          setSim(null);
+          setError(e instanceof Error ? e.message : "Simulation failed.");
+        }
       } finally {
         if (!cancelled) setBusy(false);
       }
@@ -124,6 +127,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
         role="dialog"
         aria-modal="true"
         aria-labelledby="simulator-title"
+        aria-describedby="simulator-subtitle"
         onClick={(e) => e.stopPropagation()}
         className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-md bg-surface p-6 sm:rounded-md sm:p-8"
       >
@@ -133,7 +137,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
               <SlidersHorizontal className="h-5 w-5 text-ink-muted" />
               What-If Impact Simulator
             </h2>
-            <p className="mt-1.5 text-sm text-ink-muted">
+            <p id="simulator-subtitle" className="mt-1.5 text-sm text-ink-muted">
               Dry run only — nothing is saved until you click Apply to today.
             </p>
           </div>
@@ -214,6 +218,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
                 <span>45m</span>
                 <span>90m</span>
               </div>
+              <p className="mt-1 text-[10px] text-ink-muted">Quick range 15–90 min (planner accepts 10–120 min).</p>
             </div>
 
             <div>
@@ -225,7 +230,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
                 type="range"
                 aria-label="Dinner budget in rupees"
                 min={40}
-                max={150}
+                max={200}
                 step={10}
                 value={budgetInr}
                 onChange={(e) => setBudgetInr(Number(e.target.value))}
@@ -233,22 +238,31 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
               />
               <div className="mt-2 flex justify-between text-[10px] text-ink-muted tabular-nums">
                 <span>₹40</span>
-                <span>₹90</span>
-                <span>₹150</span>
+                <span>₹120</span>
+                <span>₹200</span>
               </div>
+              <p className="mt-1 text-[10px] text-ink-muted">Quick range ₹40–₹200 (planner accepts ₹20–₹500).</p>
             </div>
 
             <div>
               <div className="mb-3 flex items-baseline justify-between">
                 <span className="text-xs font-medium text-ink-muted">Sleep duration (preview)</span>
                 <div className="flex items-center gap-2">
-                  {sleepHours !== null && (
+                  {sleepHours !== null ? (
                     <button
                       type="button"
                       onClick={() => setSleepHours(null)}
                       className="rounded px-1.5 py-0.5 text-[10px] font-medium text-ember hover:bg-ember/10"
                     >
                       Reset
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSleepHours(7.0)}
+                      className="rounded px-1.5 py-0.5 text-[10px] font-medium text-ink-muted hover:bg-surface-elevated hover:text-ink"
+                    >
+                      Pin 7.0h
                     </button>
                   )}
                   <span className="text-sm font-bold text-ink tabular-nums">
@@ -271,6 +285,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
                 <span>6.5h</span>
                 <span>9.0h</span>
               </div>
+              <p className="mt-1 text-[10px] text-ink-muted">Leave Unchanged to use today&apos;s readiness, or pin 7.0h+.</p>
             </div>
 
             <div className="flex flex-col justify-start">
@@ -278,6 +293,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
               <div className="grid grid-cols-2 gap-2 rounded-md bg-canvas p-1">
                 <button
                   type="button"
+                  aria-pressed={gymOk}
                   onClick={() => setGymOk(true)}
                   className={`min-h-[38px] rounded text-xs font-semibold transition ${
                     gymOk ? "bg-surface-inner text-ink ring-1 ring-white/15" : "text-ink-muted hover:text-ink"
@@ -287,6 +303,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
                 </button>
                 <button
                   type="button"
+                  aria-pressed={!gymOk}
                   onClick={() => setGymOk(false)}
                   className={`min-h-[38px] rounded text-xs font-semibold transition ${
                     !gymOk ? "bg-surface-inner text-ink ring-1 ring-white/15" : "text-ink-muted hover:text-ink"
@@ -305,6 +322,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
                 <button
                   key={d.value}
                   type="button"
+                  aria-pressed={dietType === d.value}
                   onClick={() => setDietType(d.value)}
                   className={`min-h-[38px] rounded text-xs font-semibold transition ${
                     dietType === d.value
@@ -324,7 +342,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
         )}
 
         {/* Before -> After readout */}
-        <div className="mt-6 space-y-4 rounded-md bg-canvas p-5 sm:p-6">
+        <div className="mt-6 space-y-4 rounded-md bg-canvas p-5 sm:p-6" aria-live="polite">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-ink">Impact preview</span>
             <span className="text-ink-muted">{busy ? "Calculating…" : "Zero DB writes"}</span>
@@ -362,7 +380,7 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
                 )}
               </p>
               <p className="mt-1.5 text-xs leading-snug text-ink-muted">
-                {next?.workout.items.length ?? 0} exercise(s)
+                {(next ?? base).workout.items.length} exercise(s)
               </p>
             </div>
 
@@ -379,28 +397,92 @@ export const RippleSimulatorDrawer: React.FC<Props> = ({ open, currentPlan, onAp
                 )}
               </p>
               <p className="mt-1.5 text-xs leading-snug text-ink-muted">
-                {next?.dinner.items.map((i) => i.name).join(", ") || "No match in budget"}
+                {(next ?? base).dinner.items.map((i) => i.name).join(", ") || "No match in budget"}
               </p>
             </div>
           </div>
 
-          {sim?.trace && sim.trace.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-4">
+          {sim && (
+            <div className="space-y-3 border-t border-white/[0.06] pt-4">
+              {/* Structured plan diff */}
+              {(sim.diff.workout_added.length > 0 ||
+                sim.diff.workout_removed.length > 0 ||
+                sim.diff.workout_modified.length > 0 ||
+                sim.diff.dinner_changed ||
+                (sim.diff.unchanged_items && sim.diff.unchanged_items.length > 0)) && (
+                <div className="space-y-1.5 rounded-md bg-surface p-3.5 text-xs">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    What changes
+                  </p>
+                  {sim.diff.workout_added.map((w) => (
+                    <div key={`add-${w.id}`} className="flex flex-wrap items-center justify-between gap-2 text-sage">
+                      <span>+ Added: {w.name}</span>
+                      <span className="tabular-nums text-ink-muted">{w.sets} × {w.reps}</span>
+                    </div>
+                  ))}
+                  {sim.diff.workout_removed.map((w) => (
+                    <div key={`rem-${w.id}`} className="text-danger">
+                      − Removed: {w.name}
+                    </div>
+                  ))}
+                  {sim.diff.workout_modified.map((w, i) => (
+                    <div key={`mod-${w.id}-${w.field}-${i}`} className="flex flex-wrap items-center justify-between gap-2 text-ember">
+                      <span>~ {w.name} ({w.field})</span>
+                      <span className="tabular-nums">{w.from} → {w.to}</span>
+                    </div>
+                  ))}
+                  {sim.diff.dinner_changed && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-ember">
+                      <span>~ Dinner updated</span>
+                      <span className="tabular-nums">
+                        ₹{Math.round(sim.diff.dinner_price_inr.from)} → ₹{Math.round(sim.diff.dinner_price_inr.to)}
+                      </span>
+                    </div>
+                  )}
+                  {sim.diff.unchanged_items && sim.diff.unchanged_items.length > 0 && (
+                    <div className="pt-1 text-ink-muted">
+                      <span className="font-medium text-ink">Unchanged: </span>
+                      {sim.diff.unchanged_items.map((u) => `${u.name} (${u.domain})`).join(" · ")}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Preserved invariants always shown when sim is present */}
               <div className="flex flex-wrap items-center gap-1.5 text-xs text-sage">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 <span>Preserved: {sim.plan.preserved.join(" · ")}</span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {sim.trace.map((tr, i) => (
-                  <span
-                    key={`${tr.rule_id}-${i}`}
-                    title={tr.effect}
-                    className="rounded bg-surface-inner px-2 py-0.5 text-[10px] font-medium text-ink-muted"
-                  >
-                    {tr.rule_id} · {tr.domain.replace("_", " ")}
-                  </span>
-                ))}
-              </div>
+
+              {/* Inline rule reasons (no hover-only tooltips) */}
+              {sim.trace && sim.trace.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Why these changes ({sim.trace.length} rules)
+                  </p>
+                  <div className="space-y-1.5">
+                    {sim.trace.map((tr, i) => (
+                      <div
+                        key={`${tr.rule_id}-${i}`}
+                        className="rounded-md bg-surface-elevated px-3 py-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded bg-ember/20 px-1.5 py-0.5 text-[10px] font-semibold text-ember">
+                            {tr.rule_id}
+                          </span>
+                          <span className="font-semibold capitalize text-ink">
+                            {tr.domain.replace(/_/g, " ")}
+                          </span>
+                          {tr.trigger && (
+                            <span className="text-[11px] text-ink-muted">· {tr.trigger}</span>
+                          )}
+                        </div>
+                        <p className="mt-1 leading-snug text-ink-muted">{tr.effect}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

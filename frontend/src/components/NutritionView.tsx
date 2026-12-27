@@ -50,8 +50,8 @@ const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) =>
   const offset = circ * (1 - clamped / 100);
   return (
     <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
-      <svg className="h-12 w-12 -rotate-90" viewBox="0 0 52 52">
-        <circle cx="26" cy="26" r={r} fill="none" stroke="rgba(234,216,183,0.14)" strokeWidth="4.5" />
+      <svg className="h-12 w-12 -rotate-90" viewBox="0 0 52 52" aria-hidden="true">
+        <circle cx="26" cy="26" r={r} fill="none" stroke="rgba(250,247,242,0.12)" strokeWidth="4.5" />
         <circle
           cx="26"
           cy="26"
@@ -168,23 +168,35 @@ export const NutritionView: React.FC<Props> = ({
   const [qtyDraft, setQtyDraft] = useState("1");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [secondaryError, setSecondaryError] = useState<string | null>(null);
 
   const load = useCallback(async (activityOverride?: string) => {
     const loadId = ++loadIdRef.current;
     const act = activityOverride ?? activity;
     try {
       setError(null);
+      setSecondaryError(null);
+      const failedParts: string[] = [];
       const [d, a, g, e] = await Promise.all([
         fetchNutritionDay(),
         fetchNutritionAssessment(7),
-        fetchGapRescue().catch(() => null),
-        fetchEnergyMetrics(act).catch(() => null),
+        fetchGapRescue().catch(() => {
+          failedParts.push("gap rescue");
+          return null;
+        }),
+        fetchEnergyMetrics(act).catch(() => {
+          failedParts.push("energy metrics");
+          return null;
+        }),
       ]);
       if (loadId !== loadIdRef.current || !mountedRef.current) return;
       setDay(d);
       setAssess(a);
       setGapRescue(g);
       setEnergy(e);
+      if (failedParts.length > 0) {
+        setSecondaryError(`Could not load ${failedParts.join(" and ")}.`);
+      }
     } catch (e) {
       if (loadId === loadIdRef.current && mountedRef.current) {
         setError(e instanceof Error ? e.message : "Failed to load nutrition data.");
@@ -353,6 +365,19 @@ export const NutritionView: React.FC<Props> = ({
       {error && (
         <div className="rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs text-danger">
           {error}
+        </div>
+      )}
+
+      {secondaryError && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-ember/35 bg-surface px-4 py-2.5 text-xs text-ink-muted">
+          <span>{secondaryError}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="shrink-0 rounded-md bg-surface-inner px-2.5 py-1 text-xs font-semibold text-ember hover:bg-canvas"
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -568,9 +593,19 @@ export const NutritionView: React.FC<Props> = ({
                 Detected Nutrition Facts{docLabel.facts.product_name ? `: ${docLabel.facts.product_name}` : ""}{" "}
                 <span className="font-normal text-ink-muted">({docLabel.facts.basis.replace("_", " ")})</span>
               </span>
-              <span className="rounded-full bg-canvas px-2 py-0.5 text-[10px] font-medium text-ink-muted">
-                Review only · not auto-logged
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-canvas px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+                  Review only · not auto-logged
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDocLabel(null)}
+                  aria-label="Dismiss scanned label preview"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:bg-canvas hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
             <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
               <div><span className="text-ink-muted">kcal</span><p className="font-bold text-ink tabular-nums">{docLabel.facts.kcal ?? "—"}</p></div>
@@ -688,10 +723,16 @@ export const NutritionView: React.FC<Props> = ({
         data={gapRescue}
         busy={busy}
         onQuickLog={async (foodId, _name) => {
+          const qtyVal = Number(qtyDraft);
+          if (!Number.isFinite(qtyVal) || qtyVal <= 0 || qtyVal > 50) {
+            setError("Enter a valid quantity between 0.25 and 50.");
+            return;
+          }
           setBusy(true);
           setError(null);
           try {
-            await logMealApi(foodId, 1, slot);
+            await logMealApi(foodId, qtyVal, slot);
+            setQtyDraft("1");
             await load();
             onMealLogged?.();
           } catch (e) {
@@ -728,9 +769,14 @@ export const NutritionView: React.FC<Props> = ({
                 .then((res) => {
                   if (mountedRef.current && reqId === activityReqIdRef.current) {
                     setEnergy(res);
+                    setSecondaryError(null);
                   }
                 })
-                .catch(() => {});
+                .catch(() => {
+                  if (mountedRef.current && reqId === activityReqIdRef.current) {
+                    setSecondaryError("Could not update energy metrics.");
+                  }
+                });
             }}
             onSaveMetrics={async (payload) => {
               setBusy(true);
@@ -765,7 +811,7 @@ export const NutritionView: React.FC<Props> = ({
                 <div
                   key={code}
                   className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-4 ${
-                    isWarn ? "ripple-card-amber" : "ripple-card-volt"
+                    isWarn ? "ripple-card-ember" : "ripple-card-sage"
                   }`}
                 >
                   <div>
@@ -803,29 +849,42 @@ export const NutritionView: React.FC<Props> = ({
               );
             })}
 
-            <div className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
-              <div>
-                <span className="mb-2 inline-flex h-6 items-center rounded border border-white/25 px-1.5 text-[10px] font-bold text-ink">
-                  B12
-                </span>
-                <p className="text-sm font-semibold text-ink">Vitamin B12</p>
-              </div>
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-[#0D1314] p-2.5 text-xs leading-snug text-ink-muted">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>Not assessable from food logs</span>
-              </div>
-            </div>
-
-            <div className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
-              <div>
-                <Sun className="mb-2 h-5 w-5 text-ink" />
-                <p className="text-sm font-semibold text-ink">Vitamin D</p>
-              </div>
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-[#0D1314] p-2.5 text-xs leading-snug text-ink-muted">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>Not assessable from food logs</span>
-              </div>
-            </div>
+            {(assess?.non_assessable && assess.non_assessable.length > 0
+              ? assess.non_assessable
+              : [
+                  {
+                    code: "vit_b12_mcg",
+                    label: "Vitamin B12",
+                    reason: "Not assessable from food logs",
+                  },
+                  {
+                    code: "vit_d_mcg",
+                    label: "Vitamin D",
+                    reason: "Not assessable from food logs",
+                  },
+                ]
+            ).map((item) => {
+              const isVitD = item.code.toLowerCase().includes("vit_d") || item.label.toLowerCase().includes("vitamin d");
+              const badge = item.label.replace(/^Vitamin\s+/i, "").trim().slice(0, 4).toUpperCase() || item.code.slice(0, 4).toUpperCase();
+              return (
+                <div key={item.code} className="ripple-card-muted flex flex-col justify-between rounded-2xl p-4">
+                  <div>
+                    {isVitD ? (
+                      <Sun className="mb-2 h-5 w-5 text-ink" />
+                    ) : (
+                      <span className="mb-2 inline-flex h-6 items-center rounded border border-white/25 px-1.5 text-[10px] font-bold text-ink">
+                        {badge}
+                      </span>
+                    )}
+                    <p className="text-sm font-semibold text-ink">{item.label}</p>
+                  </div>
+                  <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-rail p-2.5 text-xs leading-snug text-ink-muted">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{item.reason || "Not assessable from food logs"}</span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* All remaining macros & micronutrients (live from /api/nutrition/day) */}
@@ -909,7 +968,7 @@ export const NutritionView: React.FC<Props> = ({
                 >
                   <span className="text-xs font-medium text-ink">{d.label}</span>
                   {d.is_complete ? (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[#09120D]">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sage text-[#140E05]">
                       <Check className="h-3.5 w-3.5 stroke-[3]" />
                     </span>
                   ) : (
