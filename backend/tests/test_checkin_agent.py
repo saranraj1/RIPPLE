@@ -117,3 +117,94 @@ def test_checkin_complete_creates_pending_interpretation_without_mutating_state(
         # Core invariant: check-in agent NEVER mutates events or plans before confirmation
         assert after_events == before_events
         assert after_plans == before_plans
+
+
+def test_stt_language_code_forwarding_and_safe_error_passthrough(checkin_ctx, monkeypatch) -> None:
+    import asyncio
+    import httpx
+    from app.core.config import settings
+    from app.sarvam.client import SarvamRequestError
+    from app.sarvam.stt import transcribe_audio
+
+    client, Session = checkin_ctx
+    monkeypatch.setattr(settings, "sarvam_api_key", "test-key")
+    captured_langs: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        # Extract multipart language_code field value
+        body_text = req.content.decode("latin-1")
+        if 'name="language_code"' in body_text:
+            part = body_text.split('name="language_code"', 1)[1]
+            val = part.split("\r\n\r\n", 1)[1].split("\r\n", 1)[0]
+            captured_langs.append(val)
+        return httpx.Response(
+            200,
+            json={"request_id": "r1", "transcript": "2 idli", "language_code": "ta-IN", "language_probability": 0.25},
+        )
+
+    transport = httpx.MockTransport(handler)
+    # Explicit language_code bypasses low auto-detect probability rejection
+    res_ta = asyncio.run(
+        transcribe_audio(b"RIFF1234WAVE", filename="a.wav", content_type="audio/wav", language_code="ta-IN", transport=transport)
+    )
+    assert res_ta["transcript"] == "2 idli"
+    assert captured_langs[-1] == "ta-IN"
+
+    # Auto-detect ("unknown") still rejects low language_probability (< 0.45)
+    try:
+        asyncio.run(
+            transcribe_audio(b"RIFF1234WAVE", filename="a.wav", content_type="audio/wav", language_code="unknown", transport=transport)
+        )
+        raise AssertionError("Expected SarvamRequestError for low auto-detect confidence")
+    except SarvamRequestError as exc:
+        assert "No clear speech detected" in str(exc)
+
+    # Route-level forwarding & safe error passthrough
+    from app.db.models import Profile
+    from datetime import datetime, timezone
+
+    with Session() as db:
+        prof = db.get(Profile, DEMO_USER_ID)
+        assert prof is not None
+        prof.consent_sarvam_at = datetime.now(timezone.utc).isoformat()
+        db.commit()
+
+    seen: list[str] = []
+
+    async def fake_transcribe_ok(*args, **kwargs):
+        seen.append(kwargs.get("language_code", ""))
+        return {"transcript": "30 min only", "language_code": kwargs.get("language_code")}
+
+    with patch("app.api.routes.voice.transcribe_audio", side_effect=fake_transcribe_ok):
+        for raw, expected in [("en-IN", "en-IN"), ("ta-IN", "ta-IN"), ("unknown", "unknown")]:
+            resp = client.post(
+                "/api/voice/transcribe",
+                files={"file": ("clip.wav", b"RIFF1234WAVE", "audio/wav")},
+                data={"language_code": raw},
+            )
+            assert resp.status_code == 200
+            assert seen[-1] == expected
+
+    async def fake_no_speech(*args, **kwargs):
+        raise SarvamRequestError("No clear speech detected (mic may be muted).")
+
+    with patch("app.api.routes.voice.transcribe_audio", side_effect=fake_no_speech):
+        resp = client.post(
+            "/api/voice/transcribe",
+            files={"file": ("clip.wav", b"RIFF1234WAVE", "audio/wav")},
+            data={"language_code": "unknown"},
+        )
+        assert resp.status_code == 400
+        assert "No clear speech detected" in resp.json()["detail"]
+
+    async def fake_raw_upstream(*args, **kwargs):
+        raise SarvamRequestError("upstream secret stack trace 400")
+
+    with patch("app.api.routes.voice.transcribe_audio", side_effect=fake_raw_upstream):
+        resp = client.post(
+            "/api/voice/transcribe",
+            files={"file": ("clip.wav", b"RIFF1234WAVE", "audio/wav")},
+            data={"language_code": "en-IN"},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Invalid speech transcription request."

@@ -352,10 +352,14 @@ export async function deleteAllData(): Promise<{ deleted: boolean }> {
   return handleJson(res);
 }
 
-export async function transcribeAudioBlob(blob: Blob, filename: string): Promise<TranscribeResponse> {
+export async function transcribeAudioBlob(
+  blob: Blob,
+  filename: string,
+  languageCode = "unknown"
+): Promise<TranscribeResponse> {
   const form = new FormData();
   form.append("file", blob, filename);
-  form.append("language_code", "unknown");
+  form.append("language_code", languageCode || "unknown");
   const res = await fetch("/api/voice/transcribe", {
     method: "POST",
     headers: authHeaders(),

@@ -121,18 +121,21 @@ async def transcribe_audio(
     raw_lang_prob = body.get("language_probability")
     lang_prob: float | None = None
     low_confidence = False
+    is_auto_detect = (language_code or "unknown").strip().lower() == "unknown"
     if raw_lang_prob is not None:
         if isinstance(raw_lang_prob, bool):
-            low_confidence = True
+            low_confidence = is_auto_detect
         else:
             try:
                 parsed_prob = float(raw_lang_prob)
-                if not math.isfinite(parsed_prob) or parsed_prob < MIN_LANGUAGE_PROBABILITY:
-                    low_confidence = True
+                if not math.isfinite(parsed_prob):
+                    low_confidence = is_auto_detect
                 else:
                     lang_prob = parsed_prob
+                    if is_auto_detect and parsed_prob < MIN_LANGUAGE_PROBABILITY:
+                        low_confidence = True
             except (TypeError, ValueError):
-                low_confidence = True
+                low_confidence = is_auto_detect
 
     if (
         not transcript

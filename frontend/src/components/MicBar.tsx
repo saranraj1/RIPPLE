@@ -26,6 +26,7 @@ interface Props {
   parsing: boolean;
   disabled?: boolean;
   showChips?: boolean;
+  languageCode?: string;
   ensureConsent: () => boolean;
 }
 
@@ -39,6 +40,7 @@ export const MicBar: React.FC<Props> = ({
   parsing,
   disabled,
   showChips = true,
+  languageCode = "unknown",
   ensureConsent,
 }) => {
   const [recording, setRecording] = useState(false);
@@ -246,7 +248,7 @@ export const MicBar: React.FC<Props> = ({
         }
         setTranscribing(true);
         try {
-          const res = await transcribeAudioBlob(blob, `ripple.${ext}`);
+          const res = await transcribeAudioBlob(blob, `ripple.${ext}`, languageCode || "unknown");
           if (mountedRef.current) {
             onTranscriptChange(res.transcript);
             setTextOpen(true);

@@ -57,12 +57,15 @@ async def voice_transcribe(
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Audio file is empty.")
 
+    raw_lang = (language_code or "unknown").strip()
+    normalized_lang = "unknown" if raw_lang.lower() in {"", "unknown", "auto"} else normalize_language_code(raw_lang)
+
     try:
         return await transcribe_audio(
             audio_bytes,
             filename=filename,
             content_type=content_type,
-            language_code=language_code,
+            language_code=normalized_lang,
         )
     except SarvamQuotaError as exc:
         logger.warning("voice_transcribe upstream error: %s", type(exc).__name__)
@@ -70,7 +73,10 @@ async def voice_transcribe(
     except SarvamAuthError as exc:
         raise HTTPException(status_code=503, detail="Sarvam AI authentication is misconfigured.") from exc
     except SarvamRequestError as exc:
+        msg = str(exc)
         logger.warning("voice_transcribe upstream error: %s", type(exc).__name__)
+        if msg.startswith(("No clear speech detected", "Audio payload", "Unsupported audio")):
+            raise HTTPException(status_code=400, detail=msg) from exc
         raise HTTPException(status_code=400, detail="Invalid speech transcription request.") from exc
     except (SarvamRateLimitError, SarvamUnavailableError) as exc:
         logger.warning("voice_transcribe upstream error: %s", type(exc).__name__)

@@ -2269,6 +2269,7 @@ export default function App() {
                   onParse={handleParse}
                   onQuickRipple={(body, label) => void triggerQuickRipple(body, label)}
                   onOpenCheckInCall={() => setCheckinOpen(true)}
+                  languageCode={preferredLanguage}
                   expandTextSignal={expandTextSignal}
                   parsing={parsing}
                   disabled={sessionState !== "ready" || sarvamMode === "degraded_manual"}

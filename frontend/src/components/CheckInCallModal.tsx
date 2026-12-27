@@ -73,16 +73,22 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
   const [speaking, setSpeaking] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [heardHint, setHeardHint] = useState<string | null>(null);
   const [painFlagged, setPainFlagged] = useState(false);
   const [agentStatus, setAgentStatus] = useState<VoiceAgentStatus | null>(null);
 
   const mountedRef = useRef(true);
   const startingRef = useRef(false);
   const reqIdRef = useRef(0);
+  const recAttemptRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const meterTimerRef = useRef<number | null>(null);
+  const peakLevelRef = useRef(0);
+  const sampledRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
@@ -93,8 +99,25 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
   const busyRef = useRef(busy);
   busyRef.current = busy;
 
+  const cleanupMeter = useCallback(() => {
+    if (meterTimerRef.current !== null) {
+      window.clearInterval(meterTimerRef.current);
+      meterTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      try {
+        void audioCtxRef.current.close();
+      } catch {
+        // ignore
+      }
+      audioCtxRef.current = null;
+    }
+  }, []);
+
   const stopMediaAndAudio = useCallback(() => {
     reqIdRef.current += 1;
+    recAttemptRef.current += 1;
+    cleanupMeter();
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       recorderRef.current.onstop = null;
       try {
@@ -116,7 +139,7 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
     }
     setRecording(false);
     setSpeaking(false);
-  }, []);
+  }, [cleanupMeter]);
 
   const speakAgent = useCallback(
     async (text: string, langCode: string, reqId: number) => {
@@ -283,7 +306,9 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
     }
     if (startingRef.current || busy || completing || step === "done") return;
     startingRef.current = true;
+    const attemptId = ++recAttemptRef.current;
     setError(null);
+    setHeardHint(null);
     if (audioRef.current) {
       audioRef.current.onended = null;
       audioRef.current.onerror = null;
@@ -300,11 +325,53 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
           autoGainControl: true,
         },
       });
-      if (!mountedRef.current) {
+      if (!mountedRef.current || attemptId !== recAttemptRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
       streamRef.current = stream;
+
+      // Mirror MicBar RMS silence detection so fan hum / silence never gets uploaded
+      peakLevelRef.current = 0;
+      sampledRef.current = false;
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        audioCtxRef.current = ctx;
+        if (ctx.state === "suspended") await ctx.resume();
+        if (!mountedRef.current || attemptId !== recAttemptRef.current) {
+          cleanupMeter();
+          stream.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+          return;
+        }
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const buf = new Uint8Array(analyser.fftSize);
+        meterTimerRef.current = window.setInterval(() => {
+          sampledRef.current = true;
+          analyser.getByteTimeDomainData(buf);
+          let sumSq = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128;
+            sumSq += v * v;
+          }
+          const rms = Math.sqrt(sumSq / buf.length);
+          if (rms > peakLevelRef.current) peakLevelRef.current = rms;
+        }, 100);
+      } catch {
+        peakLevelRef.current = 1;
+      }
+
+      if (!mountedRef.current || attemptId !== recAttemptRef.current) {
+        cleanupMeter();
+        stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        return;
+      }
+
       const preferredTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
       const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
@@ -313,9 +380,14 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       recorder.onstop = async () => {
+        cleanupMeter();
         stream?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
         if (!mountedRef.current) return;
+        if (sampledRef.current && peakLevelRef.current < 0.015) {
+          setError("No voice detected. Speak closer to the mic or type your reply below.");
+          return;
+        }
         const actualMime = (recorder.mimeType || "audio/webm").split(";")[0];
         const ext = actualMime.includes("mp4") ? "mp4" : "webm";
         const blob = new Blob(chunksRef.current, { type: actualMime });
@@ -327,14 +399,15 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         busyRef.current = true;
         setBusy(true);
         try {
-          // Use live-verified Saaras v4 codemix STT (avoids /v2/dictate silence hallucinations like "ஆமாம்.")
-          const res = await transcribeAudioBlob(blob, `checkin.${ext}`);
+          // Use live-verified Saaras v4 codemix STT with the user's selected language
+          const res = await transcribeAudioBlob(blob, `checkin.${ext}`, preferredLanguage || "unknown");
           if (!mountedRef.current || reqId !== reqIdRef.current) return;
           busyRef.current = false;
           setBusy(false);
           const transcriptText = (res.transcript || "").trim();
           if (transcriptText) {
-            await submitUserTurn(transcriptText, true);
+            setDraft(transcriptText);
+            setHeardHint(transcriptText);
           } else {
             setError("Didn't catch clear speech — try speaking closer or typing your reply.");
           }
@@ -543,9 +616,15 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
         <div className="border-t border-hairline bg-rail px-5 py-3.5">
           {step !== "done" ? (
             <div className="space-y-2.5">
+              {heardHint && (
+                <p className="rounded-lg bg-surface-inner px-3 py-1.5 text-[11px] text-ink-muted">
+                  Heard: <span className="text-ink">&ldquo;{heardHint}&rdquo;</span> — tap Send or edit below.
+                </p>
+              )}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  setHeardHint(null);
                   void submitUserTurn(draft);
                 }}
                 className="flex items-center gap-2"
