@@ -5,6 +5,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  CookingPot,
   Copy,
   Database,
   Dumbbell,
@@ -12,6 +13,8 @@ import {
   Home,
   Info,
   MinusCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   PhoneCall,
   Play,
@@ -30,6 +33,7 @@ import {
 import { CheckInCallModal } from "./components/CheckInCallModal";
 import { ConfirmCard } from "./components/ConfirmCard";
 import { ConsentModal } from "./components/ConsentModal";
+import { HostelKitchenModal } from "./components/HostelKitchenModal";
 import { MicBar } from "./components/MicBar";
 import { MuscleMap } from "./components/MuscleMap";
 import { NutritionView } from "./components/NutritionView";
@@ -68,6 +72,7 @@ import type {
   ConstraintPromotion,
   DemoSessionResponse,
   InterpretResponse,
+  KitchenMode,
   LanguageOption,
   MuscleStateResponse,
   PlanBundle,
@@ -76,14 +81,14 @@ import type {
   StoredEvent,
 } from "./types/api";
 
-type TabKey = "living" | "nutrition" | "train" | "progress" | "settings";
+type TabKey = "living" | "nutrition" | "kitchen" | "train" | "progress" | "settings";
 
-const NAV_ITEMS: { key: TabKey; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }[] = [
+const DAILY_NAV_ITEMS: { key: Exclude<TabKey, "settings">; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "living", label: "Living Plan", shortLabel: "Plan", icon: Home },
   { key: "nutrition", label: "Nutrition", shortLabel: "Food", icon: Utensils },
+  { key: "kitchen", label: "Hostel Kitchen", shortLabel: "Kitchen", icon: CookingPot },
   { key: "train", label: "Train", shortLabel: "Train", icon: Dumbbell },
   { key: "progress", label: "Progress", shortLabel: "Stats", icon: BarChart3 },
-  { key: "settings", label: "Profile", shortLabel: "Profile", icon: Settings },
 ];
 
 const WaveLogo: React.FC = () => (
@@ -126,12 +131,22 @@ export default function App() {
   const [promotions, setPromotions] = useState<ConstraintPromotion[]>([]);
   const [replanning, setReplanning] = useState(false);
   const [simulatorOpen, setSimulatorOpen] = useState(false);
+  const [kitchenMode, setKitchenMode] = useState<KitchenMode>("full");
+  const [noFridge, setNoFridge] = useState(false);
   const [stripEditor, setStripEditor] = useState<"time" | "budget" | "daily_budget" | null>(null);
   const [stripDraft, setStripDraft] = useState("");
   const [showRawEvents, setShowRawEvents] = useState(false);
   const [showAllRules, setShowAllRules] = useState(false);
   const [showFullDay, setShowFullDay] = useState(false);
   const [showWhyPlan, setShowWhyPlan] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("ripple_rail_collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [expandTextSignal, setExpandTextSignal] = useState(0);
   const [xrayMode, setXrayMode] = useState(false);
   const [ripplePulseKey, setRipplePulseKey] = useState(0);
@@ -276,6 +291,8 @@ export default function App() {
     setSnapshotHash(s.snapshot_hash);
     setEvents(s.events);
     setPreferredExercises(s.profile.standing_constraints?.preferred_exercises || []);
+    setKitchenMode(s.profile.standing_constraints?.kitchen_mode || "full");
+    setNoFridge(Boolean(s.profile.standing_constraints?.no_fridge));
     setLoggedSlots({});
     const lang = s.profile.preferred_language || "ta-IN";
     setPreferredLanguage(lang);
@@ -382,6 +399,11 @@ export default function App() {
     };
   }, [planBundle?.plan_id]);
 
+  // Reset dinner/meal logged pill whenever a new plan_id is persisted
+  useEffect(() => {
+    setLoggedSlots({});
+  }, [planBundle?.plan_id]);
+
   // Close inline time/budget popovers on Escape
   useEffect(() => {
     if (!stripEditor) return;
@@ -399,6 +421,9 @@ export default function App() {
 
   const ensureConsent = () => {
     if (!consentAt) {
+      if (transcript.trim()) {
+        pendingParseAfterConsentRef.current = true;
+      }
       setConsentOpen(true);
       return false;
     }
@@ -791,52 +816,121 @@ export default function App() {
       <RippleWaves />
 
       <div className="relative z-10 flex min-h-screen flex-col lg:flex-row">
-        {/* Desktop Sidebar Rail (pinned) */}
-        <aside className="hidden w-56 shrink-0 flex-col border-r border-hairline bg-rail px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen">
-          <div className="mb-8 flex items-center gap-2.5 px-2">
-            <WaveLogo />
-            <span className="font-display text-lg font-extrabold tracking-tight text-ink">
-              RIPPLE
-            </span>
+        {/* Desktop Sidebar Rail (pinned, collapsible) */}
+        <aside
+          className={`hidden shrink-0 flex-col border-r border-hairline bg-rail py-5 transition-[width] duration-200 ease-out lg:sticky lg:top-0 lg:flex lg:h-screen ${
+            railCollapsed ? "w-[68px] px-2.5" : "w-56 px-3.5"
+          }`}
+        >
+          <div
+            className={`mb-7 flex items-center ${
+              railCollapsed ? "flex-col gap-3" : "justify-between px-2"
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <WaveLogo />
+              {!railCollapsed && (
+                <span className="font-display text-lg font-extrabold tracking-tight text-ink">
+                  RIPPLE
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRailCollapsed((prev) => {
+                  const next = !prev;
+                  try {
+                    localStorage.setItem("ripple_rail_collapsed", next ? "1" : "0");
+                  } catch {
+                    // Ignore storage errors in restricted browsers
+                  }
+                  return next;
+                });
+              }}
+              aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface hover:text-ink"
+            >
+              {railCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
           </div>
 
           <nav className="space-y-1" aria-label="Primary navigation">
-            {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+            {DAILY_NAV_ITEMS.map(({ key, label, icon: Icon }) => {
               const active = tab === key;
               return (
                 <button
                   key={key}
                   type="button"
                   aria-current={active ? "page" : undefined}
+                  aria-label={label}
+                  title={railCollapsed ? label : undefined}
                   onClick={() => selectTab(key)}
-                  className={`flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                  className={`flex min-h-[42px] w-full items-center rounded-lg py-2 text-sm font-medium transition ${
+                    railCollapsed ? "justify-center px-0" : "gap-3 px-3"
+                  } ${
                     active
                       ? "bg-surface-inner font-semibold text-ink"
                       : "text-ink-muted hover:bg-surface hover:text-ink"
                   }`}
                 >
                   <Icon className={`h-4 w-4 shrink-0 ${active ? "text-ember" : ""}`} />
-                  <span>{label}</span>
+                  {!railCollapsed && <span className="truncate">{label}</span>}
                 </button>
               );
             })}
           </nav>
 
-          <div className="mt-auto space-y-2.5">
+          <div className="mt-auto space-y-1.5 border-t border-hairline pt-3">
             <button
               type="button"
+              aria-current={tab === "settings" ? "page" : undefined}
+              aria-label="Profile & Settings"
+              title={railCollapsed ? "Profile & Settings" : undefined}
+              onClick={() => selectTab("settings")}
+              className={`flex min-h-[42px] w-full items-center rounded-lg py-2 text-sm font-medium transition ${
+                railCollapsed ? "justify-center px-0" : "gap-3 px-3"
+              } ${
+                tab === "settings"
+                  ? "bg-surface-inner font-semibold text-ink"
+                  : "text-ink-muted hover:bg-surface hover:text-ink"
+              }`}
+            >
+              <Settings
+                className={`h-4 w-4 shrink-0 ${tab === "settings" ? "text-ember" : ""}`}
+              />
+              {!railCollapsed && (
+                <span className="truncate">
+                  {userLabel && userLabel.trim() && userLabel.trim().toUpperCase() !== "RIPPLE"
+                    ? userLabel.trim().split(" ")[0]
+                    : "Profile"}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              aria-label="About RIPPLE"
+              title={railCollapsed ? "About RIPPLE" : undefined}
               onClick={() => {
                 setWelcomeReopened(true);
                 setWelcomeOpen(true);
               }}
-              className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-ink-muted transition hover:bg-surface hover:text-ink"
+              className={`flex min-h-[38px] w-full items-center rounded-lg py-2 text-xs font-medium text-ink-muted transition hover:bg-surface hover:text-ink ${
+                railCollapsed ? "justify-center px-0" : "gap-2.5 px-3"
+              }`}
             >
               <Info className="h-3.5 w-3.5 shrink-0" />
-              <span>About RIPPLE</span>
+              {!railCollapsed && <span>About RIPPLE</span>}
             </button>
 
-            {xrayMode && (
-              <div className="rounded-lg bg-surface p-3 text-xs">
+            {xrayMode && !railCollapsed && (
+              <div className="mt-2 rounded-lg bg-surface p-3 text-xs">
                 <p className="text-ink-muted">Sarvam Gateway</p>
                 <p className="mt-1 flex items-center gap-1.5 font-medium text-ink">
                   {sarvamMode === "live" ? (
@@ -911,9 +1005,21 @@ export default function App() {
                 type="button"
                 onClick={() => selectTab("settings")}
                 aria-label="Profile & Settings"
-                className="flex h-8 w-8 items-center justify-center rounded-md bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
+                aria-current={tab === "settings" ? "page" : undefined}
+                title="Profile & Settings"
+                className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition ${
+                  tab === "settings"
+                    ? "bg-ember text-[#140E05] ring-2 ring-ember/30"
+                    : "bg-surface-inner text-ink hover:bg-surface"
+                }`}
               >
-                <User className="h-4 w-4" />
+                {(() => {
+                  const raw = (userLabel || "").trim();
+                  if (!raw || raw.toUpperCase() === "RIPPLE" || raw.toLowerCase() === "demo") {
+                    return <User className="h-4 w-4" />;
+                  }
+                  return raw.charAt(0).toUpperCase();
+                })()}
               </button>
             </div>
           </header>
@@ -1017,7 +1123,7 @@ export default function App() {
                       </p>
                     </div>
 
-                    {/* Simulate + Copy Plan + Show Reasoning Toggle (Check-In Call lives in the calm bottom dock) */}
+                    {/* Simulate + Hostel kitchen + Copy Plan + Show Reasoning Toggle (Check-In Call lives in the calm bottom dock) */}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -1026,6 +1132,14 @@ export default function App() {
                         className="inline-flex min-h-[36px] items-center rounded-md bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-inner disabled:opacity-50"
                       >
                         Simulate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectTab("kitchen")}
+                        disabled={!planBundle}
+                        className="inline-flex min-h-[36px] items-center rounded-md bg-surface px-3.5 py-1.5 text-xs font-medium text-ink-muted transition hover:bg-surface-inner hover:text-ink disabled:opacity-50"
+                      >
+                        Hostel kitchen
                       </button>
                       <button
                         type="button"
@@ -2182,6 +2296,27 @@ export default function App() {
                   setSnapshotHash(pb.snapshot_hash);
                 }}
                 onMealLogged={refreshSessionMetadata}
+                onOpenHostelKitchen={() => selectTab("kitchen")}
+              />
+            )}
+
+            {tab === "kitchen" && !hasPending && planBundle && (
+              <HostelKitchenModal
+                open
+                inline
+                currentPlan={planBundle.plan}
+                initialKitchenMode={kitchenMode}
+                initialNoFridge={noFridge}
+                onMealLogged={refreshSessionMetadata}
+                onSaved={(updatedBundle, saved) => {
+                  setKitchenMode(saved.kitchen_mode);
+                  setNoFridge(saved.no_fridge);
+                  setPlanBundle(updatedBundle);
+                  setSnapshotHash(updatedBundle.snapshot_hash);
+                  setRipplePulseKey((k) => k + 1);
+                  setStatusMsg("Saved hostel kitchen mode — today's meals adapted.");
+                }}
+                onClose={() => selectTab("living")}
               />
             )}
 
@@ -2242,6 +2377,7 @@ export default function App() {
                 consentAt={consentAt}
                 sarvamMode={sarvamMode}
                 painRegions={planBundle?.plan.workout.pain_regions ?? []}
+                onOpenKitchen={() => selectTab("kitchen")}
                 onProfileSaved={({ label, preferredLanguage: lang, planBundle: nextPlan }) => {
                   setUserLabel(label);
                   setPreferredLanguage(lang);
@@ -2261,7 +2397,7 @@ export default function App() {
             )}
 
             {/* Persistent Opaque Bottom Voice / Text Input Dock (hidden on Settings) */}
-            {tab !== "settings" && (
+            {tab !== "settings" && tab !== "kitchen" && (
               <div className="sticky bottom-14 z-20 -mx-4 mt-auto border-t border-hairline bg-rail px-4 pb-3 pt-3 sm:-mx-6 sm:px-6 lg:bottom-0 lg:pb-4">
                 <MicBar
                   transcript={transcript}
@@ -2281,12 +2417,12 @@ export default function App() {
           </main>
         </div>
 
-        {/* Fixed 5-item Mobile Bottom Tab Bar (zero horizontal scroll or clipping) */}
+        {/* Fixed 5-item Mobile Bottom Tab Bar (Plan · Food · Kitchen · Train · Stats; Profile lives in top-right avatar) */}
         <nav
           className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-hairline bg-rail lg:hidden"
           aria-label="Mobile navigation"
         >
-          {NAV_ITEMS.map(({ key, shortLabel, label, icon: Icon }) => {
+          {DAILY_NAV_ITEMS.map(({ key, shortLabel, label, icon: Icon }) => {
             const active = tab === key;
             return (
               <button
@@ -2295,12 +2431,18 @@ export default function App() {
                 aria-label={label}
                 aria-current={active ? "page" : undefined}
                 onClick={() => selectTab(key)}
-                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition ${
-                  active ? "text-ember" : "text-ink-muted"
+                className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition ${
+                  active ? "text-ember" : "text-ink-muted hover:text-ink"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{shortLabel}</span>
+                {active && (
+                  <span
+                    className="absolute top-0 h-[2px] w-7 rounded-b-full bg-ember"
+                    aria-hidden="true"
+                  />
+                )}
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <span className="truncate">{shortLabel}</span>
               </button>
             );
           })}

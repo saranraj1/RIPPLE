@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Bone, Calendar, Camera, Check, ChevronDown, Droplet, FileUp, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
+import { Bone, Calendar, Camera, Check, ChevronDown, Droplet, FileUp, Flame, Info, Pencil, Plus, Search, Sun, X } from "lucide-react";
 import {
   copyPreviousMeals,
   fetchEnergyMetrics,
@@ -78,6 +78,7 @@ interface Props {
   onDocumentParsed?: (interp: InterpretResponse) => void;
   onPlanUpdated?: (pb: PlanBundle) => void;
   onMealLogged?: () => void;
+  onOpenHostelKitchen?: () => void;
 }
 
 export const NutritionView: React.FC<Props> = ({
@@ -89,6 +90,7 @@ export const NutritionView: React.FC<Props> = ({
   onDocumentParsed,
   onPlanUpdated,
   onMealLogged,
+  onOpenHostelKitchen,
 }) => {
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -444,13 +446,18 @@ export const NutritionView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Block 2: Quick manual food search & log (uses 80-food DB + Tamil aliases) */}
-      <div className="ripple-card rounded-2xl p-4 sm:p-5">
+      {/* Block 2: Quick manual food search & log */}
+      <div className="ripple-card rounded-xl p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">
-            Quick Food Log{foodTotal !== null ? ` (${foodTotal} South Indian & Hostel Foods)` : ""}
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-ink">
+              Quick Food Log{foodTotal !== null ? ` (${foodTotal} foods)` : ""}
+            </h2>
+            <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
+              Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
             <input
               ref={docInputRef}
               type="file"
@@ -493,10 +500,11 @@ export const NutritionView: React.FC<Props> = ({
                   cameraInputRef.current?.click();
                 }
               }}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
+              aria-label="Snap with camera"
+              title="Snap with camera"
+              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg bg-surface-inner text-ember transition hover:bg-surface-elevated disabled:opacity-45"
             >
-              <Camera className="h-3.5 w-3.5 text-ember" />
-              Snap with camera
+              <Camera className="h-4 w-4" />
             </button>
             <button
               type="button"
@@ -508,10 +516,11 @@ export const NutritionView: React.FC<Props> = ({
                 }
                 docInputRef.current?.click();
               }}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 text-xs font-semibold text-ink hover:bg-canvas disabled:opacity-45"
+              aria-label="Upload menu or label"
+              title="Upload menu or label"
+              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg bg-surface-inner text-ember transition hover:bg-surface-elevated disabled:opacity-45"
             >
-              <FileUp className="h-3.5 w-3.5 text-ember" />
-              {docBusy ? "Scanning…" : "Upload menu / label"}
+              <FileUp className="h-4 w-4" />
             </button>
             <CameraCaptureModal
               open={cameraOpen}
@@ -535,13 +544,10 @@ export const NutritionView: React.FC<Props> = ({
                   setBusy(false);
                 }
               }}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-surface-inner px-3 text-xs font-semibold text-ink transition hover:bg-ember hover:text-[#140E05] disabled:opacity-45"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 text-xs font-semibold text-ink transition hover:bg-ember hover:text-[#140E05] disabled:opacity-45"
             >
               Copy yesterday
             </button>
-            <span className="text-xs text-ink-muted tabular-nums">
-              Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g
-            </span>
           </div>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

@@ -90,6 +90,9 @@ export const TrainView: React.FC<Props> = ({
   // Calm Focus Mode (1 exercise at a time)
   const [focusOpen, setFocusOpen] = useState(false);
   const [focusIdx, setFocusIdx] = useState(0);
+  const [hurtsPickerOpen, setHurtsPickerOpen] = useState(false);
+  const [hurtsBusy, setHurtsBusy] = useState(false);
+  const [editingDone, setEditingDone] = useState<Record<string, boolean>>({});
 
   // Progressive disclosure toggles (all collapsed by default)
   const [showMap, setShowMap] = useState(false);
@@ -116,6 +119,19 @@ export const TrainView: React.FC<Props> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!focusOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setFocusOpen(false);
+        setHurtsPickerOpen(false);
+        setRestSec(0);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focusOpen]);
+
   const handleCloseGuide = useCallback(() => setGuideExercise(null), []);
 
   useEffect(() => {
@@ -126,6 +142,8 @@ export const TrainView: React.FC<Props> = ({
     activePlanIdRef.current = planBundle?.plan_id;
     setDoneExercises({});
     setPendingExercises({});
+    setEditingDone({});
+    setHurtsPickerOpen(false);
     setLocalSwaps({});
     setFocusIdx(0);
   }, [planBundle?.plan_id]);
@@ -275,9 +293,14 @@ export const TrainView: React.FC<Props> = ({
     onNotify(`Swapped ${ex.name} → ${nextEx.name}.`);
   };
 
-  const handleLogDone = async (activeId: string, activeName: string): Promise<boolean> => {
+  const handleLogDone = async (
+    activeId: string,
+    activeName: string,
+    opts?: { allowUpdate?: boolean }
+  ): Promise<boolean> => {
     const submittedPlanId = planBundle.plan_id;
-    if (pendingExercises[activeId] || doneExercises[activeId]) return true;
+    if (pendingExercises[activeId]) return false;
+    if (doneExercises[activeId] && !opts?.allowUpdate) return true;
     const rawW = (weightDraft[activeId] || "").trim();
     const rawR = (repsDraft[activeId] || "").trim();
     const weightKg = rawW === "" ? null : Number(rawW);
@@ -459,7 +482,22 @@ export const TrainView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* 2. Clean Exercise List (1 exercise · 1 tap · optional tucked weight/reps) */}
+      {/* 2. Thin 2px workout progress hairline */}
+      {totalExercises > 0 && (
+        <div
+          aria-hidden="true"
+          className="h-[2px] w-full overflow-hidden rounded-full bg-surface-inner"
+        >
+          <div
+            className={`h-full transition-all duration-300 motion-reduce:transition-none ${
+              allDone ? "bg-sage" : "bg-ember"
+            }`}
+            style={{ width: `${Math.round((doneCount / totalExercises) * 100)}%` }}
+          />
+        </div>
+      )}
+
+      {/* Clean Exercise List (1 exercise · 1 tap · optional tucked weight/reps) */}
       <div className="space-y-2.5">
         {workout.items.map((ex) => {
           const { active, isSwapped } = getActiveExercise(ex);
@@ -509,12 +547,19 @@ export const TrainView: React.FC<Props> = ({
 
                 <button
                   type="button"
-                  aria-label={`Mark ${active.name} done`}
-                  disabled={isDone || isPending}
-                  onClick={() => void handleLogDone(active.id, active.name)}
-                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition disabled:cursor-default ${
+                  aria-label={isDone ? `Edit or undo ${active.name}` : `Mark ${active.name} done`}
+                  aria-expanded={isDone ? Boolean(editingDone[active.id]) : undefined}
+                  disabled={isPending}
+                  onClick={() => {
+                    if (isDone) {
+                      setEditingDone((prev) => ({ ...prev, [active.id]: !prev[active.id] }));
+                    } else {
+                      void handleLogDone(active.id, active.name);
+                    }
+                  }}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition disabled:opacity-60 ${
                     isDone
-                      ? "bg-sage text-[#0F170D]"
+                      ? "bg-sage text-[#0F170D] hover:bg-sage/90"
                       : "bg-surface-inner text-ink hover:bg-sage/20 hover:text-sage"
                   }`}
                 >
@@ -554,6 +599,67 @@ export const TrainView: React.FC<Props> = ({
                   </button>
                 )}
               </div>
+
+              {isDone && editingDone[active.id] && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-inner p-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={500}
+                      step="0.5"
+                      aria-label={`Edit weight in kg for ${active.name}`}
+                      placeholder="kg"
+                      value={weightDraft[active.id] ?? ""}
+                      onChange={(e) =>
+                        setWeightDraft((prev) => ({ ...prev, [active.id]: e.target.value }))
+                      }
+                      className="h-8 w-20 rounded-md bg-canvas px-2 text-xs text-ink tabular-nums placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-ember"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      aria-label={`Edit reps for ${active.name}`}
+                      placeholder="reps"
+                      value={repsDraft[active.id] ?? ""}
+                      onChange={(e) =>
+                        setRepsDraft((prev) => ({ ...prev, [active.id]: e.target.value }))
+                      }
+                      className="h-8 w-16 rounded-md bg-canvas px-2 text-xs text-ink tabular-nums placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-ember"
+                    />
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={async () => {
+                        const ok = await handleLogDone(active.id, active.name, { allowUpdate: true });
+                        if (ok) {
+                          setEditingDone((prev) => ({ ...prev, [active.id]: false }));
+                          onNotify(`Updated ${active.name}.`);
+                        }
+                      }}
+                      className="h-8 rounded-md bg-sage px-2.5 text-xs font-semibold text-[#0F170D] hover:bg-sage/90"
+                    >
+                      Save
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDoneExercises((prev) => {
+                        const next = { ...prev };
+                        delete next[active.id];
+                        return next;
+                      });
+                      setEditingDone((prev) => ({ ...prev, [active.id]: false }));
+                      onNotify(`Unmarked ${active.name}.`);
+                    }}
+                    className="h-8 rounded-md px-2.5 text-xs font-medium text-ink-muted hover:bg-canvas hover:text-ink"
+                  >
+                    Undo
+                  </button>
+                </div>
+              )}
 
               {wOpen && !isDone && (
                 <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-surface-inner p-2.5 text-xs">
@@ -712,6 +818,7 @@ export const TrainView: React.FC<Props> = ({
                 <button
                   key={f}
                   type="button"
+                  aria-pressed={equipFilter === f}
                   onClick={() => setEquipFilter(f)}
                   className={`rounded-md px-2.5 py-1.5 text-xs capitalize ${
                     equipFilter === f ? "bg-surface-inner text-ink" : "text-ink-muted hover:text-ink"
@@ -789,6 +896,7 @@ export const TrainView: React.FC<Props> = ({
                 aria-label="Close focus mode"
                 onClick={() => {
                   setFocusOpen(false);
+                  setHurtsPickerOpen(false);
                   setRestSec(0);
                 }}
                 className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-inner text-ink-muted hover:text-ink"
@@ -854,48 +962,85 @@ export const TrainView: React.FC<Props> = ({
             <div className="flex gap-2">
               <button
                 type="button"
+                disabled={Boolean(pendingExercises[focusResolved.active.id])}
                 aria-label={`Mark ${focusResolved.active.name} done`}
                 onClick={async () => {
                   const ok = await handleLogDone(focusResolved.active.id, focusResolved.active.name);
                   if (!ok) return;
                   if (focusIdx + 1 < totalExercises) {
                     setFocusIdx((i) => i + 1);
+                    setHurtsPickerOpen(false);
                     setRestSec(60);
                   } else {
                     setFocusOpen(false);
+                    setHurtsPickerOpen(false);
                     setRestSec(0);
                     onNotify("You showed up today — that's what counts.");
                   }
                 }}
-                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-ember text-xs font-semibold text-[#140E05] hover:bg-ember-hover"
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-ember text-xs font-semibold text-[#140E05] hover:bg-ember-hover disabled:opacity-60"
               >
                 <Check className="h-4 w-4" />
                 {focusIdx + 1 < totalExercises ? "Done → Next" : "Finish workout"}
               </button>
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <button
-                type="button"
-                disabled={(focusEx.substitutes ?? []).length === 0}
-                onClick={() => void handleSwap(focusEx)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 font-medium text-ink disabled:opacity-40"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5" />
-                Swap
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const muscle = focusResolved.active.primary_muscles?.[0] || "shoulder";
-                  void handleHurts(muscle);
-                }}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-danger/40 bg-danger/10 px-3 font-semibold text-danger hover:bg-danger/20"
-              >
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Hurts
-              </button>
-            </div>
+            {hurtsPickerOpen ? (
+              <div className="space-y-2 rounded-lg bg-surface-inner p-2.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-ink">Which joint hurts?</span>
+                  <button
+                    type="button"
+                    onClick={() => setHurtsPickerOpen(false)}
+                    aria-label="Cancel joint picker"
+                    className="rounded p-0.5 text-ink-muted hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {["Shoulder", "Elbow", "Wrist", "Back", "Knee"].map((joint) => (
+                    <button
+                      key={joint}
+                      type="button"
+                      disabled={hurtsBusy}
+                      onClick={async () => {
+                        setHurtsPickerOpen(false);
+                        setHurtsBusy(true);
+                        try {
+                          await handleHurts(joint.toLowerCase());
+                        } finally {
+                          if (mountedRef.current) setHurtsBusy(false);
+                        }
+                      }}
+                      className="min-h-[34px] rounded-lg bg-danger/10 px-3 text-xs font-semibold text-danger transition hover:bg-danger/20 disabled:opacity-50"
+                    >
+                      {joint}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={(focusEx.substitutes ?? []).length === 0}
+                  onClick={() => void handleSwap(focusEx)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 font-medium text-ink disabled:opacity-40"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  Swap
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHurtsPickerOpen(true)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-danger/40 bg-danger/10 px-3 font-semibold text-danger hover:bg-danger/20"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Hurts
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -2552,5 +2552,105 @@
       "vit_a_mcg": 4,
       "folate_mcg": 7
     }
+  },
+  {
+    "id": "sattu_drink",
+    "name": "Roasted Chana Sattu Drink",
+    "category": "legume",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "serving",
+    "grams_per_unit": 30,
+    "approx_price_inr": 12,
+    "aliases": [
+      "sattu",
+      "chana sattu",
+      "sattu sharbat",
+      "சத்து"
+    ],
+    "source_name": "IFCT_2017_USDA_cooked_est",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 20.6,
+      "carbs_g": 62.0,
+      "fat_g": 4.5,
+      "fibre_g": 10.0,
+      "iron_mg": null,
+      "calcium_mg": null,
+      "zinc_mg": null,
+      "magnesium_mg": null,
+      "potassium_mg": null,
+      "vit_c_mg": null,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "puffed_rice",
+    "name": "Puffed Rice (Murmura / Pori)",
+    "category": "rice_cereal",
+    "diet_tags": [
+      "veg"
+    ],
+    "serving_unit": "cup",
+    "grams_per_unit": 40,
+    "approx_price_inr": 10,
+    "aliases": [
+      "murmura",
+      "pori",
+      "பொரி",
+      "mandakki",
+      "muri"
+    ],
+    "source_name": "IFCT_2017_USDA_cooked_est",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 7.5,
+      "carbs_g": 79.0,
+      "fat_g": 0.9,
+      "fibre_g": 1.8,
+      "iron_mg": null,
+      "calcium_mg": null,
+      "zinc_mg": null,
+      "magnesium_mg": null,
+      "potassium_mg": null,
+      "vit_c_mg": null,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
+  },
+  {
+    "id": "milk_uht",
+    "name": "UHT Tetra Pack Milk",
+    "category": "dairy",
+    "diet_tags": [
+      "veg",
+      "dairy"
+    ],
+    "serving_unit": "pack",
+    "grams_per_unit": 200,
+    "approx_price_inr": 18,
+    "aliases": [
+      "uht milk",
+      "tetra pack milk",
+      "toned milk pack"
+    ],
+    "source_name": "IFCT_2017_USDA_cooked_est",
+    "source_version": "2026.12-mvp",
+    "nutrients": {
+      "protein_g": 3.1,
+      "carbs_g": 4.8,
+      "fat_g": 3.0,
+      "fibre_g": 0.0,
+      "iron_mg": null,
+      "calcium_mg": 120,
+      "zinc_mg": null,
+      "magnesium_mg": null,
+      "potassium_mg": null,
+      "vit_c_mg": null,
+      "vit_a_mcg": null,
+      "folate_mcg": null
+    }
   }
 ]

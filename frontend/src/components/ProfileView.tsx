@@ -16,6 +16,7 @@ interface Props {
   consentAt: string | null;
   sarvamMode: "live" | "degraded_manual";
   painRegions: string[];
+  onOpenKitchen?: () => void;
   onProfileSaved: (data: { label: string; preferredLanguage: string; planBundle: PlanBundle }) => void;
   onPainCleared: (planBundle: PlanBundle) => void;
   onLanguageChange: (code: string) => void;
@@ -37,7 +38,7 @@ interface Draft {
   age: string;
   height_cm: string;
   weight_kg: string;
-  goal: "muscle_gain" | "fat_loss" | "general_fitness";
+  goal: "muscle_gain" | "fat_loss" | "maintenance" | "general_fitness";
   experience_level: "beginner" | "intermediate";
   diet_type: "vegetarian" | "vegan" | "eggetarian" | "non_veg";
   allergens: string[];
@@ -106,6 +107,7 @@ export const ProfileView: React.FC<Props> = ({
   consentAt,
   sarvamMode,
   painRegions,
+  onOpenKitchen,
   onProfileSaved,
   onPainCleared,
   onLanguageChange,
@@ -117,8 +119,13 @@ export const ProfileView: React.FC<Props> = ({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [clearingPain, setClearingPain] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [initial, setInitial] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [kitchenSummary, setKitchenSummary] = useState<{ kitchenMode: string; noFridge: boolean }>({
+    kitchenMode: "full",
+    noFridge: false,
+  });
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -131,6 +138,11 @@ export const ProfileView: React.FC<Props> = ({
         const d = toDraft(p);
         setInitial(d);
         setDraft(d);
+        const sc = p.standing_constraints ?? {};
+        setKitchenSummary({
+          kitchenMode: String(sc.kitchen_mode ?? "full"),
+          noFridge: Boolean(sc.no_fridge),
+        });
       })
       .catch((e) => {
         if (!cancelled) {
@@ -216,6 +228,11 @@ export const ProfileView: React.FC<Props> = ({
       const nextDraft = toDraft(res.profile);
       setInitial(nextDraft);
       setDraft(nextDraft);
+      const nextSc = res.profile.standing_constraints ?? {};
+      setKitchenSummary({
+        kitchenMode: String(nextSc.kitchen_mode ?? "full"),
+        noFridge: Boolean(nextSc.no_fridge),
+      });
       setSavedMsg("Saved. Today's workout and meals are updated for you.");
       onProfileSaved({
         label: res.profile.label,
@@ -256,9 +273,14 @@ export const ProfileView: React.FC<Props> = ({
   const toggleEquipment = (item: "bodyweight" | "dumbbells" | "gym_full") => {
     if (!draft) return;
     const exists = draft.equipment.includes(item);
+    if (exists && draft.equipment.length <= 1) {
+      setErrorMsg("Keep at least one equipment option selected.");
+      return;
+    }
     const next = exists
       ? draft.equipment.filter((eq) => eq !== item)
       : [...draft.equipment, item];
+    setErrorMsg(null);
     setDraft({ ...draft, equipment: next });
   };
 
@@ -360,6 +382,7 @@ export const ProfileView: React.FC<Props> = ({
                 >
                   <option value="muscle_gain">Build strength &amp; muscle</option>
                   <option value="fat_loss">Lean out steadily</option>
+                  <option value="maintenance">Maintenance</option>
                   <option value="general_fitness">General fitness</option>
                 </select>
               </label>
@@ -433,6 +456,31 @@ export const ProfileView: React.FC<Props> = ({
                 })}
               </div>
             </div>
+            {(() => {
+              const kmRaw = kitchenSummary.kitchenMode;
+              const kmLabel =
+                kmRaw === "none" ? "No cooking" : kmRaw === "kettle" ? "Kettle only" : "Full kitchen";
+              const nfLabel = kitchenSummary.noFridge ? "No fridge" : "Fridge";
+              return (
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-inner px-3 py-2.5 text-xs">
+                  <span className="text-ink-muted">
+                    Hostel setup:{" "}
+                    <span className="font-medium text-ink">
+                      {kmLabel} · {nfLabel}
+                    </span>
+                  </span>
+                  {onOpenKitchen && (
+                    <button
+                      type="button"
+                      onClick={onOpenKitchen}
+                      className="font-semibold text-ember transition hover:text-ember-hover"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </section>
 
           {/* 3. Training & safety */}
@@ -600,20 +648,42 @@ export const ProfileView: React.FC<Props> = ({
                 >
                   Switch / Create account
                 </button>
-                <button
-                  type="button"
-                  onClick={onDeleteAll}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-danger/40 bg-danger/10 px-4 font-medium text-danger hover:bg-danger/20"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete my data
-                </button>
+                {confirmDeleteOpen ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeleteOpen(false);
+                        onDeleteAll();
+                      }}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-danger px-4 font-semibold text-[#140A09] hover:opacity-90"
+                    >
+                      Confirm delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteOpen(false)}
+                      className="min-h-[36px] rounded-full bg-surface-inner px-3 font-medium text-ink-muted hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-danger/40 bg-danger/10 px-4 font-medium text-danger hover:bg-danger/20"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete my data
+                  </button>
+                )}
               </div>
             </div>
           </section>
 
           {/* Sticky bottom Save changes bar */}
-          <div className="sticky bottom-14 z-20 flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface/95 px-4 py-3 backdrop-blur sm:bottom-4">
+          <div className="sticky bottom-[60px] z-20 flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface/95 px-4 py-3 backdrop-blur sm:bottom-4">
             <span className="text-xs text-ink-muted">
               {isDirty ? "You have unsaved changes." : "All changes saved."}
             </span>

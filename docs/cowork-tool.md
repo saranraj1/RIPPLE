@@ -21,7 +21,9 @@ Runs a dry-run preview of how RIPPLE adapts both the workout and tonight's dinne
     "budget_inr": { "type": "number", "minimum": 20, "maximum": 500 },
     "gym_ok": { "type": "boolean" },
     "sleep_hours": { "type": "number", "minimum": 0, "maximum": 16 },
-    "diet_type": { "type": "string", "enum": ["veg", "vegan", "vegetarian", "eggetarian", "non_veg"] }
+    "diet_type": { "type": "string", "enum": ["veg", "vegan", "vegetarian", "eggetarian", "non_veg"] },
+    "kitchen_mode": { "type": "string", "enum": ["full", "kettle", "none"] },
+    "no_fridge": { "type": "boolean" }
   }
 }
 ```

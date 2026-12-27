@@ -16,6 +16,7 @@ from app.nutrition.assessment import (
     assess_nutrition_window,
 )
 from app.nutrition.calculator import ASSESSABLE_NUTRIENTS, NON_ASSESSABLE_NUTRIENTS, user_price_map
+from app.nutrition.kitchen import is_food_allowed_for_kitchen, normalize_kitchen_mode
 from app.nutrition.recommendations import KNOWN_DIET_TYPES, normalize_diet_type
 
 
@@ -23,13 +24,20 @@ def _eligible_foods(
     foods: list[Food],
     diet_type: str,
     allergens: list[str],
+    *,
+    kitchen_mode: str = "full",
+    no_fridge: bool = False,
 ) -> list[Food]:
     diet = normalize_diet_type(diet_type)
     if diet not in KNOWN_DIET_TYPES:
         return []
+    km = normalize_kitchen_mode(kitchen_mode)
+    nf = bool(no_fridge)
     allergen_set = {a.lower().strip() for a in allergens if a}
     eligible: list[Food] = []
     for f in foods:
+        if not is_food_allowed_for_kitchen(f.id, km, nf):
+            continue
         raw_tags = json.loads(f.diet_tags_json or "[]")
         tags = {str(t).lower() for t in raw_tags} if isinstance(raw_tags, list) else set()
         if diet == "vegan" and ({"egg", "meat", "dairy"} & tags):
@@ -102,6 +110,14 @@ def build_gap_rescue(
     diet_type = normalize_diet_type(profile.diet_type if profile else "eggetarian")
     raw_allergens = json.loads(profile.allergens_json or "[]") if profile else []
     allergens = raw_allergens if isinstance(raw_allergens, list) else []
+    try:
+        standing = json.loads(profile.standing_constraints_json or "{}") if profile else {}
+        if not isinstance(standing, dict):
+            standing = {}
+    except (TypeError, ValueError):
+        standing = {}
+    kitchen_mode = normalize_kitchen_mode(standing.get("kitchen_mode"))
+    no_fridge = bool(standing.get("no_fridge", False))
 
     today = to_local_date(datetime.now(timezone.utc))
     assess = assess_nutrition_window(db, user_id, end_date=today, days=7)
@@ -110,7 +126,9 @@ def build_gap_rescue(
 
     foods = db.scalars(select(Food)).all()
     total_foods = len(foods)
-    eligible = _eligible_foods(foods, diet_type, allergens)
+    eligible = _eligible_foods(
+        foods, diet_type, allergens, kitchen_mode=kitchen_mode, no_fridge=no_fridge
+    )
     price_overrides = user_price_map(db, user_id)
 
     nutrients_by_food: dict[str, dict[str, float | None]] = {}
@@ -175,6 +193,8 @@ def build_gap_rescue(
         "min_complete_days": MIN_COMPLETE_DAYS_7D,
         "diet_type": diet_type,
         "allergens": allergens,
+        "kitchen_mode": kitchen_mode,
+        "no_fridge": no_fridge,
         "total_foods": total_foods,
         "gaps": gaps,
         "sample_picks": sample_picks,

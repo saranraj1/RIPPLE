@@ -353,7 +353,7 @@ def _run_suite() -> dict[str, Any]:
 
             def _seed_counts() -> tuple[bool, str]:
                 total_foods = db.query(Food).count()
-                return total_foods == 80 and n_ex == 46, f"foods={total_foods} exercises={n_ex}"
+                return total_foods == 83 and n_ex == 46, f"foods={total_foods} exercises={n_ex}"
             check("seed_catalog_counts", "determinism", _seed_counts)
 
             # 47-50: Negative / NaN / extreme-input resilience

@@ -82,6 +82,34 @@ body {
   display: none;
 }
 
+@keyframes kettleSteamRise {
+  0% {
+    transform: translate3d(0, 6px, 0) scaleX(0.95);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.34;
+  }
+  70% {
+    opacity: 0.16;
+  }
+  100% {
+    transform: translate3d(4px, -22px, 0) scaleX(1.18);
+    opacity: 0;
+  }
+}
+
+.kettle-steam-wisp {
+  animation: kettleSteamRise 4.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kettle-steam-wisp {
+    animation: none;
+    opacity: 0.2;
+  }
+}
+
 /* Keep native select typography crisp */
 select {
   background-color: #22221f;

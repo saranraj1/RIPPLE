@@ -334,6 +334,24 @@ class AskAgentRequest(BaseModel):
     question: str = Field(min_length=3, max_length=800)
 
 
+from app.nutrition.pantry import PantryRecipeRequest, build_pantry_recipe
+
+
+@router.post("/nutrition/pantry-recipe")
+async def create_pantry_recipe(
+    body: PantryRecipeRequest,
+    request: Request,
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    ripple_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Build a shelf-ingredient hostel recipe with deterministic macro totals (NULL != 0)."""
+    user, profile = await run_in_threadpool(_require_user, db, x_user_id, authorization, ripple_session)
+    _check_rate_limit("pantry_recipe", f"{user.id}:{_client_ip(request)}", max_requests=20, window_seconds=60.0)
+    return await build_pantry_recipe(db, user, profile, body)
+
+
 @router.post("/nutrition/ask-agent")
 async def ask_nutrition_agent(
     body: AskAgentRequest,

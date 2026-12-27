@@ -4,7 +4,7 @@ Your day changes. Your fitness plan adapts.
 
 [![Live on Render](https://img.shields.io/badge/Live-Render-46E3B7?style=flat-square&logo=render&logoColor=0c0c0b)](https://ripple-hj5b.onrender.com)
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/pytest-121%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
+[![Tests](https://img.shields.io/badge/pytest-134%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
 [![Engine Eval](https://img.shields.io/badge/engine%20eval-50%2F50-E89A3C?style=flat-square)](scripts/eval_ripple_engine.py)
 [![Languages](https://img.shields.io/badge/languages-10%20Indian-F2F0EC?style=flat-square)](https://ripple-hj5b.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
@@ -254,7 +254,7 @@ See [.agent/memory/CURRENT_STATUS.md](.agent/memory/CURRENT_STATUS.md) for the l
 
 ### Deterministic engine eval (`scripts/eval_ripple_engine.py`, `n=50`)
 
-Runs with zero mocks against a fresh temporary SQLite database seeded with all 80 foods and 46 exercises:
+Runs with zero mocks against a fresh temporary SQLite database seeded with all 83 foods and 46 exercises:
 
 | Category | Passed | What is checked |
 | :--- | :---: | :--- |
@@ -288,7 +288,7 @@ cd backend
 
 ### Runtime verification
 
-- Backend `pytest`: **121 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
+- Backend `pytest`: **134 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
 - Frontend build: `tsc -b && vite build` clean (`0` TypeScript errors).
 - GitHub Actions CI: all 3 jobs green (`Backend Tests`, `Frontend Typecheck & Build`, `Docker Image Build Check`).
 - Live deployment: `https://ripple-hj5b.onrender.com/api/health` returned `{"status": "ok", "sarvam_mode": "live"}`.
@@ -297,7 +297,7 @@ cd backend
 
 - Voice and text go to Sarvam AI only after explicit user consent.
 - Demo user Arun uses clearly badged synthetic 7-day history.
-- Nutrient data (80 foods) uses `source_name: "IFCT_2017_USDA_cooked_est"` (cooked-dish estimates informed by IFCT 2017 and USDA) with 54 honest `NULL` nutrient cells preserved. Reference values follow ICMR-NIN 2020 sedentary male RDAs (`protein_g: 60 g` prototype goal vs `54 g` sedentary RDA).
+- Nutrient data (83 foods) uses `source_name: "IFCT_2017_USDA_cooked_est"` (cooked-dish estimates informed by IFCT 2017 and USDA) with 54 honest `NULL` nutrient cells preserved. Reference values follow ICMR-NIN 2020 sedentary male RDAs (`protein_g: 60 g` prototype goal vs `54 g` sedentary RDA).
 - Exercise score `S(e)` is an experimental heuristic, not validated physiology.
 - Exercise pose photos (42/46) come from public-domain `free-exercise-db` (Unlicense), bundled offline alongside 8 custom editorial vector diagrams.
 - Food prices are approximate and per-user editable. RIPPLE does not diagnose deficiencies, prescribe supplements, or provide injury rehabilitation.

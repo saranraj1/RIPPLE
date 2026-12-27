@@ -143,7 +143,9 @@ export const ExerciseGuideDrawer: React.FC<Props> = ({
           audio.onerror = null;
           audioRef.current = null;
         }
-        setTtsError(`Could not play ${preferredLanguageLabel} audio cue.`);
+        if (reqId === ttsReqIdRef.current) {
+          setTtsError(`Could not play ${preferredLanguageLabel} audio cue.`);
+        }
       };
       await audio.play();
       if (reqId !== ttsReqIdRef.current) return;

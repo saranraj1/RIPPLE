@@ -221,7 +221,7 @@ export const WorkoutCoachPanel: React.FC<Props> = ({
           onClick={toggleDictate}
           className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition ${
             recording
-              ? "bg-danger text-white"
+              ? "bg-danger text-[#140A09]"
               : "bg-ember text-[#140E05] hover:bg-ember-hover disabled:opacity-45"
           }`}
         >

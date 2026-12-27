@@ -74,6 +74,44 @@ export interface OnboardingProposal {
   welcome_note: string | null;
 }
 
+export type KitchenMode = "full" | "kettle" | "none";
+
+export interface PrepStep {
+  step: number;
+  title: string;
+  detail: string;
+  minutes: number;
+}
+
+export interface StandingConstraints {
+  time_min?: number;
+  dinner_budget_inr?: number;
+  gym_ok?: boolean;
+  equipment?: Array<"bodyweight" | "dumbbells" | "gym_full">;
+  preferred_exercises?: string[];
+  kitchen_mode?: KitchenMode;
+  no_fridge?: boolean;
+  [key: string]: unknown;
+}
+
+export interface ProfileUpdateRequest {
+  label?: string;
+  age?: number | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  goal?: "muscle_gain" | "fat_loss" | "maintenance" | "general_fitness";
+  experience_level?: "beginner" | "intermediate";
+  diet_type?: "veg" | "vegetarian" | "vegan" | "eggetarian" | "non_veg";
+  allergens?: string[];
+  preferred_language?: string;
+  time_min?: number;
+  dinner_budget_inr?: number;
+  gym_ok?: boolean;
+  equipment?: Array<"bodyweight" | "dumbbells" | "gym_full">;
+  kitchen_mode?: KitchenMode;
+  no_fridge?: boolean;
+}
+
 export interface DemoSessionResponse {
   user_id: string;
   session_token?: string;
@@ -89,10 +127,7 @@ export interface DemoSessionResponse {
     allergens: string[];
     experience_level: string;
     preferred_language?: string;
-    standing_constraints?: {
-      preferred_exercises?: string[];
-      [key: string]: unknown;
-    };
+    standing_constraints?: StandingConstraints;
     consent_sarvam_at: string | null;
   };
   snapshot_hash: string;
@@ -337,6 +372,19 @@ export interface PlanDiff {
   unchanged_items?: Array<{ domain: string; name: string; reason: string }>;
 }
 
+export interface DinnerPlan {
+  items: DinnerItem[];
+  approx_price_inr: number;
+  budget_inr: number;
+  budget_shortfall: boolean;
+  macros: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
+  price_note: string;
+  prep_steps?: PrepStep[];
+  kitchen_mode?: KitchenMode;
+  no_fridge?: boolean;
+  kitchen_note?: string | null;
+}
+
 export interface PlanData {
   rules_version: string;
   snapshot_hash: string;
@@ -352,14 +400,7 @@ export interface PlanData {
     removed_for_recovery: string[];
     heuristic_note: string;
   };
-  dinner: {
-    items: DinnerItem[];
-    approx_price_inr: number;
-    budget_inr: number;
-    budget_shortfall: boolean;
-    macros: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
-    price_note: string;
-  };
+  dinner: DinnerPlan;
   meals?: {
     breakfast: MealSlotPlan;
     lunch: MealSlotPlan;
@@ -384,6 +425,10 @@ export interface MealSlotPlan {
   incomplete_macros?: boolean;
   macros: { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
   price_note: string;
+  prep_steps?: PrepStep[];
+  kitchen_mode?: KitchenMode;
+  no_fridge?: boolean;
+  kitchen_note?: string | null;
 }
 
 export interface PlanBundle {
@@ -489,6 +534,8 @@ export interface SimulateRequest {
   gym_ok?: boolean;
   sleep_hours?: number;
   diet_type?: "vegan" | "vegetarian" | "eggetarian" | "non_veg";
+  kitchen_mode?: KitchenMode;
+  no_fridge?: boolean;
 }
 
 export interface SimulateResponse {
@@ -584,4 +631,53 @@ export interface EnergyMetricsResponse {
   };
   note?: string;
   disclaimer: string;
+}
+
+export type PantryOccasion = "post_workout" | "breakfast" | "dinner" | "snack";
+
+export interface PantryResolvedItem {
+  name_as_said: string;
+  food_id: string;
+  name: string;
+  qty: number;
+  unit: string;
+  grams: number;
+  approx_price_inr: number | null;
+  price_source: "catalog" | "user_override";
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  fibre_g: number | null;
+  allergens: string[];
+  diet_conflict: string | null;
+}
+
+export interface PantryUnresolvedItem {
+  name: string;
+  status: string;
+  reason: string;
+}
+
+export interface PantryRecipeTotals {
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  fibre_g: number | null;
+  approx_price_inr: number | null;
+  total_mass_g: number;
+  coverage_pct: Record<string, number>;
+  price_note: string;
+}
+
+export interface PantryRecipeResponse {
+  title: string;
+  occasion: PantryOccasion;
+  kitchen_mode: KitchenMode;
+  resolved_items: PantryResolvedItem[];
+  unresolved_items: PantryUnresolvedItem[];
+  totals: PantryRecipeTotals;
+  prep_steps: PrepStep[];
+  allergen_warnings: string[];
+  recipe_source: "sarvam_105b" | "deterministic";
+  latency_ms: number;
 }

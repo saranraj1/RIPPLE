@@ -655,12 +655,12 @@ export const CheckInCallModal: React.FC<CheckInCallModalProps> = ({
                   disabled={busy || completing}
                   className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition ${
                     recording
-                      ? "bg-danger text-white"
+                      ? "bg-danger text-[#140A09]"
                       : "bg-ember text-[#140E05] hover:bg-ember/90"
                   } disabled:opacity-45`}
                 >
                   {recording ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-                  {recording ? "Stop & Send" : "Speak Reply"}
+                  {recording ? "Stop recording" : "Speak Reply"}
                 </button>
                 <button
                   type="button"

@@ -83,6 +83,8 @@ class SimulateRequest(BaseModel):
     gym_ok: bool | None = None
     sleep_hours: float | None = Field(default=None, ge=0.0, le=16.0)
     diet_type: Literal["veg", "vegan", "vegetarian", "eggetarian", "non_veg"] | None = None
+    kitchen_mode: Literal["full", "kettle", "none"] | None = None
+    no_fridge: bool | None = None
 
     @model_validator(mode="after")
     def _normalize_diet_type(self) -> SimulateRequest:
@@ -399,6 +401,8 @@ class ProfileUpdateRequest(BaseModel):
     equipment: list[Literal["bodyweight", "dumbbells", "gym_full"]] | None = Field(
         default=None, min_length=1, max_length=6
     )
+    kitchen_mode: Literal["full", "kettle", "none"] | None = None
+    no_fridge: bool | None = None
 
     @model_validator(mode="after")
     def _normalize_fields(self) -> "ProfileUpdateRequest":

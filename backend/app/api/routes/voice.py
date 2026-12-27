@@ -638,7 +638,17 @@ async def parse_document(
     if not ext["ok"] or ext["proposal"] is None:
         from app.nutrition.recommendations import suggest_mess_addons
 
-        mess_addons = await run_in_threadpool(suggest_mess_addons, db, user.id, set())
+        try:
+            _sc = json.loads(profile.standing_constraints_json or "{}")
+            if not isinstance(_sc, dict):
+                _sc = {}
+        except (TypeError, ValueError):
+            _sc = {}
+        _km = str(_sc.get("kitchen_mode") or "full")
+        _nf = bool(_sc.get("no_fridge", False))
+        mess_addons = await run_in_threadpool(
+            lambda: suggest_mess_addons(db, user.id, set(), kitchen_mode=_km, no_fridge=_nf)
+        )
         return {
             "status": "parsed_only",
             "document_job_id": doc_res["job_id"],
@@ -653,7 +663,17 @@ async def parse_document(
     existing_ids = {r.get("food_id") for r in resolved if r.get("food_id")}
     from app.nutrition.recommendations import suggest_mess_addons
 
-    mess_addons = await run_in_threadpool(suggest_mess_addons, db, user.id, existing_ids)
+    try:
+        _sc = json.loads(profile.standing_constraints_json or "{}")
+        if not isinstance(_sc, dict):
+            _sc = {}
+    except (TypeError, ValueError):
+        _sc = {}
+    _km = str(_sc.get("kitchen_mode") or "full")
+    _nf = bool(_sc.get("no_fridge", False))
+    mess_addons = await run_in_threadpool(
+        lambda: suggest_mess_addons(db, user.id, existing_ids, kitchen_mode=_km, no_fridge=_nf)
+    )
     interp = Interpretation(
         id=f"int_{uuid.uuid4().hex[:16]}",
         user_id=user.id,

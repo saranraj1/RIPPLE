@@ -7,6 +7,7 @@ import type {
   FoodSearchItem,
   GapRescueResponse,
   InterpretResponse,
+  KitchenMode,
   LanguageOption,
   MemoryResponse,
   MuscleStateResponse,
@@ -14,12 +15,16 @@ import type {
   NutritionDayResponse,
   NutritionLabelProposal,
   OnboardingProposal,
+  PantryOccasion,
+  PantryRecipeResponse,
   PlanBundle,
+  ProfileUpdateRequest,
   ProgressWeekResponse,
   ResolvedMealItem,
   RippleExtractionProposal,
   SimulateRequest,
   SimulateResponse,
+  StandingConstraints,
   TTSResponse,
   TranscribeResponse,
 } from "../types/api";
@@ -201,30 +206,10 @@ export interface ProfileDetailsResponse {
   allergens: string[];
   experience_level: "beginner" | "intermediate";
   preferred_language: string;
-  standing_constraints?: {
-    time_min?: number;
-    dinner_budget_inr?: number;
-    gym_ok?: boolean;
-    equipment?: Array<"bodyweight" | "dumbbells" | "gym_full">;
-    [key: string]: unknown;
-  };
+  standing_constraints?: StandingConstraints;
 }
 
-export interface ProfileUpdatePayload {
-  label?: string;
-  age?: number | null;
-  height_cm?: number | null;
-  weight_kg?: number | null;
-  goal?: "muscle_gain" | "fat_loss" | "general_fitness";
-  experience_level?: "beginner" | "intermediate";
-  diet_type?: "veg" | "vegetarian" | "vegan" | "eggetarian" | "non_veg";
-  allergens?: string[];
-  preferred_language?: string;
-  time_min?: number;
-  dinner_budget_inr?: number;
-  gym_ok?: boolean;
-  equipment?: Array<"bodyweight" | "dumbbells" | "gym_full">;
-}
+export type ProfileUpdatePayload = ProfileUpdateRequest;
 
 export async function fetchMyProfile(): Promise<ProfileDetailsResponse> {
   const res = await fetch("/api/me/profile", { headers: authHeaders() });
@@ -234,10 +219,15 @@ export async function fetchMyProfile(): Promise<ProfileDetailsResponse> {
 export async function updateProfile(
   payload: ProfileUpdatePayload
 ): Promise<{ profile: ProfileDetailsResponse; plan_bundle: PlanBundle }> {
+  const body: ProfileUpdatePayload = {
+    ...payload,
+    ...(payload.kitchen_mode !== undefined ? { kitchen_mode: payload.kitchen_mode as KitchenMode } : {}),
+    ...(payload.no_fridge !== undefined ? { no_fridge: Boolean(payload.no_fridge) } : {}),
+  };
   const res = await fetch("/api/me/profile", {
     method: "PATCH",
     headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
   return handleJson(res);
 }
@@ -704,10 +694,15 @@ export async function askNutritionAgent(question: string): Promise<AskAgentRespo
 }
 
 export async function simulatePlan(payload: SimulateRequest): Promise<SimulateResponse> {
+  const body: SimulateRequest = {
+    ...payload,
+    ...(payload.kitchen_mode !== undefined ? { kitchen_mode: payload.kitchen_mode } : {}),
+    ...(payload.no_fridge !== undefined ? { no_fridge: Boolean(payload.no_fridge) } : {}),
+  };
   const res = await fetch("/api/plan/simulate", {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
   return handleJson(res);
 }
@@ -784,6 +779,19 @@ export async function updateBodyMetrics(payload: {
 }): Promise<EnergyMetricsResponse> {
   const res = await fetch("/api/nutrition/body-metrics", {
     method: "PATCH",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  return handleJson(res);
+}
+
+export async function generatePantryRecipe(payload: {
+  items: string[];
+  kitchen_mode: KitchenMode;
+  occasion: PantryOccasion;
+}): Promise<PantryRecipeResponse> {
+  const res = await fetch("/api/nutrition/pantry-recipe", {
+    method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });

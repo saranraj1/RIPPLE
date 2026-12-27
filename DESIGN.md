@@ -49,7 +49,7 @@
 
 ---
 
-## 4. Navigation & Core Surfaces (5 Working Tabs)
-- Desktop: Fixed `224px` left rail (`Living Plan`, `Nutrition`, `Train`, `Progress`, `Settings`).
-- Mobile (`< lg`): Fixed 5-item bottom tab bar (`Plan`, `Food`, `Train`, `Stats`, `Settings`) — zero horizontal scrolling, ≥ `44px` touch targets.
-- Persistent opaque voice/text composer bar above the mobile tab bar (hidden on `Settings`).
+## 4. Navigation & Core Surfaces (5 Daily Tabs + Header Profile)
+- Desktop (`lg+`): Collapsible left rail (`224px` ↔ `68px` icon rail) with 5 daily tools (`Living Plan`, `Nutrition`, `Hostel Kitchen`, `Train`, `Progress`) and `Profile` pinned in the rail footer alongside the top-right initials avatar.
+- Mobile (`< lg`): Fixed 5-item bottom tab bar (`Plan`, `Food`, `Kitchen`, `Train`, `Stats`) — generous spacing, zero horizontal scrolling, ≥ `44px` touch targets. `Profile` lives one tap away in the top-right header avatar.
+- Persistent opaque voice/text composer bar above the mobile tab bar (hidden on `Settings` and `Kitchen`).

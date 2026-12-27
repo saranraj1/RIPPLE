@@ -414,7 +414,7 @@ export const ProgressView: React.FC<Props> = ({
               d.logged_item_count === 0
                 ? "rgba(250,247,242,0.10)"
                 : d.is_complete
-                ? "#7A9E7E"
+                ? "#84BA6E"
                 : "#E89A3C";
             return (
               <g key={d.date}>

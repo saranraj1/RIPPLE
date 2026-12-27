@@ -10,6 +10,11 @@ from sqlalchemy.orm import Session
 from app.db.models import Food, FoodNutrient
 from app.nutrition.assessment import PROTOTYPE_REFERENCE_VALUES
 from app.nutrition.calculator import user_price_map
+from app.nutrition.kitchen import (
+    build_hostel_prep_steps,
+    is_food_allowed_for_kitchen,
+    normalize_kitchen_mode,
+)
 
 BREAKFAST_ONLY_FOR_DINNER = {
     "oats_porridge",
@@ -53,9 +58,18 @@ def suggest_budget_meals(
     meal_slot: str = "dinner",
     exclude_ids: set[str] | None = None,
     user_id: str | None = None,
+    kitchen_mode: str = "full",
+    no_fridge: bool = False,
 ) -> dict[str, Any]:
     """Deterministic budget- and diet-filtered meal combination ranker."""
     diet = normalize_diet_type(diet_type)
+    km = normalize_kitchen_mode(kitchen_mode)
+    nf = bool(no_fridge)
+    kitchen_note: str | None = (
+        "No safe low-cost meat option without a stove/fridge — using best eggs & legumes instead."
+        if diet == "non_veg" and (km in {"none", "kettle"} or nf)
+        else None
+    )
     allergen_set = {a.lower().strip() for a in (allergens or []) if a}
     priorities = priority_nutrients or ["protein_g"]
     excluded = exclude_ids or set()
@@ -73,6 +87,10 @@ def suggest_budget_meals(
             "incomplete_macros": False,
             "macros": {"kcal": None, "protein_g": None, "carbs_g": None, "fat_g": None},
             "price_note": "Budget must be a positive finite amount.",
+            "prep_steps": [],
+            "kitchen_mode": km,
+            "no_fridge": nf,
+            "kitchen_note": kitchen_note,
         }
 
     unknown_diet = diet not in KNOWN_DIET_TYPES
@@ -88,6 +106,8 @@ def suggest_budget_meals(
         for f in foods:
             if f.id in excluded:
                 continue
+            if not is_food_allowed_for_kitchen(f.id, km, nf):
+                continue
             p_val = _price(f) if f.approx_price_inr is not None or f.id in price_overrides else None
             if p_val is None or not math.isfinite(p_val) or p_val < 0:
                 continue
@@ -102,7 +122,10 @@ def suggest_budget_meals(
                 continue
             if allergen_set & tags:
                 continue
-            if f.category in allowed_categories or (meal_slot == "breakfast" and f.id in {"oats_porridge", "poha"}):
+            if f.category in allowed_categories or (
+                meal_slot == "breakfast"
+                and f.id in {"oats_porridge", "poha", "masala_oats", "sattu_drink", "puffed_rice"}
+            ):
                 eligible.append(f)
 
     def _score_food(food: Food) -> float:
@@ -267,6 +290,10 @@ def suggest_budget_meals(
             "fat_g": round(total_fat, 1) if (fat_known and fat_all_known) else None,
         },
         "price_note": price_note,
+        "prep_steps": build_hostel_prep_steps(chosen, km),
+        "kitchen_mode": km,
+        "no_fridge": nf,
+        "kitchen_note": kitchen_note,
     }
 
 
@@ -281,11 +308,15 @@ def suggest_day_meals(
     priority_nutrients: list[str] | None = None,
     dinner_plan: dict[str, Any] | None = None,
     user_id: str | None = None,
+    kitchen_mode: str = "full",
+    no_fridge: bool = False,
 ) -> dict[str, Any]:
     """Build a full-day (breakfast/lunch/dinner) meal plan with ₹180 default (45/65/70).
 
     Strictly avoids repeating foods across slots and preserves NULL != 0 on daily macros.
     """
+    km = normalize_kitchen_mode(kitchen_mode)
+    nf = bool(no_fridge)
     safe_breakfast = (
         breakfast_budget_inr if (math.isfinite(breakfast_budget_inr) and breakfast_budget_inr >= 0) else 0.0
     )
@@ -300,6 +331,8 @@ def suggest_day_meals(
         priority_nutrients=priority_nutrients,
         meal_slot="dinner",
         user_id=user_id,
+        kitchen_mode=km,
+        no_fridge=nf,
     )
     used_ids = {i["food_id"] for i in (dinner.get("items") or []) if isinstance(i, dict) and i.get("food_id")}
 
@@ -312,6 +345,8 @@ def suggest_day_meals(
         meal_slot="lunch",
         exclude_ids=used_ids,
         user_id=user_id,
+        kitchen_mode=km,
+        no_fridge=nf,
     )
     if not lunch.get("items"):
         # Fallback without exclusion only if strict variety exhausted catalog
@@ -323,6 +358,8 @@ def suggest_day_meals(
             priority_nutrients=priority_nutrients,
             meal_slot="lunch",
             user_id=user_id,
+            kitchen_mode=km,
+            no_fridge=nf,
         )
     used_ids |= {i["food_id"] for i in (lunch.get("items") or []) if isinstance(i, dict) and i.get("food_id")}
 
@@ -335,6 +372,8 @@ def suggest_day_meals(
         meal_slot="breakfast",
         exclude_ids=used_ids,
         user_id=user_id,
+        kitchen_mode=km,
+        no_fridge=nf,
     )
     if not breakfast.get("items"):
         breakfast = suggest_budget_meals(
@@ -345,6 +384,8 @@ def suggest_day_meals(
             priority_nutrients=priority_nutrients,
             meal_slot="breakfast",
             user_id=user_id,
+            kitchen_mode=km,
+            no_fridge=nf,
         )
 
     slots = {"breakfast": breakfast, "lunch": lunch, "dinner": dinner}
@@ -413,6 +454,9 @@ def suggest_day_meals(
             f"₹{daily_budget:.0f}/day split: ₹{safe_breakfast:.0f} breakfast · "
             f"₹{safe_lunch:.0f} lunch · ₹{safe_dinner:.0f} dinner (dinner adapts live)."
         ),
+        "kitchen_mode": km,
+        "no_fridge": nf,
+        "kitchen_note": dinner.get("kitchen_note") or lunch.get("kitchen_note") or breakfast.get("kitchen_note"),
     }
 
 
@@ -422,16 +466,21 @@ def suggest_mess_addons(
     existing_food_ids: set[str] | None = None,
     max_price_inr: float = 30.0,
     limit: int = 3,
+    *,
+    kitchen_mode: str = "full",
+    no_fridge: bool = False,
 ) -> list[dict[str, Any]]:
     """Rank lowest-cost protein add-ons to complement a scanned hostel mess menu.
 
     Strictly honors diet_type (normalizing 'veg' -> 'vegetarian', fail-closed on unknown),
-    allergens, UserFoodPriceOverride, and NULL != 0 (never treats NULL protein_g as 0).
+    allergens, UserFoodPriceOverride, hostel kitchen constraints, and NULL != 0 (never treats NULL protein_g as 0).
     """
     from app.db.models import Profile
 
     if limit <= 0:
         return []
+    km = normalize_kitchen_mode(kitchen_mode)
+    nf = bool(no_fridge)
     profile = db.get(Profile, user_id)
     diet = normalize_diet_type(profile.diet_type if profile else "eggetarian")
     if diet not in KNOWN_DIET_TYPES:
@@ -454,6 +503,8 @@ def suggest_mess_addons(
     candidates: list[tuple[float, float, str, dict[str, Any]]] = []
     for f in db.scalars(select(Food)).all():
         if f.id in excluded:
+            continue
+        if not is_food_allowed_for_kitchen(f.id, km, nf):
             continue
         p_raw = price_overrides.get(f.id, f.approx_price_inr)
         if p_raw is None or not math.isfinite(float(p_raw)) or float(p_raw) <= 0:

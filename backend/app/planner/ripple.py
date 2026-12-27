@@ -10,6 +10,7 @@ from app.context.snapshot import ContextSnapshot, DEFAULT_DINNER_BUDGET_INR, DEF
 from app.exercise.planner import build_workout_session
 from app.exercise.readiness import AMBER_SORENESS_LEVEL, _safe_int_level, assess_readiness
 from app.nutrition.assessment import MIN_COMPLETE_DAYS_7D, assess_nutrition_window
+from app.nutrition.kitchen import normalize_kitchen_mode
 from app.nutrition.recommendations import suggest_budget_meals, suggest_day_meals
 from app.planner.rules import TraceEntry, TraceLog, compute_plan_diff
 from app.planner.templates import build_tamil_summary, tts_text_normalizer
@@ -21,6 +22,8 @@ def plan_day(
     *,
     previous_plan: dict[str, Any] | None = None,
     missed_workout: bool = False,
+    kitchen_mode: str | None = None,
+    no_fridge: bool | None = None,
 ) -> dict[str, Any]:
     """Pure deterministic 4-stage Ripple Planner (R1-R10).
 
@@ -194,15 +197,6 @@ def plan_day(
                 )
             )
 
-    dinner = suggest_budget_meals(
-        db,
-        budget_inr=snapshot.constraints.budget_inr,
-        diet_type=snapshot.diet_type,
-        allergens=snapshot.allergens,
-        priority_nutrients=priority_nutrients,
-        meal_slot="dinner",
-        user_id=snapshot.user_id,
-    )
     import json
     import math
 
@@ -211,6 +205,8 @@ def plan_day(
 
     b_budget = DEFAULT_BREAKFAST_BUDGET_INR
     l_budget = DEFAULT_LUNCH_BUDGET_INR
+    profile_kitchen_mode: str | None = None
+    profile_no_fridge = False
     prof = db.get(Profile, snapshot.user_id)
     if prof is not None:
         try:
@@ -222,8 +218,44 @@ def plan_day(
                     b_budget = float(raw_b)
                 if isinstance(raw_l, (int, float)) and math.isfinite(float(raw_l)) and float(raw_l) >= 0:
                     l_budget = float(raw_l)
+                profile_kitchen_mode = standing.get("kitchen_mode")
+                profile_no_fridge = bool(standing.get("no_fridge", False))
         except (TypeError, ValueError):
             pass
+
+    km = normalize_kitchen_mode(kitchen_mode if kitchen_mode is not None else profile_kitchen_mode)
+    nf = bool(no_fridge) if no_fridge is not None else profile_no_fridge
+
+    if km != "full" or nf:
+        flags: list[str] = []
+        if km != "full":
+            flags.append(f"kitchen_mode={km}")
+        if nf:
+            flags.append("no_fridge=true")
+        trace.add(
+            TraceEntry(
+                rule_id="R4",
+                domain="nutrition",
+                trigger=f"Hostel kitchen filter active: {', '.join(flags)}",
+                effect=(
+                    f"Filtered meals to {'ready-to-eat' if km == 'none' else 'ready + kettle' if km == 'kettle' else 'all'}"
+                    f"{' shelf-stable (no fridge)' if nf else ''} foods with zero-stove hostel prep steps."
+                ),
+                provenance="user_stated",
+            )
+        )
+
+    dinner = suggest_budget_meals(
+        db,
+        budget_inr=snapshot.constraints.budget_inr,
+        diet_type=snapshot.diet_type,
+        allergens=snapshot.allergens,
+        priority_nutrients=priority_nutrients,
+        meal_slot="dinner",
+        user_id=snapshot.user_id,
+        kitchen_mode=km,
+        no_fridge=nf,
+    )
 
     meals = suggest_day_meals(
         db,
@@ -235,6 +267,8 @@ def plan_day(
         priority_nutrients=priority_nutrients,
         dinner_plan=dinner,
         user_id=snapshot.user_id,
+        kitchen_mode=km,
+        no_fridge=nf,
     )
     if dinner.get("budget_shortfall"):
         trace.add(

@@ -151,6 +151,10 @@ def simulate_plan(
     if body.diet_type is not None:
         sim_diet = body.diet_type
         applied_overrides["diet_type"] = body.diet_type
+    if body.kitchen_mode is not None:
+        applied_overrides["kitchen_mode"] = body.kitchen_mode
+    if body.no_fridge is not None:
+        applied_overrides["no_fridge"] = bool(body.no_fridge)
 
     sim_snapshot = base_snapshot.model_copy(
         update={
@@ -159,7 +163,13 @@ def simulate_plan(
             "diet_type": sim_diet,
         }
     )
-    sim_result = plan_day(db, sim_snapshot, previous_plan=current_plan)
+    sim_result = plan_day(
+        db,
+        sim_snapshot,
+        previous_plan=current_plan,
+        kitchen_mode=body.kitchen_mode,
+        no_fridge=body.no_fridge,
+    )
     return {
         "simulated": True,
         "persisted": False,
