@@ -1,7 +1,7 @@
 # RIPPLE OS — Design System (`DESIGN.md`)
 
 - **Version:** `5.0.0` (RIPPLE OS — Quiet Athletic Operating System)
-- **Last Updated:** `2026-12-25`
+- **Last Updated:** `2026-12-27`
 - **Status:** Implemented in `frontend/`
 
 ---

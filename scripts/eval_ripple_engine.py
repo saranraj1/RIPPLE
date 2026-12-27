@@ -1,7 +1,7 @@
 ﻿#!/usr/bin/env python3
 """Reproducible deterministic safety, rule-precedence, and data-integrity eval for RIPPLE.
 
-Runs against an isolated temporary SQLite database seeded with the real 80-food and
+Runs against an isolated temporary SQLite database seeded with the real 83-food and
 46-exercise catalogs. Zero mocks, zero network calls, zero fabricated numbers.
 
 Usage:

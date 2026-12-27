@@ -4,8 +4,8 @@
 - **Track:** Sarvam AI Year-End Hackathon — Resolution Track 02 (*Hit the Gym*), Dec 25–30, 2026
 - **Team:** Solo experienced developer, full-time
 - **Core Stack:** Python `3.11.5`, `uv 0.9.26`, FastAPI, Pydantic `2.12.5`, `httpx 0.28.1`, SQLite + SQLAlchemy 2.x, RapidFuzz, React + TypeScript + Vite + Tailwind CSS
-- **Canonical Spec Docs:** `PRD.md`, `TRD.md`, `SPECS.md`, `DESIGN.md`, `WORKFLOW.md`
-- **Baseline Docs:** `RIPPLE_PRODUCT_BASELINE.md`, `RIPPLE_ARCHITECTURE.md`, `RIPPLE_HACKATHON_EXECUTION_PLAN.md`, `RIPPLE_SCOPE_AND_RISKS.md`, `SARVAM_SPIKE_REPORT.md`
+- **Archived Spec Docs (`docs/archive/`):** `PRD.md`, `TRD.md`, `SPECS.md`, `WORKFLOW.md` (active design system at root: `DESIGN.md`)
+- **Archived Baseline Docs (`docs/archive/`):** `RIPPLE_PRODUCT_BASELINE.md`, `RIPPLE_ARCHITECTURE.md`, `RIPPLE_HACKATHON_EXECUTION_PLAN.md`, `RIPPLE_SCOPE_AND_RISKS.md`, `SARVAM_SPIKE_REPORT.md`
 - **Key Live Findings (2026-12-24):**
   - `sarvam-105b-conversations` hit **10/10 Pydantic pass, p50 324.5 ms** with `json_object` + schema + 2 Tanglish few-shots (vs 7/10 with `json_schema strict=False`).
   - `saaras:v4` `mode="codemix"` did exact character-for-character Tanglish WAV round-trip (`2,651.6 ms`, `language_probability=1.0`). `keyterms` must be JSON array string.

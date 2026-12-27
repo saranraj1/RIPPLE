@@ -1,7 +1,7 @@
 # RIPPLE — Current Status (Single Source of Truth)
 
-- **Last Verified:** `2026-12-26`
-- **Release Tag:** `v1.0` (on `main` at `adea181`; full-stack audit remediation `6a7a995`, CI rate-limit isolation `adea181`)
+- **Last Verified:** `2026-12-27`
+- **Release Tag:** `v1.0` (current `main` at `1dee6b1`; Hostel Kitchen & pantry mode `0c63752`, STT language forwarding `6baec7b`, full-stack audit remediation `6a7a995`, CI rate-limit isolation `adea181`)
 - **UI Theme:** Warm Chalk & Graphite `v4.1`
 - **Live Health:** `https://ripple-hj5b.onrender.com/api/health` → `{"status": "ok", "sarvam_mode": "live"}`
 - **Architecture:** Solo modular monolith — FastAPI + Pydantic v2 + SQLite (WAL) + React 18 / TypeScript / Vite / Tailwind
@@ -9,7 +9,7 @@
 ---
 
 ## Verified Dataset Facts
-- **Foods (`backend/app/data/foods_seed.json`):** **80** foods (`0` missing `source_name`, `0` missing `source_version`, **54** `null` nutrient cells honestly preserved as `NULL != 0`).
+- **Foods (`backend/app/data/foods_seed.json`):** **83** foods (`0` missing `source_name`, `0` missing `source_version`, **54** `null` nutrient cells honestly preserved as `NULL != 0`).
   - Source: `IFCT_2017_USDA_cooked_est` (`2026.12-mvp`). Prices are approximate and user-overridable per account via `UserFoodPriceOverride`.
 - **Exercises (`backend/app/data/exercises_seed.json`):** **46** exercises with offline editorial hero illustrations & public-domain 2-frame pose pairs.
 
@@ -18,8 +18,8 @@
 ## Verified Test & Build Results
 | Check | Command | Result |
 | :--- | :--- | :--- |
-| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **121 passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`), including 4 nutrition-label sanity-check tests |
-| Deterministic engine eval | `cd backend && .venv\Scripts\python.exe ..\scripts\eval_ripple_engine.py` | **50 / 50 (100.0%)** in `3.8s` (zero mocks, fresh temp SQLite DB) |
+| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **138 collected / passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`) |
+| Deterministic engine eval | `cd backend && .venv\Scripts\python.exe ..\scripts\eval_ripple_engine.py` | **50 / 50 (100.0%)** in `4.6s` (zero mocks, fresh temp SQLite DB) |
 | Frontend TypeScript + Vite build | `cd frontend && npx tsc -b && npm run build` | **Passed** (`0` TS errors, clean `dist/` single-origin bundle) |
 | Backend API routes | `backend/app/api/routes/` | Modularized into domain routers (`331d426` / `9fa1f0c`) with `run_in_threadpool` offload for sync DB calls |
 | Logging privacy scan | `Select-String logger.\|print(` in `backend/app/` | **Clean** — no API keys, full voice transcripts, or body metrics logged |
@@ -43,6 +43,9 @@
 - **Nutrition Integrity:** `NULL != 0` enforced across `calculator.py`, `assessment.py`, and `recommendations.py`; `days_with_data` exposed alongside 7-day averages; `NutritionView.tsx` explicitly labels **`Today · X% mass covered`** vs **`7d: Insufficient data / Insufficient logging`**.
 - **Deterministic Ripple Engine (`R1`–`R11`):** RED readiness never falls through to compound exercises; `standing` profile defaults outrank `inferred` events; deterministic `ORDER BY Exercise.id`; `NaN`/unknown-diet/negative-time guards; UTC-normalized `occurred_at`.
 - **UI & Media Reliability:** `AppErrorBoundary`, `fetchCurrentSession()` (no demo hijack on refresh), `authHeaders()` (`Authorization: Bearer`) on all authenticated requests, microphone unmount/double-click/error cleanup across `MicBar`, `OnboardingModal`, `WorkoutCoachPanel`, and `CheckInCallModal`.
+- **Hostel Kitchen & Pantry Mode (`0c63752`):** Dedicated tab (`HostelKitchenModal.tsx`) supporting **`No cooking` / `Kettle only` / `Full kitchen`** + **`No fridge`** filtering, a warm-chalk Mess Slip, and **`Use what I have`** custom pantry recipe builder.
+- **Train 50/50 & Sculpted MuscleMap (`1dee6b1`):** Guilt-free **`A → B → C`** rotation (`next_rotation_slot` in `exercise/planner.py`, zero makeup penalty under `R9`), readiness-aware `"Last time"` cues, and an anatomically sculpted SVG `MuscleMap.tsx` (Front & Back, interactive pain flags).
+- **Voice STT & Split Language Control (`6baec7b`, `1dee6b1`):** `language_code` forwarding + RMS silence gate + editable STT preview; `uiStrings.ts` (`en-IN`, `ta-IN`, `hi-IN` with clean English fallback for other Indic locales) and separate **`uiLangMode`** (`English UI + native voice` vs `match voice language`).
 - **Demo Artifact (local, untracked):** `demo/ripple_demo.webm` (41.4s, 1280×720 VP9 WebM) + 5 preview PNGs.
 
 ---
@@ -64,7 +67,7 @@
 ---
 
 ## Unverified / Deferred External Dependencies
-- [ ] Live `docker build` + HTTPS deploy on Render (managed PostgreSQL `ripple-db` wired to `DATABASE_URL` in `render.yaml`)
+- [x] Live `docker build` + HTTPS deploy on Render (`https://ripple-hj5b.onrender.com/api/health` returning `{"status": "ok", "sarvam_mode": "live"}`)
 - [ ] Real device iOS Safari `.mp4` / mobile Chrome `.webm` `MediaRecorder` live voice test
 - [ ] Human ear-check of Tamil TTS playback (`bulbul:v3`) across all 10 languages
 - [ ] Live `Sarvam Samvaad` PSTN/WhatsApp outbound telephony (intentionally deferred; in-app voice agent covers the workflow without extra credentials)

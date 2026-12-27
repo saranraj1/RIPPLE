@@ -72,7 +72,7 @@ Most people in Indian hostels and colleges quit fitness apps for three practical
   - *Too much data on screen* → shifted to calm progressive disclosure (`Today's Move` + `Tonight's Meal` first, full day & reasoning behind a tap).
   - *Felt like a chatbot / unclear chatbox* → switched to 1-tap situation chips + voice primary, with `Type instead` tucked underneath.
   - *Needed profile control* → added an editable `Profile` tab (`PATCH /api/me/profile`) with live plan recalculation.
-  - *Gym & UI polish* → restored `Arun` demo greeting, added readiness-aware `"Last time"` cues on Train, fixed the Exercise Guide React warning, and cleared bottom-dock padding.
+  - *Gym & UI polish* → restored `Arun` demo greeting, added readiness-aware `"Last time"` cues, guilt-free **`A → B → C`** rotation, sculpted obsidian-and-amber Front/Back **`MuscleMap`**, dedicated **`Hostel Kitchen`** (`No cooking` / `Kettle only` / `Full kitchen` + `No fridge` + **`Use what I have`** pantry builder), and a separate **`App display language`** toggle (`English UI + native voice` vs matching native UI + voice).
 
 ## Try it in 60 seconds
 
@@ -180,7 +180,7 @@ flowchart TD
         UI["Voice / Text / Camera / Check-In Call"]
         SIM["What-If Simulator Drawer (Read-Only Presets)"]
         CC["ConfirmCard (User Gate + Live Latency Chip)"]
-        VIEW["Living Plan · Nutrition · Train · Progress"]
+        VIEW["Living Plan · Nutrition · Hostel Kitchen · Train · Progress"]
     end
 
     subgraph Sarvam["Sarvam AI Layer (Server-Side, Consented)"]
