@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Clock, Info, Plus, RefreshCw, Snowflake, Sparkles, X } from "lucide-react";
 import { generatePantryRecipe, logMealsBatch, simulatePlan, updateProfile } from "../services/api";
+import { t } from "../i18n/uiStrings";
 import type {
   DinnerItem,
   DinnerPlan,
@@ -23,6 +24,8 @@ interface Props {
   open: boolean;
   inline?: boolean;
   currentPlan: PlanData;
+  preferredLanguage?: string;
+  uiLang?: string;
   initialKitchenMode?: KitchenMode;
   initialNoFridge?: boolean;
   onSaved: (bundle: PlanBundle, saved: { kitchen_mode: KitchenMode; no_fridge: boolean }) => void;
@@ -134,6 +137,8 @@ export const HostelKitchenModal: React.FC<Props> = ({
   open,
   inline = false,
   currentPlan,
+  preferredLanguage = "en-IN",
+  uiLang = "en-IN",
   initialKitchenMode = "full",
   initialNoFridge = false,
   onSaved,
@@ -595,10 +600,10 @@ export const HostelKitchenModal: React.FC<Props> = ({
             id="hostel-kitchen-title"
             className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl"
           >
-            Hot room. One plug point. Real dinner.
+            {t(uiLang, "kitchen.headline")}
           </h2>
           <p id="hostel-kitchen-subtitle" className="mt-1.5 text-sm text-ink-muted">
-            Adapt tonight&apos;s plate and prep steps to what is actually in your room.
+            {t(uiLang, "kitchen.subtitle")}
           </p>
         </div>
 
@@ -619,7 +624,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                   : "text-ink-muted hover:text-ink"
               }`}
             >
-              Hostel plate
+              {t(uiLang, "heading.hostelPlate")}
             </button>
             <button
               type="button"
@@ -632,7 +637,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                   : "text-ink-muted hover:text-ink"
               }`}
             >
-              Use what I have
+              {t(uiLang, "heading.useWhatIHave")}
             </button>
           </div>
 
@@ -656,7 +661,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
           <div className="flex flex-col gap-6 rounded-xl bg-surface p-5 sm:p-6">
             {/* 1. Physical Wall Socket & Burner Strip */}
             <div>
-              <p className="mb-2.5 text-xs font-medium text-ink-muted">Room power &amp; setup</p>
+              <p className="mb-2.5 text-xs font-medium text-ink-muted">{t(uiLang, "heading.cookingSetup")}</p>
               <div
                 role="radiogroup"
                 aria-label="Cooking setup"
@@ -796,7 +801,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <p className="mb-2.5 text-xs font-medium text-ink-muted">Occasion</p>
+                  <p className="mb-2.5 text-xs font-medium text-ink-muted">{t(uiLang, "label.occasion")}</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     {OCCASION_OPTIONS.map((occ) => {
                       const active = pantryOccasion === occ.value;
@@ -831,7 +836,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                     className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-ember px-4 text-sm font-bold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-50"
                   >
                     <Sparkles className="h-4 w-4" />
-                    {pantryLoading ? "Checking shelf…" : "Make quick recipe"}
+                    {pantryLoading ? "Checking shelf…" : t(uiLang, "cta.makeRecipe")}
                   </button>
                   <p className="text-[11px] leading-relaxed text-ink-muted">
                     Totals come strictly from the 83-food database in plain Python. Nothing is logged until you tap{" "}
@@ -847,7 +852,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                     className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-surface-elevated px-4 text-xs font-bold text-ink transition hover:bg-[#2B2B27] disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5 text-sage" />
-                    {pantryLogging ? "Logging…" : "Log this meal"}
+                    {pantryLogging ? "Logging…" : t(uiLang, "cta.logMeal")}
                   </button>
                 )}
 
@@ -892,7 +897,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                       <Snowflake className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink">No fridge</p>
+                      <p className="text-sm font-semibold text-ink">{t(uiLang, "label.noFridge")}</p>
                       <p className="mt-0.5 text-[11px] leading-snug text-ink-muted">
                         Room-temp safe only — switches off curd, fresh milk, cooked meats.
                       </p>
@@ -917,7 +922,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
 
                 {/* Budget toggle */}
                 <div>
-                  <p className="mb-2.5 text-xs font-medium text-ink-muted">Budget</p>
+                  <p className="mb-2.5 text-xs font-medium text-ink-muted">{t(uiLang, "label.budget")}</p>
                   <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-rail p-1">
                     {BUDGET_CHIPS.map((chip) => {
                       const active = budgetInr === chip.value;
@@ -954,7 +959,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                       className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-ember px-4 text-sm font-bold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-60"
                     >
                       <Check className="h-4 w-4" />
-                      {saving ? "Saving…" : "Save as my default"}
+                      {saving ? "Saving…" : t(uiLang, "cta.saveDefault")}
                     </button>
                   ) : (
                     <button
@@ -964,7 +969,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                       className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-ember px-4 text-sm font-bold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-60"
                     >
                       <Check className="h-4 w-4" />
-                      {loggingPlate ? "Logging…" : "Log tonight's plate"}
+                      {loggingPlate ? "Logging…" : t(uiLang, "cta.logPlate")}
                     </button>
                   )}
 
@@ -1454,7 +1459,7 @@ export const HostelKitchenModal: React.FC<Props> = ({
                 {activePrepSteps.length > 0 && (
                   <div className="mt-5 border-t border-[#141412]/15 pt-4">
                     <p className="mb-3.5 text-sm font-bold tracking-tight text-[#141412] sm:text-base">
-                      How to make it
+                      {t(uiLang, "label.howToMake")}
                     </p>
                     <ol className="space-y-3.5">
                       {activePrepSteps.map((step, idx) => (

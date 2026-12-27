@@ -14,6 +14,7 @@ import type {
   ResolvedMealItem,
   RippleExtractionProposal,
 } from "../types/api";
+import { t } from "../i18n/uiStrings";
 
 interface Props {
   proposal: RippleExtractionProposal;
@@ -22,6 +23,8 @@ interface Props {
   messAddons?: MessAddonSuggestion[];
   rawText: string;
   latencyMs: number;
+  preferredLanguage?: string;
+  uiLang?: string;
   onConfirm: (
     edited: RippleExtractionProposal,
     resolvedMeals?: ResolvedMealItem[],
@@ -37,6 +40,8 @@ export const ConfirmCard: React.FC<Props> = ({
   messAddons,
   rawText,
   latencyMs,
+  preferredLanguage = "en-IN",
+  uiLang = "en-IN",
   onConfirm,
   onCancel,
 }) => {
@@ -731,7 +736,7 @@ export const ConfirmCard: React.FC<Props> = ({
           disabled={busy}
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-ember px-8 py-2.5 text-sm font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:opacity-40"
         >
-          <span>{busy ? "Saving..." : labelState ? "Confirm & Log" : "Confirm & Replan"}</span>
+          <span>{busy ? "Saving..." : labelState ? t(uiLang, "cta.confirmLog") : t(uiLang, "cta.confirmReplan")}</span>
         </button>
         <button
           type="button"
@@ -739,7 +744,7 @@ export const ConfirmCard: React.FC<Props> = ({
           disabled={busy}
           className="min-h-[44px] rounded-full border border-hairline bg-surface-inner px-8 py-2.5 text-sm font-medium text-ink-muted hover:text-ink disabled:opacity-40"
         >
-          Cancel
+          {t(uiLang, "cta.cancel")}
         </button>
       </div>
     </div>

@@ -217,6 +217,23 @@ export const WelcomeScreen: React.FC<Props> = ({ onEnterDemo, onStartOnboarding,
             </article>
           </div>
 
+          <section className="ripple-card rounded-2xl p-5 sm:p-7">
+            <h2 className="font-display text-lg font-bold text-ink sm:text-xl">
+              Inside RIPPLE
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-ink-muted sm:text-sm">
+              Built for a phone screen at 7:30 PM — calm defaults, real hostel food, and 1-tap logging.
+            </p>
+            <div className="mt-4 overflow-hidden rounded-xl bg-rail">
+              <img
+                src="/mobile-showcase.jpg"
+                alt="RIPPLE on mobile: welcome, living plan, train, nutrition, and profile"
+                loading="lazy"
+                className="w-full rounded-xl object-cover"
+              />
+            </div>
+          </section>
+
           <div className="ripple-card rounded-2xl p-6 sm:p-8">
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
               What makes it different

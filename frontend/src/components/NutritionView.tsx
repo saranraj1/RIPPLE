@@ -14,6 +14,7 @@ import {
   updateFoodPriceApi,
 } from "../services/api";
 import { CameraCaptureModal } from "./CameraCaptureModal";
+import { t } from "../i18n/uiStrings";
 import { EnergyMetricsCard } from "./EnergyMetricsCard";
 import { NutritionAgentCard } from "./NutritionAgentCard";
 import { NutrientGapRescue } from "./NutrientGapRescue";
@@ -72,6 +73,7 @@ const RadialRing: React.FC<{ pct: number; color: string }> = ({ pct, color }) =>
 interface Props {
   refreshToken: number;
   preferredLanguage?: string;
+  uiLang?: string;
   hasConsent?: boolean;
   sarvamMode?: "live" | "degraded_manual";
   onRequireConsent?: () => void;
@@ -84,6 +86,7 @@ interface Props {
 export const NutritionView: React.FC<Props> = ({
   refreshToken,
   preferredLanguage = "en-IN",
+  uiLang = "en-IN",
   hasConsent = false,
   sarvamMode = "live",
   onRequireConsent,
@@ -333,7 +336,7 @@ export const NutritionView: React.FC<Props> = ({
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-28">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
@@ -451,7 +454,7 @@ export const NutritionView: React.FC<Props> = ({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-ink">
-              Quick Food Log{foodTotal !== null ? ` (${foodTotal} foods)` : ""}
+              {t(uiLang, "heading.quickFoodLog")}{foodTotal !== null ? ` (${foodTotal} foods)` : ""}
             </h2>
             <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
               Today: {day?.logged_item_count ?? 0} item(s) · ≈ ₹{day?.approx_cost_inr ?? 0} · {day?.total_mass_g ?? 0} g
@@ -546,7 +549,7 @@ export const NutritionView: React.FC<Props> = ({
               }}
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-surface-inner px-3 text-xs font-semibold text-ink transition hover:bg-ember hover:text-[#140E05] disabled:opacity-45"
             >
-              Copy yesterday
+              {t(uiLang, "cta.copyYesterday")}
             </button>
           </div>
         </div>

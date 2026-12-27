@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Exercise
+from app.context.events import to_local_date
+from app.db.models import Event, Exercise
 from app.exercise.safety import (
     BEGINNER_MAX_SETS,
     active_risk_exclusions,
@@ -18,6 +20,96 @@ from app.exercise.safety import (
 LAMBDA_BY_READINESS: dict[str, float] = {"green": 0.5, "amber": 1.5, "red": 3.0}
 SUPERSET_TRIGGER_MIN = 30
 SUPERSET_REST_SAVINGS = 0.30
+
+
+ROTATION_ORDER: tuple[str, str, str] = ("A", "B", "C")
+
+
+def _infer_rotation_letter_from_event(payload: dict[str, Any]) -> str | None:
+    """Infer rotation slot (A/B/C) from a workout_logged event payload."""
+    explicit = str(payload.get("rotation_slot") or payload.get("day_slot") or "").strip().upper()
+    if explicit in ROTATION_ORDER:
+        return explicit
+    return None
+
+
+def next_rotation_slot(
+    db: Session,
+    user_id: str,
+    *,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Deterministic guilt-free A -> B -> C -> A rotation from completed workout_logged events.
+
+    Zero-guilt invariant (R9): skipping 1 or 5 days never resets the rotation,
+    never adds makeup volume, and never marks a day as failed.
+    Fresh users with zero completed workouts start cleanly on Day A.
+    """
+    ref_today = today or to_local_date(datetime.now(timezone.utc))
+    events = db.scalars(
+        select(Event)
+        .where(Event.user_id == user_id, Event.event_type == "workout_logged")
+        .order_by(Event.occurred_at.asc(), Event.id.asc())
+    ).all()
+
+    completed_dates: list[tuple[date, str | None]] = []
+    seen_days: set[date] = set()
+    for ev in events:
+        try:
+            payload = json.loads(ev.payload_json or "{}")
+            if not isinstance(payload, dict):
+                payload = {}
+        except (TypeError, ValueError):
+            payload = {}
+        if payload.get("completed") is False:
+            continue
+        try:
+            ev_day = to_local_date(ev.occurred_at)
+        except ValueError:
+            continue
+        if ev_day not in seen_days:
+            seen_days.add(ev_day)
+            completed_dates.append((ev_day, _infer_rotation_letter_from_event(payload)))
+
+    if not completed_dates:
+        return {
+            "slot": "A",
+            "label": "Day A",
+            "last_slot": None,
+            "last_completed_date": None,
+            "days_since_last": None,
+            "missed_day": False,
+            "note": "Day A · Next up",
+        }
+
+    # Walk distinct completed training days in chronological order so legacy events
+    # without an explicit rotation_slot still cycle A -> B -> C -> A deterministically.
+    assigned_last: str = "A"
+    for idx, (_d, explicit) in enumerate(completed_dates):
+        if explicit in ROTATION_ORDER:
+            assigned_last = explicit
+        else:
+            assigned_last = ROTATION_ORDER[idx % len(ROTATION_ORDER)]
+
+    last_day = completed_dates[-1][0]
+    days_since = max(0, (ref_today - last_day).days)
+    next_idx = (ROTATION_ORDER.index(assigned_last) + 1) % len(ROTATION_ORDER)
+    next_slot = ROTATION_ORDER[next_idx]
+    missed_day = days_since >= 2
+    note = (
+        f"Up next: Day {next_slot} — missed yesterday? No make-up sets."
+        if missed_day
+        else f"Day {next_slot} · Next up"
+    )
+    return {
+        "slot": next_slot,
+        "label": f"Day {next_slot}",
+        "last_slot": assigned_last,
+        "last_completed_date": last_day.isoformat(),
+        "days_since_last": days_since,
+        "missed_day": missed_day,
+        "note": note,
+    }
 
 
 def estimate_exercise_minutes(ex: Exercise, sets: int) -> float:

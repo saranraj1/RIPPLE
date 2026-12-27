@@ -12,6 +12,7 @@ import {
   FlaskConical,
   Home,
   Info,
+  Mic,
   MinusCircle,
   PanelLeftClose,
   PanelLeftOpen,
@@ -44,6 +45,7 @@ import { RippleSimulatorDrawer } from "./components/RippleSimulatorDrawer";
 import { RippleWaves } from "./components/RippleWaves";
 import { TrainView } from "./components/TrainView";
 import { WelcomeScreen } from "./components/WelcomeScreen";
+import { t, type UiKey } from "./i18n/uiStrings";
 import { pickClosingLine } from "./utils/tone";
 import {
   acceptConsent,
@@ -83,12 +85,12 @@ import type {
 
 type TabKey = "living" | "nutrition" | "kitchen" | "train" | "progress" | "settings";
 
-const DAILY_NAV_ITEMS: { key: Exclude<TabKey, "settings">; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: "living", label: "Living Plan", shortLabel: "Plan", icon: Home },
-  { key: "nutrition", label: "Nutrition", shortLabel: "Food", icon: Utensils },
-  { key: "kitchen", label: "Hostel Kitchen", shortLabel: "Kitchen", icon: CookingPot },
-  { key: "train", label: "Train", shortLabel: "Train", icon: Dumbbell },
-  { key: "progress", label: "Progress", shortLabel: "Stats", icon: BarChart3 },
+const DAILY_NAV_ITEMS: { key: Exclude<TabKey, "settings">; labelKey: UiKey; shortLabelKey: UiKey; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: "living", labelKey: "nav.living", shortLabelKey: "nav.living.short", icon: Home },
+  { key: "nutrition", labelKey: "nav.nutrition", shortLabelKey: "nav.nutrition.short", icon: Utensils },
+  { key: "kitchen", labelKey: "nav.kitchen", shortLabelKey: "nav.kitchen.short", icon: CookingPot },
+  { key: "train", labelKey: "nav.train", shortLabelKey: "nav.train.short", icon: Dumbbell },
+  { key: "progress", labelKey: "nav.progress", shortLabelKey: "nav.progress.short", icon: BarChart3 },
 ];
 
 const WaveLogo: React.FC = () => (
@@ -148,6 +150,7 @@ export default function App() {
     }
   });
   const [expandTextSignal, setExpandTextSignal] = useState(0);
+  const [micExpandedOnSubtab, setMicExpandedOnSubtab] = useState(false);
   const [xrayMode, setXrayMode] = useState(false);
   const [ripplePulseKey, setRipplePulseKey] = useState(0);
   const [ttsBusy, setTtsBusy] = useState(false);
@@ -168,6 +171,22 @@ export default function App() {
     { code: "en-IN", label: "English (India)", native: "English" },
   ]);
   const [preferredLanguage, setPreferredLanguage] = useState("ta-IN");
+  const [uiLangMode, setUiLangMode] = useState<"en" | "native">(() => {
+    try {
+      return localStorage.getItem("ripple_ui_lang_mode_v1") === "native" ? "native" : "en";
+    } catch {
+      return "en";
+    }
+  });
+  const handleUiLangModeChange = useCallback((mode: "en" | "native") => {
+    setUiLangMode(mode);
+    try {
+      localStorage.setItem("ripple_ui_lang_mode_v1", mode);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+  const uiLang = uiLangMode === "native" ? preferredLanguage : "en-IN";
   const [welcomeOpen, setWelcomeOpen] = useState(() => {
     if (typeof window === "undefined") return false;
     try {
@@ -219,6 +238,9 @@ export default function App() {
     }
     const mealItems = p.dinner.items ?? [];
     lines.push("");
+    if (p.workout.rotation?.label) {
+      lines.push(`Rotation: ${p.workout.rotation.label}${p.workout.rotation.missed_day ? " (no make-up sets)" : ""}`);
+    }
     lines.push(`Tonight's dinner (approx ₹${Math.round(p.dinner.approx_price_inr)}):`);
     if (mealItems.length > 0) {
       for (const item of mealItems) {
@@ -861,8 +883,9 @@ export default function App() {
           </div>
 
           <nav className="space-y-1" aria-label="Primary navigation">
-            {DAILY_NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+            {DAILY_NAV_ITEMS.map(({ key, labelKey, icon: Icon }) => {
               const active = tab === key;
+              const label = t(uiLang, labelKey);
               return (
                 <button
                   key={key}
@@ -926,7 +949,7 @@ export default function App() {
               }`}
             >
               <Info className="h-3.5 w-3.5 shrink-0" />
-              {!railCollapsed && <span>About RIPPLE</span>}
+              {!railCollapsed && <span>{t(uiLang, "nav.aboutRipple")}</span>}
             </button>
 
             {xrayMode && !railCollapsed && (
@@ -1063,6 +1086,8 @@ export default function App() {
             {hasPending && pending && (
               <ConfirmCard
                 key={pending.interpretation_id}
+                preferredLanguage={preferredLanguage}
+                uiLang={uiLang}
                 proposal={
                   pending.proposal ?? {
                     intents: ["log_meal"],
@@ -1096,7 +1121,7 @@ export default function App() {
                       <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
                         {(() => {
                           const hr = new Date().getHours();
-                          const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+                          const greet = hr < 12 ? t(uiLang, "greet.morning") : hr < 17 ? t(uiLang, "greet.afternoon") : t(uiLang, "greet.evening");
                           const first = (userLabel || "").trim().split(" ")[0];
                           const isGeneric = !first || first.toUpperCase() === "RIPPLE" || first.toLowerCase() === "demo";
                           return isGeneric ? `${greet}.` : `${greet}, ${first}.`;
@@ -1131,7 +1156,7 @@ export default function App() {
                         disabled={!planBundle}
                         className="inline-flex min-h-[36px] items-center rounded-md bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-inner disabled:opacity-50"
                       >
-                        Simulate
+                        {t(uiLang, "cta.simulate")}
                       </button>
                       <button
                         type="button"
@@ -1139,7 +1164,7 @@ export default function App() {
                         disabled={!planBundle}
                         className="inline-flex min-h-[36px] items-center rounded-md bg-surface px-3.5 py-1.5 text-xs font-medium text-ink-muted transition hover:bg-surface-inner hover:text-ink disabled:opacity-50"
                       >
-                        Hostel kitchen
+                        {t(uiLang, "nav.kitchen")}
                       </button>
                       <button
                         type="button"
@@ -1159,10 +1184,10 @@ export default function App() {
                         )}
                         <span>
                           {copyPlanState === "copied"
-                            ? "Copied"
+                            ? t(uiLang, "cta.copied")
                             : copyPlanState === "error"
                             ? "Copy blocked"
-                            : "Copy plan"}
+                            : t(uiLang, "cta.copyPlan")}
                         </span>
                       </button>
                       <button
@@ -1490,10 +1515,15 @@ export default function App() {
                     <div className="space-y-4">
                       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                         {/* Today's Move */}
-                        <section className="ripple-card flex flex-col justify-between rounded-xl p-5">
+                        <section
+                          key={`summary-wk-${ripplePulseKey}`}
+                          className={`ripple-card flex flex-col justify-between rounded-xl p-5 ${
+                            ripplePulseKey > 0 ? "ripple-pulse-wave" : ""
+                          }`}
+                        >
                           <div>
                             <div className="flex items-center justify-between gap-2">
-                              <h2 className="text-xs font-semibold text-ink-muted">Today&apos;s Move</h2>
+                              <h2 className="text-xs font-semibold text-ink-muted">{t(uiLang, "heading.todaysMove")}</h2>
                               <span className={`text-xs font-medium ${rTone}`}>{rLabel}</span>
                             </div>
                             <div className="mt-2 flex items-baseline gap-2">
@@ -1501,6 +1531,17 @@ export default function App() {
                                 {wkMin}
                               </span>
                               <span className="text-sm font-medium text-ink-muted">min</span>
+                              {p.workout.rotation && (
+                                <span
+                                  className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                    p.workout.rotation.missed_day
+                                      ? "bg-[#241C12] text-ember"
+                                      : "bg-surface-inner text-ink-muted"
+                                  }`}
+                                >
+                                  {p.workout.rotation.label} · Next up
+                                </span>
+                              )}
                             </div>
                             <p className="mt-2 truncate text-xs text-ink-muted">
                               Starting with <span className="text-ink">{topEx}</span>
@@ -1513,15 +1554,20 @@ export default function App() {
                             className="mt-4 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-surface-inner px-4 text-xs font-semibold text-ink transition hover:bg-ember hover:text-[#140E05]"
                           >
                             <Dumbbell className="h-3.5 w-3.5" />
-                            Start workout
+                            {t(uiLang, "cta.startWorkout")}
                           </button>
                         </section>
 
                         {/* Tonight's Meal */}
-                        <section className="ripple-card flex flex-col justify-between rounded-xl p-5">
+                        <section
+                          key={`summary-dn-${ripplePulseKey}`}
+                          className={`ripple-card flex flex-col justify-between rounded-xl p-5 ${
+                            ripplePulseKey > 0 ? "ripple-pulse-wave-delay" : ""
+                          }`}
+                        >
                           <div>
                             <div className="flex items-center justify-between gap-2">
-                              <h2 className="text-xs font-semibold text-ink-muted">Tonight&apos;s Meal</h2>
+                              <h2 className="text-xs font-semibold text-ink-muted">{t(uiLang, "heading.tonightsMeal")}</h2>
                               <span className="text-xs font-medium text-ink-muted tabular-nums">
                                 Cap ₹{dnCap} · Day ₹{dayBudget}
                               </span>
@@ -1575,7 +1621,7 @@ export default function App() {
                               ? "Dinner logged"
                               : loggingSlot
                               ? "Logging…"
-                              : "I ate this"}
+                              : t(uiLang, "cta.iAteThis")}
                           </button>
                         </section>
                       </div>
@@ -1592,7 +1638,7 @@ export default function App() {
                               : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
                           }`}
                         >
-                          {showFullDay ? "Hide full day" : "Show full day"}
+                          {showFullDay ? t(uiLang, "cta.hideFullDay") : t(uiLang, "cta.showFullDay")}
                         </button>
                         <button
                           type="button"
@@ -1604,7 +1650,7 @@ export default function App() {
                               : "bg-surface text-ink-muted hover:bg-surface-inner hover:text-ink"
                           }`}
                         >
-                          {showWhyPlan ? "Hide why" : "Why this plan?"}
+                          {showWhyPlan ? t(uiLang, "cta.hideWhy") : t(uiLang, "cta.whyThisPlan")}
                         </button>
                       </div>
                     </div>
@@ -2284,6 +2330,7 @@ export default function App() {
               <NutritionView
                 refreshToken={nutritionRefresh}
                 preferredLanguage={preferredLanguage}
+                uiLang={uiLang}
                 hasConsent={Boolean(consentAt)}
                 sarvamMode={sarvamMode}
                 onRequireConsent={() => setConsentOpen(true)}
@@ -2304,6 +2351,8 @@ export default function App() {
               <HostelKitchenModal
                 open
                 inline
+                preferredLanguage={preferredLanguage}
+                uiLang={uiLang}
                 currentPlan={planBundle.plan}
                 initialKitchenMode={kitchenMode}
                 initialNoFridge={noFridge}
@@ -2331,6 +2380,7 @@ export default function App() {
                 sarvamMode={sarvamMode}
                 hasConsent={Boolean(consentAt)}
                 preferredLanguage={preferredLanguage}
+                uiLang={uiLang}
                 preferredLanguageLabel={activeLangMeta?.native || "தமிழ்"}
                 onRequireConsent={() => setConsentOpen(true)}
                 onPreferredSaved={(ids, nextPlan) => {
@@ -2353,6 +2403,7 @@ export default function App() {
             {tab === "progress" && !hasPending && (
               <ProgressView
                 preferredLanguage={preferredLanguage}
+                uiLang={uiLang}
                 preferredLanguageLabel={activeLangMeta?.native || "தமிழ்"}
                 xrayMode={xrayMode}
                 hasConsent={Boolean(consentAt)}
@@ -2373,6 +2424,9 @@ export default function App() {
                 key={userLabel || "anon"}
                 userLabel={userLabel ?? ""}
                 preferredLanguage={preferredLanguage}
+                uiLang={uiLang}
+                uiLangMode={uiLangMode}
+                onUiLangModeChange={handleUiLangModeChange}
                 languages={languages}
                 consentAt={consentAt}
                 sarvamMode={sarvamMode}
@@ -2396,23 +2450,47 @@ export default function App() {
               />
             )}
 
-            {/* Persistent Opaque Bottom Voice / Text Input Dock (hidden on Settings) */}
+            {/* Persistent Opaque Bottom Voice / Text Input Dock (full on Living Plan, collapsed floating Mic on sub-tabs) */}
             {tab !== "settings" && tab !== "kitchen" && (
-              <div className="sticky bottom-14 z-20 -mx-4 mt-auto border-t border-hairline bg-rail px-4 pb-3 pt-3 sm:-mx-6 sm:px-6 lg:bottom-0 lg:pb-4">
-                <MicBar
-                  transcript={transcript}
-                  onTranscriptChange={setTranscript}
-                  onParse={handleParse}
-                  onQuickRipple={(body, label) => void triggerQuickRipple(body, label)}
-                  onOpenCheckInCall={() => setCheckinOpen(true)}
-                  languageCode={preferredLanguage}
-                  expandTextSignal={expandTextSignal}
-                  parsing={parsing}
-                  disabled={sessionState !== "ready" || sarvamMode === "degraded_manual"}
-                  showChips={tab === "living" && !hasPending}
-                  ensureConsent={ensureConsent}
-                />
-              </div>
+              (tab === "living" || micExpandedOnSubtab || transcript.trim().length > 0 || hasPending) ? (
+                <div className="sticky bottom-14 z-20 -mx-4 mt-auto border-t border-hairline bg-rail px-4 pb-3 pt-3 sm:-mx-6 sm:px-6 lg:bottom-0 lg:pb-4">
+                  {tab !== "living" && !hasPending && (
+                    <div className="mb-1.5 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setMicExpandedOnSubtab(false)}
+                        className="text-xs font-medium text-ink-muted hover:text-ink"
+                      >
+                        Collapse
+                      </button>
+                    </div>
+                  )}
+                  <MicBar
+                    transcript={transcript}
+                    onTranscriptChange={setTranscript}
+                    onParse={handleParse}
+                    onQuickRipple={(body, label) => void triggerQuickRipple(body, label)}
+                    onOpenCheckInCall={() => setCheckinOpen(true)}
+                    languageCode={preferredLanguage}
+                    uiLang={uiLang}
+                    expandTextSignal={expandTextSignal}
+                    parsing={parsing}
+                    disabled={sessionState !== "ready" || sarvamMode === "degraded_manual"}
+                    showChips={tab === "living" && !hasPending}
+                    ensureConsent={ensureConsent}
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={t(uiLang, "cta.speakUpdate")}
+                  title={t(uiLang, "cta.speakUpdate")}
+                  onClick={() => setMicExpandedOnSubtab(true)}
+                  className="fixed bottom-20 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-ember text-[#140E05] shadow-lg transition hover:bg-ember-hover lg:bottom-6 lg:right-6"
+                >
+                  <Mic className="h-5 w-5" />
+                </button>
+              )
             )}
           </main>
         </div>
@@ -2422,8 +2500,10 @@ export default function App() {
           className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-hairline bg-rail lg:hidden"
           aria-label="Mobile navigation"
         >
-          {DAILY_NAV_ITEMS.map(({ key, shortLabel, label, icon: Icon }) => {
+          {DAILY_NAV_ITEMS.map(({ key, shortLabelKey, labelKey, icon: Icon }) => {
             const active = tab === key;
+            const shortLabel = t(uiLang, shortLabelKey);
+            const label = t(uiLang, labelKey);
             return (
               <button
                 key={key}
@@ -2442,7 +2522,7 @@ export default function App() {
                   />
                 )}
                 <Icon className="h-[18px] w-[18px] shrink-0" />
-                <span className="truncate">{shortLabel}</span>
+                <span className="max-w-full truncate whitespace-nowrap">{shortLabel}</span>
               </button>
             );
           })}

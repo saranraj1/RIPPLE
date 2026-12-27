@@ -392,6 +392,16 @@ export interface PlanData {
   constraints: { time_min: number; budget_inr: number; gym_ok: boolean; equipment: string[] };
   workout: {
     focus: string;
+    rotation?: {
+      slot: "A" | "B" | "C";
+      label: string;
+      last_slot: "A" | "B" | "C" | null;
+      last_completed_date: string | null;
+      days_since_last: number | null;
+      missed_day: boolean;
+      note: string;
+    };
+    rotation_slot?: "A" | "B" | "C";
     items: WorkoutItem[];
     estimated_min: number;
     superset_applied: boolean;

@@ -23,6 +23,20 @@ from app.api.routes.common import (  # noqa: F401
 
 router = APIRouter()
 
+
+def _ensure_workout_rotation(db: Session, user_id: str, plan: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Attach guilt-free A->B->C rotation metadata to older cached plans that predate it."""
+    if not isinstance(plan, dict):
+        return plan
+    workout = plan.get("workout")
+    if isinstance(workout, dict) and not workout.get("rotation"):
+        from app.exercise.planner import next_rotation_slot
+
+        rotation = next_rotation_slot(db, user_id)
+        workout["rotation"] = rotation
+        workout["rotation_slot"] = rotation["slot"]
+    return plan
+
 @router.get("/plan/today")
 def get_plan_today(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
@@ -38,12 +52,13 @@ def get_plan_today(
         return {**_persist_new_plan(db, user.id), "is_stale": False}
     current_snapshot = build_snapshot(db, user.id)
     prev = db.get(Plan, latest.previous_plan_id) if latest.previous_plan_id else None
+    plan_data = _ensure_workout_rotation(db, user.id, json.loads(latest.plan_json))
     return {
         "plan_id": latest.id,
         "snapshot_hash": latest.snapshot_hash,
         "rules_version": latest.rules_version,
         "is_stale": latest.snapshot_hash != current_snapshot.snapshot_hash,
-        "plan": json.loads(latest.plan_json),
+        "plan": plan_data,
         "previous_plan": json.loads(prev.plan_json) if prev else None,
         "diff": json.loads(latest.diff_json),
         "trace": json.loads(latest.trace_json),
@@ -129,7 +144,11 @@ def simulate_plan(
     latest = db.scalars(
         select(Plan).where(Plan.user_id == user.id).order_by(Plan.created_at.desc()).limit(1)
     ).first()
-    current_plan = json.loads(latest.plan_json) if latest else plan_day(db, base_snapshot)["plan"]
+    current_plan = (
+        _ensure_workout_rotation(db, user.id, json.loads(latest.plan_json))
+        if latest
+        else plan_day(db, base_snapshot)["plan"]
+    )
 
     sim_constraints = base_snapshot.constraints.model_copy(deep=True)
     sim_readiness = base_snapshot.readiness.model_copy(deep=True)

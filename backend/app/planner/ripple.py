@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.context.events import to_local_date
 from app.context.snapshot import ContextSnapshot, DEFAULT_DINNER_BUDGET_INR, DEFAULT_TIME_MIN
-from app.exercise.planner import build_workout_session
+from app.exercise.planner import build_workout_session, next_rotation_slot
 from app.exercise.readiness import AMBER_SORENESS_LEVEL, _safe_int_level, assess_readiness
 from app.nutrition.assessment import MIN_COMPLETE_DAYS_7D, assess_nutrition_window
 from app.nutrition.kitchen import normalize_kitchen_mode
@@ -126,6 +126,10 @@ def plan_day(
         recent_muscles=set(snapshot.recent_muscles),
         preferred_exercises=set(snapshot.preferred_exercises),
     )
+
+    rotation = next_rotation_slot(db, snapshot.user_id)
+    workout["rotation"] = rotation
+    workout["rotation_slot"] = rotation["slot"]
 
     override_items = workout.get("override_items") or []
     if override_items:

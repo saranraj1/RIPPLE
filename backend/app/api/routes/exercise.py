@@ -368,7 +368,7 @@ def get_last_logged_exercises(
             w_str = f"{int(weight_kg)}" if weight_kg.is_integer() else f"{weight_kg}"
             parts.append(f"{w_str} kg")
         if reps is not None:
-            parts.append(f"{reps} reps")
+            parts.append(f"{reps} {'rep' if reps == 1 else 'reps'}")
         summary = " × ".join(parts) if parts else "completed"
 
         if level == "red":

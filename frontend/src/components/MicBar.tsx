@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { transcribeAudioBlob } from "../services/api";
+import { t } from "../i18n/uiStrings";
 
 interface Props {
   transcript: string;
@@ -27,6 +28,7 @@ interface Props {
   disabled?: boolean;
   showChips?: boolean;
   languageCode?: string;
+  uiLang?: string;
   ensureConsent: () => boolean;
 }
 
@@ -41,6 +43,7 @@ export const MicBar: React.FC<Props> = ({
   disabled,
   showChips = true,
   languageCode = "unknown",
+  uiLang = "en-IN",
   ensureConsent,
 }) => {
   const [recording, setRecording] = useState(false);
@@ -312,7 +315,7 @@ export const MicBar: React.FC<Props> = ({
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
           >
             <Clock className="h-3.5 w-3.5 shrink-0 text-ember" />
-            <span className="whitespace-nowrap">30 min only</span>
+            <span className="whitespace-nowrap">{t(uiLang, "chip.30min")}</span>
           </button>
           <button
             type="button"
@@ -321,7 +324,7 @@ export const MicBar: React.FC<Props> = ({
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
           >
             <Wallet className="h-3.5 w-3.5 shrink-0 text-ember" />
-            <span className="whitespace-nowrap">₹70 dinner</span>
+            <span className="whitespace-nowrap">{t(uiLang, "chip.70dinner")}</span>
           </button>
           <button
             type="button"
@@ -330,7 +333,7 @@ export const MicBar: React.FC<Props> = ({
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
           >
             <Home className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-            <span className="whitespace-nowrap">No gym today</span>
+            <span className="whitespace-nowrap">{t(uiLang, "chip.noGym")}</span>
           </button>
           <button
             type="button"
@@ -339,7 +342,7 @@ export const MicBar: React.FC<Props> = ({
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
           >
             <Moon className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-            <span className="whitespace-nowrap">5h sleep, sore legs</span>
+            <span className="whitespace-nowrap">{t(uiLang, "chip.soreLegs")}</span>
           </button>
           <button
             type="button"
@@ -348,7 +351,7 @@ export const MicBar: React.FC<Props> = ({
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
           >
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" />
-            <span className="whitespace-nowrap">Something hurts</span>
+            <span className="whitespace-nowrap">{t(uiLang, "chip.hurts")}</span>
           </button>
         </div>
       )}
@@ -386,7 +389,7 @@ export const MicBar: React.FC<Props> = ({
           ) : (
             <>
               <Mic className="h-4 w-4 shrink-0" />
-              <span>{transcribing ? "Transcribing…" : "Speak update"}</span>
+              <span>{transcribing ? "Transcribing…" : t(uiLang, "cta.speakUpdate")}</span>
             </>
           )}
         </button>
@@ -402,7 +405,7 @@ export const MicBar: React.FC<Props> = ({
             className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full bg-surface-inner px-3.5 text-xs font-medium text-ink transition hover:bg-surface disabled:opacity-40"
           >
             <PhoneCall className="h-3.5 w-3.5 text-ink-muted" />
-            <span>Check-in call</span>
+            <span>{t(uiLang, "cta.checkInCall")}</span>
           </button>
         )}
 
@@ -419,7 +422,7 @@ export const MicBar: React.FC<Props> = ({
           className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-ink-muted transition hover:bg-surface-inner hover:text-ink"
         >
           <Keyboard className="h-3.5 w-3.5" />
-          <span>{showTextArea ? "Hide text" : "Type instead"}</span>
+          <span>{showTextArea ? t(uiLang, "cta.hideText") : t(uiLang, "cta.typeInstead")}</span>
         </button>
       </div>
 

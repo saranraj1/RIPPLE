@@ -30,6 +30,7 @@ import {
   submitFeedback,
   type LastLoggedExercise,
 } from "../services/api";
+import { t } from "../i18n/uiStrings";
 import type {
   ExerciseCatalogItem,
   ExerciseSubstitute,
@@ -48,6 +49,7 @@ interface Props {
   sarvamMode?: "live" | "degraded_manual";
   hasConsent?: boolean;
   preferredLanguage?: string;
+  uiLang?: string;
   preferredLanguageLabel?: string;
   onRequireConsent?: () => void;
   onPreferredSaved: (ids: string[], nextPlan: PlanBundle) => void;
@@ -68,6 +70,7 @@ export const TrainView: React.FC<Props> = ({
   sarvamMode = "live",
   hasConsent = false,
   preferredLanguage = "ta-IN",
+  uiLang = "en-IN",
   preferredLanguageLabel = "தமிழ்",
   onRequireConsent,
   onPreferredSaved,
@@ -418,11 +421,24 @@ export const TrainView: React.FC<Props> = ({
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
             {workout.focus}
           </h1>
-          <p className="mt-1 text-sm text-ink-muted tabular-nums">
-            {Math.round(workout.estimated_min)} min ·{" "}
-            <span className="font-medium text-ink">
-              {doneCount} of {totalExercises} done
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-muted tabular-nums">
+            <span>
+              {Math.round(workout.estimated_min)} min ·{" "}
+              <span className="font-medium text-ink">
+                {doneCount} of {totalExercises} done
+              </span>
             </span>
+            {workout.rotation && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  workout.rotation.missed_day
+                    ? "bg-[#241C12] text-ember"
+                    : "bg-surface-inner text-ink-muted"
+                }`}
+              >
+                {workout.rotation.note}
+              </span>
+            )}
           </p>
         </div>
 
@@ -455,7 +471,7 @@ export const TrainView: React.FC<Props> = ({
               className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-ember px-5 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
-              Start workout
+              {t(uiLang, "cta.startWorkout")}
             </button>
           )}
         </div>
@@ -564,11 +580,11 @@ export const TrainView: React.FC<Props> = ({
                   }`}
                 >
                   <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-                  {isPending ? "Saving…" : isDone ? "Done" : "Done"}
+                  {isPending ? "Saving…" : t(uiLang, "cta.done")}
                 </button>
               </div>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-ink-muted">
+              <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-ink-muted">
                 {!isDone && (
                   <button
                     type="button"
@@ -595,7 +611,7 @@ export const TrainView: React.FC<Props> = ({
                     className="inline-flex items-center gap-1 hover:text-ink"
                   >
                     <ArrowLeftRight className="h-3 w-3" />
-                    Swap
+                    {t(uiLang, "cta.swap")}
                   </button>
                 )}
               </div>
@@ -1037,7 +1053,7 @@ export const TrainView: React.FC<Props> = ({
                   className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-danger/40 bg-danger/10 px-3 font-semibold text-danger hover:bg-danger/20"
                 >
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  Hurts
+                  {t(uiLang, "cta.hurts")}
                 </button>
               </div>
             )}

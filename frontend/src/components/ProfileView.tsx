@@ -8,10 +8,14 @@ import {
   type ProfileUpdatePayload,
 } from "../services/api";
 import type { LanguageOption, PlanBundle } from "../types/api";
+import { t } from "../i18n/uiStrings";
 
 interface Props {
   userLabel: string;
   preferredLanguage: string;
+  uiLang?: string;
+  uiLangMode?: "en" | "native";
+  onUiLangModeChange?: (mode: "en" | "native") => void;
   languages: LanguageOption[];
   consentAt: string | null;
   sarvamMode: "live" | "degraded_manual";
@@ -103,6 +107,9 @@ function normalizeDraftForCompare(d: Draft) {
 export const ProfileView: React.FC<Props> = ({
   userLabel,
   preferredLanguage,
+  uiLang = "en-IN",
+  uiLangMode = "en",
+  onUiLangModeChange,
   languages,
   consentAt,
   sarvamMode,
@@ -288,7 +295,7 @@ export const ProfileView: React.FC<Props> = ({
     <div className="mx-auto w-full max-w-3xl space-y-5 pb-20">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-ink">Profile</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight text-ink">{t(uiLang, "heading.profile")}</h1>
           <p className="mt-1 text-sm text-ink-muted">
             Your preferences, food limits, and training setup in one calm place.
           </p>
@@ -324,7 +331,7 @@ export const ProfileView: React.FC<Props> = ({
         <>
           {/* 1. About you */}
           <section className="ripple-card space-y-4 rounded-xl p-5">
-            <h2 className="text-sm font-semibold text-ink">About you</h2>
+            <h2 className="text-sm font-semibold text-ink">{t(uiLang, "heading.aboutYou")}</h2>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <label className="sm:col-span-2">
                 <span className="text-xs text-ink-muted">Name</span>
@@ -404,7 +411,7 @@ export const ProfileView: React.FC<Props> = ({
 
           {/* 2. Food & budget */}
           <section className="ripple-card space-y-4 rounded-xl p-5">
-            <h2 className="text-sm font-semibold text-ink">Food &amp; budget</h2>
+            <h2 className="text-sm font-semibold text-ink">{t(uiLang, "heading.foodBudget")}</h2>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <label>
                 <span className="text-xs text-ink-muted">Diet preference</span>
@@ -485,7 +492,7 @@ export const ProfileView: React.FC<Props> = ({
 
           {/* 3. Training & safety */}
           <section className="ripple-card space-y-4 rounded-xl p-5">
-            <h2 className="text-sm font-semibold text-ink">Training &amp; safety</h2>
+            <h2 className="text-sm font-semibold text-ink">{t(uiLang, "heading.trainingSafety")}</h2>
             <div className="space-y-2">
               <span className="text-xs text-ink-muted">Usual workout time (minutes)</span>
               <div className="flex flex-wrap items-center gap-2">
@@ -585,7 +592,7 @@ export const ProfileView: React.FC<Props> = ({
 
           {/* 4. Language, privacy & account */}
           <section className="ripple-card space-y-4 rounded-xl p-5">
-            <h2 className="text-sm font-semibold text-ink">Language, privacy &amp; account</h2>
+            <h2 className="text-sm font-semibold text-ink">{t(uiLang, "heading.langPrivacy")}</h2>
 
             <div className="flex flex-col gap-2 rounded-lg bg-surface-inner p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -609,6 +616,45 @@ export const ProfileView: React.FC<Props> = ({
                 ))}
               </select>
             </div>
+
+            {draft.preferred_language !== "en-IN" && (
+            <div className="flex flex-col gap-2 rounded-lg bg-surface-inner p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-medium text-ink">App display language</p>
+                <p className="text-ink-muted">
+                  {uiLangMode === "native"
+                    ? `UI + voice both in ${languages.find((l) => l.code === draft.preferred_language)?.native || draft.preferred_language}.`
+                    : `UI in English, voice & audio in ${languages.find((l) => l.code === draft.preferred_language)?.native || draft.preferred_language}.`}
+                </p>
+              </div>
+              <div className="grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-canvas p-1">
+                <button
+                  type="button"
+                  aria-pressed={uiLangMode === "en"}
+                  onClick={() => onUiLangModeChange?.("en")}
+                  className={`min-h-[34px] rounded-md px-3 text-xs font-semibold transition ${
+                    uiLangMode === "en"
+                      ? "bg-surface-elevated text-ember"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={uiLangMode === "native"}
+                  onClick={() => onUiLangModeChange?.("native")}
+                  className={`min-h-[34px] whitespace-nowrap rounded-md px-3 text-xs font-semibold transition ${
+                    uiLangMode === "native"
+                      ? "bg-surface-elevated text-ember"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {languages.find((l) => l.code === draft.preferred_language)?.native || "Native"}
+                </button>
+              </div>
+            </div>
+            )}
 
             <div className="flex flex-col gap-2 rounded-lg bg-surface-inner p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -646,7 +692,7 @@ export const ProfileView: React.FC<Props> = ({
                   onClick={onSwitchAccount}
                   className="min-h-[36px] rounded-full bg-surface-inner px-4 font-medium text-ink hover:bg-canvas"
                 >
-                  Switch / Create account
+                  {t(uiLang, "cta.switchAccount")}
                 </button>
                 {confirmDeleteOpen ? (
                   <div className="inline-flex items-center gap-1.5">
@@ -675,7 +721,7 @@ export const ProfileView: React.FC<Props> = ({
                     className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-danger/40 bg-danger/10 px-4 font-medium text-danger hover:bg-danger/20"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Delete my data
+                    {t(uiLang, "cta.deleteData")}
                   </button>
                 )}
               </div>
@@ -685,7 +731,7 @@ export const ProfileView: React.FC<Props> = ({
           {/* Sticky bottom Save changes bar */}
           <div className="sticky bottom-[60px] z-20 flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface/95 px-4 py-3 backdrop-blur sm:bottom-4">
             <span className="text-xs text-ink-muted">
-              {isDirty ? "You have unsaved changes." : "All changes saved."}
+              {isDirty ? t(uiLang, "status.unsavedChanges") : t(uiLang, "status.allSaved")}
             </span>
             <button
               type="button"
@@ -693,7 +739,7 @@ export const ProfileView: React.FC<Props> = ({
               onClick={handleSave}
               className="min-h-[40px] rounded-lg bg-ember px-6 text-xs font-semibold text-[#140E05] transition hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? "Saving…" : t(uiLang, "cta.saveChanges")}
             </button>
           </div>
         </>

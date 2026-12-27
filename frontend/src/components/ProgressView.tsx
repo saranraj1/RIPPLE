@@ -10,10 +10,12 @@ import {
   synthesizeTts,
 } from "../services/api";
 import { MemoryPanel } from "./MemoryPanel";
+import { t } from "../i18n/uiStrings";
 import type { ConstraintPromotion, MemoryResponse, PlanBundle, ProgressWeekResponse } from "../types/api";
 
 interface Props {
   preferredLanguage?: string;
+  uiLang?: string;
   preferredLanguageLabel?: string;
   xrayMode?: boolean;
   hasConsent?: boolean;
@@ -25,6 +27,7 @@ interface Props {
 
 export const ProgressView: React.FC<Props> = ({
   preferredLanguage = "ta-IN",
+  uiLang = "en-IN",
   preferredLanguageLabel = "தமிழ்",
   xrayMode = false,
   hasConsent = false,
@@ -190,7 +193,7 @@ export const ProgressView: React.FC<Props> = ({
   const maxLogged = Math.max(1, ...data.day_completeness.map((d) => d.logged_item_count));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-28">
       {actionError && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-danger/35 bg-danger/10 px-4 py-2.5 text-xs text-danger">
           <span>{actionError}</span>
@@ -206,10 +209,25 @@ export const ProgressView: React.FC<Props> = ({
       )}
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-          Weekly Progress
+          {t(uiLang, "heading.weeklyProgress")}
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Counts from your real logged meals, sets, and plan updates.
+          {(() => {
+            const pDays = (data.daily_protein_per_inr ?? []).filter(
+              (d) => typeof d.protein_g === "number" && d.protein_g > 0 && d.cost_inr > 0
+            );
+            const avgRupeesPerG =
+              pDays.length > 0
+                ? pDays.reduce((s, d) => s + d.cost_inr / d.protein_g!, 0) / pDays.length
+                : null;
+            if (avgRupeesPerG !== null) {
+              return `${data.complete_food_days} of ${data.window_days} days logged · averaging ₹${avgRupeesPerG.toFixed(2)} per gram of protein.`;
+            }
+            if (data.complete_food_days > 0) {
+              return `You showed up on ${data.complete_food_days} of the last ${data.window_days} days.`;
+            }
+            return "No meals logged yet this week — your totals stay blank until you add one.";
+          })()}
         </p>
       </div>
 
@@ -395,7 +413,7 @@ export const ProgressView: React.FC<Props> = ({
       {/* Real-data inline SVG bar chart (no fabricated series!) */}
       <div className="ripple-card rounded-2xl p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">Logged Food Items per Day (Real 7-Day Count)</h2>
+          <h2 className="text-sm font-semibold text-ink">{t(uiLang, "progress.foodItems7d")}</h2>
           <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
             <span className="h-2.5 w-2.5 rounded-sm bg-sage" />
             Complete
@@ -443,9 +461,9 @@ export const ProgressView: React.FC<Props> = ({
         <div className="ripple-card rounded-md p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-ink">Protein Value per Rupee (7-Day Real Trend)</h2>
+              <h2 className="text-sm font-semibold text-ink">{t(uiLang, "progress.proteinPerRupee")}</h2>
               <p className="text-xs text-ink-muted">
-                Days without logged protein stay blank — never fabricated as zero.
+                {t(uiLang, "progress.noZeroNote")}
               </p>
             </div>
             <span className="text-[11px] font-medium text-ink-muted">g protein / ₹1</span>
