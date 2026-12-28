@@ -121,7 +121,27 @@ Most people in Indian hostels and colleges quit fitness apps for three practical
       <sub>Edit &amp; adapt live</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="3">
+      <table align="center">
+        <tr>
+          <td align="center">
+            <img src="docs/screenshots/mobile/07-hostel-kitchen.png" alt="RIPPLE Hostel Kitchen screen" width="220" /><br />
+            <strong>Hostel Kitchen</strong><br />
+            <sub>Kettle / no-fridge Mess Slip</sub>
+          </td>
+          <td align="center">
+            <img src="docs/screenshots/mobile/08-muscle-map.png" alt="RIPPLE Muscle Map screen" width="220" /><br />
+            <strong>Muscle Map</strong><br />
+            <sub>R8 pain safety inspector</sub>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
 </table>
+
+**Allergen safety catch in Hostel Kitchen:** In **Use what I have**, adding *Roasted Peanuts* triggers an explicit warning against Arun's flagged nut allergy (*"Roasted Peanuts contains your flagged allergen: nuts."*) before logging.
 
 <details>
 <summary>Studio and companion proofs (Content Studio and Cowork)</summary>
@@ -170,7 +190,7 @@ flowchart LR
 | Content Studio (`Bulbul v4 Flash`, 48 kHz) | 37.0s Tamil-English demo voiceover (`Kavya`, 494 chars) | [Screenshot](docs/screenshots/content-studio-tts.png) |
 | Cowork (`ripple-nutrition-method`) | Companion agent backed by [read-only tool contract](docs/cowork-tool.md) (zero database writes) | [Screenshot](docs/screenshots/cowork-agent.png) |
 
-**Checked for real, not just mocked:** [`scripts/sarvam_live_check.py`](scripts/sarvam_live_check.py) hits each configured module directly (reusing Bulbul v3's fresh WAV in memory to test Saaras v4 and Dictate) and writes [`sarvam_live_check.json`](docs/evals/sarvam_live_check.json) with zero secrets logged. Latest local run: **9/11** passed live (`105B` 670.5 ms, `Prism` 127.2 ms, `Mayura` 788.0 ms, `Transliterate` 660.9 ms, `Bulbul v3` 735.1 ms, `Saaras v4` 226.2 ms, `Dictate` 303.9 ms, `Token Factory` 622.3 ms, `Managed Agent` 6741.0 ms); **2** skipped honestly (`Document AI`: Pillow unavailable in venv, `Voice Agents`: external webhook flow).
+**Checked for real, not just mocked:** [`scripts/sarvam_live_check.py`](scripts/sarvam_live_check.py) hits each configured module directly (reusing Bulbul v3's fresh WAV in memory to test Saaras v4 and Dictate) and writes [`sarvam_live_check.json`](docs/evals/sarvam_live_check.json) with zero secrets logged. Latest local run (with Pillow installed): **9/11** passed live (`105B` 541.4 ms, `Prism` 109.1 ms, `Mayura` 713.3 ms, `Transliterate` 647.7 ms, `Bulbul v3` 800.4 ms, `Saaras v4` 209.1 ms, `Dictate` 307.6 ms, `Token Factory` 506.9 ms, `Managed Agent` 6722.0 ms); **1** error (`Document AI`: `SarvamUnavailableError`, *"completed but extracted no readable text"* on synthetic PNG, 2166.5 ms); **1** skipped honestly (`Voice Agents`: external webhook flow).
 
 ## Architecture
 

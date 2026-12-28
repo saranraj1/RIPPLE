@@ -221,8 +221,23 @@ async def _run_checks() -> dict[str, Any]:
         else:
             t0 = time.perf_counter()
             try:
-                img = Image.new("RGB", (480, 260), (255, 255, 255))
+                from PIL import ImageFont
+                img = Image.new("RGB", (720, 420), (255, 255, 255))
                 draw = ImageDraw.Draw(img)
+                font = None
+                for font_path in (
+                    r"C:\Windows\Fonts\arial.ttf",
+                    r"C:\Windows\Fonts\segoeui.ttf",
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                ):
+                    if Path(font_path).exists():
+                        font = ImageFont.truetype(font_path, 30)
+                        break
+                if font is None:
+                    try:
+                        font = ImageFont.load_default(size=26)
+                    except TypeError:
+                        font = ImageFont.load_default()
                 lines = [
                     "Nutrition Facts",
                     "Serving Size: 100g",
@@ -231,10 +246,10 @@ async def _run_checks() -> dict[str, Any]:
                     "Carbohydrates: 20 g",
                     "Fat: 5 g",
                 ]
-                y = 24
+                y = 32
                 for line in lines:
-                    draw.text((24, y), line, fill=(0, 0, 0))
-                    y += 34
+                    draw.text((36, y), line, fill=(0, 0, 0), font=font)
+                    y += 56
                 buf = io.BytesIO()
                 img.save(buf, format="PNG")
                 doc_res = await parse_document_with_sarvam(
