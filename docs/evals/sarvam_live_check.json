@@ -1,11 +1,11 @@
 {
-  "checked_at_utc": "2026-12-28T06:04:44.793328+00:00",
+  "checked_at_utc": "2026-12-28T19:48:14.667460+00:00",
   "sarvam_mode": "live",
   "summary": {
     "total": 11,
-    "live_passed": 9,
+    "live_passed": 10,
     "skipped": 1,
-    "failed_or_fallback": 1
+    "failed_or_fallback": 0
   },
   "checks": [
     {
@@ -13,7 +13,7 @@
       "module": "sarvam/llm.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 541.4,
+      "latency_ms": 997.5,
       "detail": "json_object completion received"
     },
     {
@@ -21,7 +21,7 @@
       "module": "sarvam/prism.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 109.1,
+      "latency_ms": 181.1,
       "detail": "source=sarvam_prism pain_risk=True"
     },
     {
@@ -29,7 +29,7 @@
       "module": "sarvam/translate.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 713.3,
+      "latency_ms": 673.9,
       "detail": "was_translated=True chars=52"
     },
     {
@@ -37,7 +37,7 @@
       "module": "sarvam/transliterate.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 647.7,
+      "latency_ms": 563.9,
       "detail": "output='Itali'"
     },
     {
@@ -45,7 +45,7 @@
       "module": "sarvam/tts.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 800.4,
+      "latency_ms": 822.2,
       "detail": "cached=False b64_chars=45216"
     },
     {
@@ -53,7 +53,7 @@
       "module": "sarvam/stt.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 209.1,
+      "latency_ms": 222.8,
       "detail": "transcript='Good job today.'"
     },
     {
@@ -61,23 +61,23 @@
       "module": "sarvam/dictate.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 307.6,
+      "latency_ms": 576.7,
       "detail": "text='Good job today.'"
     },
     {
       "product": "Document AI",
       "module": "sarvam/doc_ai.py",
-      "status": "error",
-      "ok": false,
-      "latency_ms": 2166.5,
-      "detail": "SarvamUnavailableError"
+      "status": "live",
+      "ok": true,
+      "latency_ms": 2266.4,
+      "detail": "chars=94"
     },
     {
       "product": "Token Factory",
       "module": "sarvam/token_factory.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 506.9,
+      "latency_ms": 514.2,
       "detail": "source=token_factory model=glm5.3-flash"
     },
     {
@@ -85,8 +85,8 @@
       "module": "sarvam/managed_agent.py",
       "status": "live",
       "ok": true,
-      "latency_ms": 6722.0,
-      "detail": "mode=live reply_chars=1375"
+      "latency_ms": 6748.0,
+      "detail": "mode=live reply_chars=1207"
     },
     {
       "product": "Voice Agents (Samvaad)",

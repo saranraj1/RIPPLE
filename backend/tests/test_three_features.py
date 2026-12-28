@@ -120,31 +120,56 @@ def test_simulate_plan_is_strictly_read_only() -> None:
 
 
 def test_adaptive_memory_inspect_and_clear() -> None:
+    import uuid
+
     client = TestClient(app)
-    headers, _ = _demo_headers(client)
-
-    # Seed 5d sample log -> triggers ₹60 dinner repeated promotion (>=3 in 14d)
-    r_seed = client.post("/api/demo/seed-5d", headers=headers)
-    assert r_seed.status_code == 200
-
-    r_mem = client.get("/api/memory", headers=headers)
-    assert r_mem.status_code == 200
-    mem = r_mem.json()
-    assert "stated" in mem and "inferred" in mem and "feedback_counts" in mem
-    assert any(p["type"] == "budget_inr" and p["value"] == 60 for p in mem["inferred"]["promotions"])
-
-    # Dismiss then restore via clear endpoint
-    r_dis = client.post(
-        "/api/constraints/promote",
-        headers=headers,
-        json={"type": "budget_inr", "value": 60, "action": "dismiss"},
+    uname = f"memtest_{uuid.uuid4().hex[:8]}"
+    r_reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": uname,
+            "password": "testpassword123",
+            "label": "Mem Test",
+            "goal": "muscle_gain",
+            "diet_type": "eggetarian",
+            "allergens": [],
+            "experience_level": "beginner",
+            "preferred_language": "en-IN",
+            "consent_sarvam": False,
+        },
     )
-    assert r_dis.status_code == 200
+    assert r_reg.status_code == 200
+    reg = r_reg.json()
+    headers = {
+        "X-User-Id": reg["user_id"],
+        "Authorization": f"Bearer {reg['session_token']}",
+    }
 
-    r_clear = client.post(
-        "/api/memory/preference/clear",
-        headers=headers,
-        json={"kind": "dismissed_promotion", "key": "budget_inr:60"},
-    )
-    assert r_clear.status_code == 200
-    assert "budget_inr:60" not in r_clear.json()["memory"]["inferred"]["dismissed_promotions"]
+    try:
+        # Seed 5d sample log -> triggers ₹60 dinner repeated promotion (>=3 in 14d)
+        r_seed = client.post("/api/demo/seed-5d", headers=headers)
+        assert r_seed.status_code == 200
+
+        r_mem = client.get("/api/memory", headers=headers)
+        assert r_mem.status_code == 200
+        mem = r_mem.json()
+        assert "stated" in mem and "inferred" in mem and "feedback_counts" in mem
+        assert any(p["type"] == "budget_inr" and p["value"] == 60 for p in mem["inferred"]["promotions"])
+
+        # Dismiss then restore via clear endpoint
+        r_dis = client.post(
+            "/api/constraints/promote",
+            headers=headers,
+            json={"type": "budget_inr", "value": 60, "action": "dismiss"},
+        )
+        assert r_dis.status_code == 200
+
+        r_clear = client.post(
+            "/api/memory/preference/clear",
+            headers=headers,
+            json={"kind": "dismissed_promotion", "key": "budget_inr:60"},
+        )
+        assert r_clear.status_code == 200
+        assert "budget_inr:60" not in r_clear.json()["memory"]["inferred"]["dismissed_promotions"]
+    finally:
+        client.delete("/api/me", headers=headers)

@@ -39,7 +39,7 @@ Slept 5h, legs sore, 30 min தான் இருக்கு, dinner ₹70 த
 ## Local Verification (3 Commands)
 
 ```bash
-# 1. Backend unit, integration & Day-2 audit suite (138 tests)
+# 1. Backend unit, integration & Day-2 audit suite (141 tests)
 cd backend && .venv/bin/pytest -q
 
 # 2. Deterministic engine eval (50/50 safety, diet, honesty & determinism checks)

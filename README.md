@@ -4,7 +4,7 @@ Your day changes. Your fitness plan adapts.
 
 [![Live on Render](https://img.shields.io/badge/Live-Render-46E3B7?style=flat-square&logo=render&logoColor=0c0c0b)](https://ripple-hj5b.onrender.com)
 [![CI](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml/badge.svg)](https://github.com/saranraj1/RIPPLE/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/pytest-138%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
+[![Tests](https://img.shields.io/badge/pytest-141%20passed-8AB870?style=flat-square)](https://github.com/saranraj1/RIPPLE/actions)
 [![Engine Eval](https://img.shields.io/badge/engine%20eval-50%2F50-E89A3C?style=flat-square)](scripts/eval_ripple_engine.py)
 [![Languages](https://img.shields.io/badge/languages-10%20Indian-F2F0EC?style=flat-square)](https://ripple-hj5b.onrender.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
@@ -190,7 +190,7 @@ flowchart LR
 | Content Studio (`Bulbul v4 Flash`, 48 kHz) | 37.0s Tamil-English demo voiceover (`Kavya`, 494 chars) | [Screenshot](docs/screenshots/content-studio-tts.png) |
 | Cowork (`ripple-nutrition-method`) | Companion agent backed by [read-only tool contract](docs/cowork-tool.md) (zero database writes) | [Screenshot](docs/screenshots/cowork-agent.png) |
 
-**Checked for real, not just mocked:** [`scripts/sarvam_live_check.py`](scripts/sarvam_live_check.py) hits each configured module directly (reusing Bulbul v3's fresh WAV in memory to test Saaras v4 and Dictate) and writes [`sarvam_live_check.json`](docs/evals/sarvam_live_check.json) with zero secrets logged. Latest local run (with Pillow installed): **9/11** passed live (`105B` 541.4 ms, `Prism` 109.1 ms, `Mayura` 713.3 ms, `Transliterate` 647.7 ms, `Bulbul v3` 800.4 ms, `Saaras v4` 209.1 ms, `Dictate` 307.6 ms, `Token Factory` 506.9 ms, `Managed Agent` 6722.0 ms); **1** error (`Document AI`: `SarvamUnavailableError`, *"completed but extracted no readable text"* on synthetic PNG, 2166.5 ms); **1** skipped honestly (`Voice Agents`: external webhook flow).
+**Checked for real, not just mocked:** [`scripts/sarvam_live_check.py`](scripts/sarvam_live_check.py) hits each configured module directly (reusing Bulbul v3's fresh WAV in memory to test Saaras v4 and Dictate) and writes [`sarvam_live_check.json`](docs/evals/sarvam_live_check.json) with zero secrets logged. Latest local run: **10/11** passed live (`105B` 997.5 ms, `Prism` 181.1 ms, `Mayura` 673.9 ms, `Transliterate` 563.9 ms, `Bulbul v3` 822.2 ms, `Saaras v4` 222.8 ms, `Dictate` 576.7 ms, `Document AI` 2266.4 ms, `Token Factory` 514.2 ms, `Managed Agent` 6748.0 ms); **0** failed; **1** skipped honestly (`Voice Agents`: external webhook flow).
 
 ## Architecture
 
@@ -308,7 +308,7 @@ cd backend
 
 ### Runtime verification
 
-- Backend `pytest`: **138 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
+- Backend `pytest`: **141 passed, 0 failed** (1 `StarletteDeprecationWarning` from `httpx`/`testclient`).
 - Frontend build: `tsc -b && vite build` clean (`0` TypeScript errors).
 - GitHub Actions CI: all 3 jobs green (`Backend Tests`, `Frontend Typecheck & Build`, `Docker Image Build Check`).
 - Live deployment: `https://ripple-hj5b.onrender.com/api/health` returned `{"status": "ok", "sarvam_mode": "live"}`.

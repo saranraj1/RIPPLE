@@ -206,6 +206,8 @@ class ResolvedMealItemRequest(BaseModel):
     status: str | None = Field(default=None, max_length=32)
     confidence: float | None = Field(default=None, ge=0, le=100)
     candidates: list[dict[str, Any]] | None = Field(default=None, max_length=10)
+    needs_clarification: bool | None = None
+    clarification_note: str | None = Field(default=None, max_length=300)
 
 
 from app.interpret.nutrition_label import NutritionLabelProposal

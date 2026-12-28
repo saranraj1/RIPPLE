@@ -1,7 +1,7 @@
 # RIPPLE — Current Status (Single Source of Truth)
 
-- **Last Verified:** `2026-12-27`
-- **Release Tag:** `v1.0` (current `main` at `1dee6b1`; Hostel Kitchen & pantry mode `0c63752`, STT language forwarding `6baec7b`, full-stack audit remediation `6a7a995`, CI rate-limit isolation `adea181`)
+- **Last Verified:** `2026-12-29`
+- **Release Tag:** `v1.0` (`main` at `10ada2c` + `doc_ai.py` / `ResolvedMealItemRequest` fixes; Hostel Kitchen & pantry mode `0c63752`, STT language forwarding `6baec7b`, full-stack audit remediation `6a7a995`, CI rate-limit isolation `adea181`)
 - **UI Theme:** Warm Chalk & Graphite `v4.1`
 - **Live Health:** `https://ripple-hj5b.onrender.com/api/health` → `{"status": "ok", "sarvam_mode": "live"}`
 - **Architecture:** Solo modular monolith — FastAPI + Pydantic v2 + SQLite (WAL) + React 18 / TypeScript / Vite / Tailwind
@@ -18,7 +18,8 @@
 ## Verified Test & Build Results
 | Check | Command | Result |
 | :--- | :--- | :--- |
-| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **138 collected / passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`) |
+| Backend full suite | `cd backend && .venv\Scripts\pytest.exe -q` | **141 collected / passed, 0 failed** (1 `StarletteDeprecationWarning` on `httpx`/`testclient`) |
+| Live Sarvam module check | `cd backend && .venv\Scripts\python.exe ..\scripts\sarvam_live_check.py` | **10 / 11 live passed, 0 failed, 1 skipped** (`Voice Agents` external webhook) |
 | Deterministic engine eval | `cd backend && .venv\Scripts\python.exe ..\scripts\eval_ripple_engine.py` | **50 / 50 (100.0%)** in `4.6s` (zero mocks, fresh temp SQLite DB) |
 | Frontend TypeScript + Vite build | `cd frontend && npx tsc -b && npm run build` | **Passed** (`0` TS errors, clean `dist/` single-origin bundle) |
 | Backend API routes | `backend/app/api/routes/` | Modularized into domain routers (`331d426` / `9fa1f0c`) with `run_in_threadpool` offload for sync DB calls |
@@ -46,7 +47,7 @@
 - **Hostel Kitchen & Pantry Mode (`0c63752`):** Dedicated tab (`HostelKitchenModal.tsx`) supporting **`No cooking` / `Kettle only` / `Full kitchen`** + **`No fridge`** filtering, a warm-chalk Mess Slip, and **`Use what I have`** custom pantry recipe builder.
 - **Train 50/50 & Sculpted MuscleMap (`1dee6b1`):** Guilt-free **`A → B → C`** rotation (`next_rotation_slot` in `exercise/planner.py`, zero makeup penalty under `R9`), readiness-aware `"Last time"` cues, and an anatomically sculpted SVG `MuscleMap.tsx` (Front & Back, interactive pain flags).
 - **Voice STT & Split Language Control (`6baec7b`, `1dee6b1`):** `language_code` forwarding + RMS silence gate + editable STT preview; `uiStrings.ts` (`en-IN`, `ta-IN`, `hi-IN` with clean English fallback for other Indic locales) and separate **`uiLangMode`** (`English UI + native voice` vs `match voice language`).
-- **Demo Artifact (local, untracked):** `demo/ripple_demo.webm` (41.4s, 1280×720 VP9 WebM) + 5 preview PNGs.
+- **Demo Artifact (local, gitignored):** `demo/ripple-final-demo.mp4` (`1:57.5`, `1920×1072`, `60fps`, `13.46 MB`, Sarvam `bulbul:v3` en-IN narration + real Tamil `bulbul:v3` tab audio), raw recording `demo/cursorful-video-1798440120409.mp4`, and earlier renders preserved on disk.
 
 ---
 

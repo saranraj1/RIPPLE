@@ -43,16 +43,35 @@ def _extract_markdown_text(payload: Any, *, depth: int = 0) -> str:
         val = payload.get(key)
         if isinstance(val, str) and val.strip():
             return val.strip()
+    blocks = payload.get("blocks")
+    if isinstance(blocks, list):
+        ordered = sorted(
+            (b for b in blocks if isinstance(b, dict)),
+            key=lambda b: b.get("reading_order") if isinstance(b.get("reading_order"), (int, float)) else 0,
+        )
+        block_parts = [
+            str(b.get("text")).strip()
+            for b in ordered
+            if isinstance(b.get("text"), str) and str(b.get("text")).strip()
+        ]
+        if block_parts:
+            return "\n".join(block_parts)
     pages = payload.get("pages")
     if isinstance(pages, list):
         parts: list[str] = []
         for page in pages:
             if isinstance(page, dict):
-                t = page.get("markdown") or page.get("md") or page.get("text") or ""
-                if isinstance(t, str) and t.strip():
-                    parts.append(t.strip())
+                t = _extract_markdown_text(page, depth=depth + 1)
+                if t:
+                    parts.append(t)
         if parts:
             return "\n\n".join(parts)
+    documents = payload.get("documents")
+    if isinstance(documents, list):
+        parts = [_extract_markdown_text(doc, depth=depth + 1) for doc in documents]
+        joined = "\n\n".join(p for p in parts if p)
+        if joined:
+            return joined
     results = payload.get("results")
     if isinstance(results, dict):
         return _extract_markdown_text(results, depth=depth + 1)
